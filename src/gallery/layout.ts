@@ -661,8 +661,13 @@ export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
     }
 
     // ---- congé du fond (côté droit) ----
+    //
+    // Le cap regarde le mur **suivant** (le mur de droite), pas la sortie. C'était le
+    // défaut le plus visible du parcours : en quittant le mur du fond, la caméra faisait
+    // un demi-tour pour regarder la baie, puis se retournait vers la toile suivante. On
+    // sort du mur du fond en tournant vers la droite, comme on marche.
     const cornerB = toWorld(depth - viewDist - face, -width / 2 + viewDist + face);
-    pathRaw.push({ x: cornerB.x, z: cornerB.z, yaw: yawFor(-inX, -inZ), s: 0 });
+    pathRaw.push({ x: cornerB.x, z: cornerB.z, yaw: yawFor(-lx, -lz), s: 0 });
 
     // ---- mur de droite : on revient vers la baie (u décroissant) ----
     wallB.forEach((work, j) => {
@@ -852,6 +857,16 @@ function smoothPath(raw: PathNode[]): PathNode[] {
     const runLen = Math.hypot(x1 - x0, z1 - z0);
     const steps = Math.max(1, Math.ceil(runLen / 0.55));
     const dyaw = shortest(a.yaw, b.yaw);
+    /**
+     * Le virage se fait **dans le congé**, pas pendant le tronçon qui y mène.
+     *
+     * Avant, le cap interpolait sur toute la longueur du tronçon : en longeant le mur de
+     * gauche, la caméra pivotait déjà vers le mur du fond sur 4 m, donc on marchait de
+     * biais pendant tout le trajet. Maintenant on marche face au mur qu'on longe, puis on
+     * tourne dans le congé (1 à 1,6 m), quand le corps tourne aussi. Sur un arrêt (rB = 0)
+     * le cap s'interpole normalement : on se tourne vers la toile en s'approchant.
+     */
+    const turnInCorner = rB > 0.06;
     for (let k = 1; k <= steps; k++) {
       const tl = k / steps;
       // position curviligne **sur le tronçon entier** : le cap suit la même horloge que
@@ -860,20 +875,20 @@ function smoothPath(raw: PathNode[]): PathNode[] {
       pts.push({
         x: x0 + (x1 - x0) * tl,
         z: z0 + (z1 - z0) * tl,
-        yaw: a.yaw + dyaw * smooth(ts),
+        yaw: turnInCorner ? a.yaw : a.yaw + dyaw * smooth(ts),
         work: k === steps && rB <= 0.06 ? b.work : undefined,
       });
     }
-    // congé : le cap tient la pose du sommet
+    // congé : le cap tourne avec le corps, de a.yaw à b.yaw
     if (rB > 0.06) {
-      const steps2 = 6;
+      const steps2 = 8;
       for (let k = 1; k <= steps2; k++) {
         const t = k / steps2;
         const mt = 1 - t;
         pts.push({
           x: mt * mt * x1 + 2 * mt * t * b.x + t * t * (b.x + ux * rB),
           z: mt * mt * z1 + 2 * mt * t * b.z + t * t * (b.z + uz * rB),
-          yaw: b.yaw,
+          yaw: a.yaw + dyaw * smooth(t),
           work: b.work,
         });
       }
