@@ -51,6 +51,13 @@ export interface TexOpts {
   grade?: string;
   /** Répétition en miroir : masque la tuile sur les grands aplats (sol, enduit). */
   mirror?: boolean;
+  /**
+   * Texture **purement procédurale** : on ne cherche aucun asset (`ai/` puis
+   * `assets/`). Pour les slots dont l'asset serait faux à cette échelle — le grain du
+   * parquet, par exemple, puisqu'il ne doit pas contenir de lames. Évite aussi quatre
+   * requêtes 404 par texture.
+   */
+  proceduralOnly?: boolean;
 }
 
 /**
@@ -126,6 +133,13 @@ export function precalcTexture(
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.anisotropy = opts.aniso;
   if (opts.repeat) t.repeat.set(opts.repeat[0], opts.repeat[1]);
+  if (opts.proceduralOnly) {
+    if (!opts.eager) {
+      draw(g, px);
+    }
+    t.needsUpdate = true;
+    return t;
+  }
   const maxSize = opts.maxSize ?? 2048;
   // Ordre des candidats : la RÉSOLUTION MAXIMALE disponible d'abord, la variante réduite
   // seulement en repli. (Avant : `-1024` était essayé avant la source pleine taille, donc

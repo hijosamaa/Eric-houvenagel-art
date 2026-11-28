@@ -47,12 +47,20 @@ export interface SceneContext {
  */
 const PLASTER_TILE = 1.7;
 /**
- * Dimensions (m) de la tuile de parquet, renseignées par `floorTextures()`.
- * Le sol n'a plus besoin d'être découpé en 56 lames : l'asset porte les lames, on ne
- * garde de la géométrie qu'un maillage régulier pour l'occlusion de contact au pied
- * des murs (une couleur de sommet par sommet).
+ * Dimensions (m) de la tuile de parquet.
+ *
+ * L'asset IA `floor.webp` porte **huit lames** sur sa largeur et des abouts tiercés tous
+ * les ~1/5 de sa hauteur. On cale donc la tuile sur **1,60 m** (8 × 20 cm, la largeur
+ * d'une lame) et **2,40 m** dans le fil (au-delà, un grain de 2048 px étiré sur 5 m se lit
+ * comme des traînées de vernis). C'est l'asset qui dessinait les
+ * lames : la géométrie n'ajoute **aucun joint**, seulement l'occlusion de pied de mur.
+ *
+ * Avant, la géométrie posait ses propres joints tous les 20 cm (couleurs de sommet) et
+ * ses abouts tous les 1,25 m, décalés de quelques centimètres par rapport à ceux de
+ * l'asset : deux calepinages superposés se lisaient comme des bandes sombres en travers
+ * du sol, à la fois trop larges et trop nombreuses.
  */
-const FLOOR_TILE: [number, number] = [2.1, 3.6];
+const FLOOR_TILE: [number, number] = [1.6, 2.4];
 /**
  * Environnement d'éclairage **de la pièce**, pas d'un studio.
  *
@@ -143,110 +151,90 @@ function plasterTexture(aniso: number, coarse = false, extraGrade = '', slot = '
 }
 
 /**
- * Parquet chêne. La tuile fait **1,40 m de large sur 2,4 m de long** : l'asset `floor`
- * (Nano Banana) contient 7 lames par largeur, ce qui donne des lames de 20 cm — la
- * largeur réelle d'un parquet à l'anglaise. Le fil court dans l'axe du hall.
+ * Grain du parquet chêne — **uniquement le fil du bois**.
  *
- * L'asset est **étalonné à l'upload** (`saturate`) : il sort de génération très orangé
- * (« photo de catalogue »), alors que le hall est un camaïeu de gris chauds. Et il est
- * répété **en miroir** : sur 12 × 25 m, une tuile de 1,4 m se repère immédiatement en
- * répétition simple (les nœuds reviennent en file).
+ * Les lames ne sont plus dans la texture : elles sont posées par la géométrie du sol
+ * (`floorGeometry`), à 20 cm et avec des abouts tiercés. Une texture qui contient ses
+ * propres lames impose son échelle au sol ; dès que la géométrie en pose d'autres, deux
+ * calepinages se superposent et se lisent comme des bandes sombres en travers du parquet
+ * (constaté en capture : lames de 28 cm dans la texture contre 20 cm au sol, abouts
+ * décalés de 30 cm, plus une couture pleine largeur à chaque bord de tuile).
+ *
+ * Le fil court le long de l'axe **u** : les UV du sol placent u dans le sens de la
+ * profondeur (voir `floorGeometry`). La tuile est répétée en miroir — sans lui, la
+ * jointure se lit comme une ligne franche en travers du sol.
  */
 function floorTextures(aniso: number, coarse: boolean): { map: THREE.Texture; roughnessMap: THREE.Texture } {
-  const size = coarse ? 2048 : 4096;
-  const rows = 18;
-  const map = precalcTexture('floor', size, (g, s) => {
-    const plankH = s / rows;
-    for (let y = 0; y < rows; y++) {
-      const luma = 0.46 + Math.random() * 0.18;
-      const hue = 24 + Math.random() * 9;
-      const sat = 34 + Math.random() * 12;
-      g.fillStyle = `hsl(${hue.toFixed(1)} ${sat.toFixed(1)}% ${(luma * 100).toFixed(1)}%)`;
-      g.fillRect(0, y * plankH, s, plankH);
-      const lg = g.createLinearGradient(0, y * plankH, 0, (y + 1) * plankH);
-      lg.addColorStop(0, 'rgba(255,244,224,0.10)');
-      lg.addColorStop(1, 'rgba(70,46,22,0.10)');
+  const map = precalcTexture('floorgrain', 2048, (g, s) => {
+    g.fillStyle = '#a8946f';
+    g.fillRect(0, 0, s, s);
+    // 1. Large figure : des bandes de teinte qui suivent le fil (l'aubier plus clair,
+    //    le cœur plus sombre). Sans elles, un grain fin ne se lit pas : à 3 m, le
+    //    parquet redevient un aplat brun.
+    for (let i = 0; i < 18; i++) {
+      const y = Math.random() * s;
+      const h = s * (0.012 + Math.random() * 0.05);
+      const dark = Math.random() < 0.55;
+      const lg = g.createLinearGradient(0, y - h, 0, y + h);
+      const a = 0.03 + Math.random() * 0.05;
+      lg.addColorStop(0, 'rgba(0,0,0,0)');
+      lg.addColorStop(0.5, dark ? `rgba(112,84,54,${a.toFixed(3)})` : `rgba(236,222,196,${a.toFixed(3)})`);
+      lg.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = lg;
-      g.fillRect(0, y * plankH, s, plankH);
-      g.strokeStyle = 'rgba(58,38,18,0.55)';
-      g.lineWidth = Math.max(2, s / 1024);
-      g.beginPath();
-      g.moveTo(0, y * plankH);
-      g.lineTo(s, y * plankH);
-      g.stroke();
-      const off = ((y % 2) * s) / 3 + Math.random() * s * 0.2;
-      g.strokeStyle = 'rgba(58,38,18,0.5)';
-      g.beginPath();
-      g.moveTo(off % s, y * plankH);
-      g.lineTo(off % s, (y + 1) * plankH);
-      g.stroke();
-      for (let i = 0; i < 110; i++) {
-        g.strokeStyle = `hsla(28 32% 26% / ${(Math.random() * 0.2).toFixed(3)})`;
-        g.lineWidth = 1 + Math.random() * (s / 1400);
-        const gy = y * plankH + Math.random() * plankH;
-        const gx = Math.random() * s;
-        g.beginPath();
-        g.moveTo(gx, gy);
-        g.bezierCurveTo(gx + s * 0.05, gy + 3, gx + s * 0.16, gy - 3, gx + s * 0.3, gy + 4);
-        g.stroke();
-      }
-      if (Math.random() < 0.3) {
-        const nx = Math.random() * s;
-        const ny = y * plankH + plankH * (0.3 + Math.random() * 0.4);
-        const nr = s * (0.008 + Math.random() * 0.012);
-        const rg = g.createRadialGradient(nx, ny, 0, nx, ny, nr);
-        rg.addColorStop(0, 'rgba(70,46,22,0.5)');
-        rg.addColorStop(1, 'rgba(70,46,22,0)');
-        g.fillStyle = rg;
-        g.beginPath();
-        g.arc(nx, ny, nr, 0, 7);
-        g.fill();
-      }
+      g.fillRect(0, y - h, s, h * 2);
     }
-  // repeat 1 : les UV du sol sont DÉJÀ en tuiles (u = lames/4, v = m/2,4). Les multiplier
-  // une seconde fois par repeat donnait 196 répétitions sur la largeur : le filtrage
-  // mip retombait sur la couleur moyenne de l'asset, c'est-à-dire un aplat (std 1,5).
+    // 2. Veines : le fil proprement dit, 2 à 9 px de large (≈2 à 7 mm au sol).
+    for (let i = 0; i < 1100; i++) {
+      const y = Math.random() * s;
+      const x0 = Math.random() * s;
+      const len = s * (0.2 + Math.random() * 0.9);
+      const a = 0.03 + Math.random() * 0.075;
+      const dark = Math.random() < 0.66;
+      g.strokeStyle = dark ? `rgba(96,70,44,${a.toFixed(3)})` : `rgba(232,218,192,${a.toFixed(3)})`;
+      g.lineWidth = 1 + Math.random() * 3.5;
+      g.beginPath();
+      g.moveTo(x0, y);
+      g.bezierCurveTo(x0 + len * 0.3, y + s * 0.006, x0 + len * 0.7, y - s * 0.006, x0 + len, y + s * 0.002);
+      g.stroke();
+    }
+    // 3. Pores : traits courts et serrés, ce qui donne le « grain » de près.
+    for (let i = 0; i < 5000; i++) {
+      const x = Math.random() * s;
+      const y = Math.random() * s;
+      const len = s * (0.006 + Math.random() * 0.03);
+      g.strokeStyle = `rgba(88,64,40,${(0.02 + Math.random() * 0.05).toFixed(3)})`;
+      g.lineWidth = 1 + Math.random() * 2.5;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + len, y + (Math.random() - 0.5) * s * 0.004);
+      g.stroke();
+    }
   }, {
     aniso,
     repeat: [1, 1],
     maxSize: coarse ? 1024 : 2048,
-    // grade : -45 % de saturation, +6 % de luminosité. Sans lui, le sol virait à
-    // l'orange boueux dès qu'il recevait le soleil de la verrière.
-    grade: 'saturate(0.3) brightness(1.06) contrast(1.0)',
-    // Miroir **oui** : sans lui, la tuile ne boucle pas et la jointure se lit comme une
-    // bande sombre en travers du parquet (mesuré : marche de 12 niveaux sur 6 px à
-    // z = 3,6 m). Les paires inversées qu'il fabrique sont moins visibles qu'une couture.
+    // Étalonnage : le chêne doit rester un gris chaud, pas un miel de catalogue.
+    grade: 'saturate(0.62) brightness(1.02) contrast(1.03)',
     mirror: true,
-  }, '#8a6c46');
+    eager: true,
+    proceduralOnly: true,
+  }, '#a8946f');
 
-  const rough = precalcTexture('floor-rough', 1024, (g, s) => {
-    g.fillStyle = '#b8b8b8';
+  const rough = precalcTexture('floorgrain-rough', 1024, (g, s) => {
+    g.fillStyle = '#8f8f8f';
     g.fillRect(0, 0, s, s);
-    const plankH = s / rows;
-    for (let y = 0; y < rows; y++) {
-      g.strokeStyle = 'rgba(70,70,70,0.8)';
-      g.lineWidth = 3;
+    for (let i = 0; i < 2400; i++) {
+      const y = Math.random() * s;
+      const x = Math.random() * s;
+      const len = s * (0.02 + Math.random() * 0.2);
+      g.strokeStyle = `rgba(${Math.random() < 0.5 ? '120,120,120' : '70,70,70'},${(0.05 + Math.random() * 0.22).toFixed(2)})`;
+      g.lineWidth = 0.6 + Math.random() * 2;
       g.beginPath();
-      g.moveTo(0, y * plankH);
-      g.lineTo(s, y * plankH);
+      g.moveTo(x, y);
+      g.lineTo(x + len, y + (Math.random() - 0.5) * 3);
       g.stroke();
-      const off = ((y % 2) * s) / 3 + Math.random() * s * 0.2;
-      g.beginPath();
-      g.moveTo(off % s, y * plankH);
-      g.lineTo(off % s, (y + 1) * plankH);
-      g.stroke();
-      for (let i = 0; i < 90; i++) {
-        g.strokeStyle = `rgba(90,90,90,${(Math.random() * 0.5).toFixed(2)})`;
-        g.lineWidth = 1 + Math.random() * 2;
-        const gy = y * plankH + Math.random() * plankH;
-        const gx = Math.random() * s;
-        g.beginPath();
-        g.moveTo(gx, gy);
-        g.lineTo(gx + s * 0.25, gy + 4);
-        g.stroke();
-      }
     }
-  }, { aniso: Math.min(aniso, 8), repeat: [1, 1], maxSize: 1024, mirror: true }, '#b8b8b8', false);
+  }, { aniso: Math.min(aniso, 8), repeat: [1, 1], maxSize: 1024, mirror: true, eager: true, proceduralOnly: true }, '#8f8f8f', false);
   return { map, roughnessMap: rough };
 }
 
@@ -370,31 +358,36 @@ function floorGeometry(rect: Rect, axis: 'x' | 'z'): THREE.BufferGeometry {
   const halfL = length / 2;
   const cx = (rect.x0 + rect.x1) / 2;
   const cz = (rect.z0 + rect.z1) / 2;
-  const planks = Math.max(6, Math.round(width / 0.2));
-  const w = width / planks;
-  const rows = Math.max(4, Math.round(length / 1.25));
   let seed = (Math.round(cx * 7) * 73856093) ^ (Math.round(cz * 11) * 19349663) ^ 987654321;
   const rnd = (): number => {
     seed = (seed * 1103515245 + 12345) & 0x7fffffff;
     return seed / 0x7fffffff;
   };
-  // Profil en travers d'une lame : [position (m), facteur d'occlusion]
+  const planks = Math.max(6, Math.round(width / 0.2));
+  const w = width / planks;
+  const rows = Math.max(4, Math.round(length / 1.25));
+  // Profil en travers d'une lame : [position (m), facteur d'occlusion]. Le joint fait 5 mm
+  // et descend à 62 % : c'est le seul endroit où le joint est dessiné, la texture ne porte
+  // que le fil. Un profil (et non un trait) parce que le GPU moyenne les lames à 20°
+  // d'incidence : un joint d'un pixel disparaît, une occlusion de 5 mm survit.
   const across: [number, number][] = [
-    [0, 0.7], [0.005, 0.79], [0.014, 0.92], [0.03, 0.99],
-    [w - 0.03, 0.99], [w - 0.014, 0.92], [w - 0.005, 0.79], [w, 0.7],
+    [0, 0.62], [0.004, 0.94], [0.014, 1],
+    [w - 0.014, 1], [w - 0.004, 0.94], [w, 0.62],
   ];
   const pos: number[] = [];
   const uv: number[] = [];
   const col: number[] = [];
-  const push = (a: number, l: number, k: number): void => {
+  const push = (a: number, l: number, k: number, warm = 0): void => {
     const x = axis === 'z' ? cx + a : cx + l;
     const z = axis === 'z' ? cz + l : cz + a;
     pos.push(x, 0, z);
+    // u = sens du fil (la profondeur de la pièce), v = travers des lames.
     uv.push(
-      (axis === 'z' ? x : z) / FLOOR_TILE[0],
       (axis === 'z' ? z : x) / FLOOR_TILE[1],
+      (axis === 'z' ? x : z) / FLOOR_TILE[0],
     );
-    col.push(k, k * 0.997, k * 0.99);
+    // `warm` : dérive de teinte par lame (le chêne va du gris froid au miel).
+    col.push(k * (1 + warm), k * 0.997, k * (1 - warm * 1.6));
   };
   /** Occlusion de pied de mur : la lame s'assombrit sur les 1,6 derniers mètres. */
   const wall = (a: number, l: number): number => {
@@ -403,7 +396,7 @@ function floorGeometry(rect: Rect, axis: 'x' | 'z'): THREE.BufferGeometry {
   };
   for (let p = 0; p < planks; p++) {
     const a0 = -halfW + p * w;
-    const tone = 0.96 + rnd() * 0.08;
+    const grain = 0.985 + rnd() * 0.03;
     for (let k = 0; k < across.length - 1; k++) {
       const [xa, fa] = across[k];
       const [xb, fb] = across[k + 1];
@@ -412,24 +405,30 @@ function floorGeometry(rect: Rect, axis: 'x' | 'z'): THREE.BufferGeometry {
       for (let j = 0; j < rows; j++) {
         const L0 = -halfL + (j / rows) * length;
         const L1 = -halfL + ((j + 1) / rows) * length;
+        // Abouts tiercés : chaque **cellule** (lame × longueur) a sa propre teinte et sa
+        // propre chaleur (±4,5 %). Un about n'est pas un joint de 5 mm, c'est un
+        // changement de lame : il se lit par la teinte, et comme elle change à chaque
+        // cellule, aucun about ne traverse la pièce d'un bord à l'autre.
+        const tone = grain * (0.955 + rnd() * 0.09);
+        const warm = (rnd() - 0.5) * 0.05;
         const ka = tone * fa * wall(A, (L0 + L1) / 2);
         const kb = tone * fb * wall(B, (L0 + L1) / 2);
         // ordre horaire vu du dessus → normale +Y. Le repère local est retourné quand les
         // lames courent selon x : on inverse alors le sens des triangles.
         if (axis === 'z') {
-          push(A, L0, ka);
-          push(A, L1, ka);
-          push(B, L1, kb);
-          push(A, L0, ka);
-          push(B, L1, kb);
-          push(B, L0, kb);
+          push(A, L0, ka, warm);
+          push(A, L1, ka, warm);
+          push(B, L1, kb, warm);
+          push(A, L0, ka, warm);
+          push(B, L1, kb, warm);
+          push(B, L0, kb, warm);
         } else {
-          push(A, L0, ka);
-          push(B, L1, kb);
-          push(A, L1, ka);
-          push(A, L0, ka);
-          push(B, L0, kb);
-          push(B, L1, kb);
+          push(A, L0, ka, warm);
+          push(B, L1, kb, warm);
+          push(A, L1, ka, warm);
+          push(A, L0, ka, warm);
+          push(B, L0, kb, warm);
+          push(B, L1, kb, warm);
         }
       }
     }
