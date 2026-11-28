@@ -29,7 +29,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { giltTexture } from './textures';
 
-export type FrameVariant = 'discrete' | 'gilt' | 'museum';
+export type FrameVariant = 'discrete' | 'gilt' | 'museum' | 'paper';
 
 /** Variante livrée. Passer à 'museum' ou 'discrete' pour les variantes de l'audit. */
 export const FRAME_VARIANT: FrameVariant = 'gilt';
@@ -109,6 +109,24 @@ const SPECS: Record<FrameVariant, VariantSpec> = {
     luminaire: true,
     cove: 0,
   },
+  /**
+   * Œuvres sur papier (aquarelles) : moulure fine de 22 mm, passe-partout de 50 mm.
+   * Une dorure de 70 mm + 62 mm de passe-partout autour d'une feuille de 30 cm pesait
+   * 30 % de la largeur du sujet — le papier devenait un tableau de salon. Ici le cadre
+   * se fait oublier, ce qui est exactement ce qu'on demande à une aquarelle encadrée.
+   */
+  paper: {
+    frameWidth: 0.022,
+    matWidth: 0.05,
+    canvasZ: 0.05,
+    matZ: 0.06,
+    frameFrontZ: 0.076,
+    stepWidth: 0,
+    stepDepth: 0,
+    glass: false,
+    luminaire: true,
+    cove: 0,
+  },
   museum: {
     frameWidth: 0.065,
     matWidth: 0.08,
@@ -138,6 +156,7 @@ const MAT_TUCK = 0.002;
 
 let matCache: {
   frame: THREE.MeshPhysicalMaterial;
+  paper: THREE.MeshPhysicalMaterial;
   gilt: THREE.MeshPhysicalMaterial;
   mat: THREE.MeshStandardMaterial;
   brass: THREE.MeshStandardMaterial;
@@ -161,6 +180,17 @@ function materials(): NonNullable<typeof matCache> {
     clearcoat: discrete ? 0.08 : 0.15,
     clearcoatRoughness: 0.5,
     envMapIntensity: 0.4,
+  });
+  // Œuvres sur papier : chêne teinté presque noir. Un cadre clair et fin sur un mur
+  // crème disparaît ; un noir mat dessine la feuille sans la concurrencer.
+  const paper = new THREE.MeshPhysicalMaterial({
+    color: 0x2f2b26,
+    side: THREE.DoubleSide,
+    roughness: 0.58,
+    metalness: 0,
+    clearcoat: 0.1,
+    clearcoatRoughness: 0.45,
+    envMapIntensity: 0.35,
   });
   // Dorure : métal réel + texture (brossage/mouchetures, remplaçable par IA via
   // assets/textures/ai/gilt.webp). vertexColors = la doucine est assombrie par sommet,
@@ -209,7 +239,7 @@ function materials(): NonNullable<typeof matCache> {
     polygonOffset: true,
     polygonOffsetFactor: -1,
   });
-  matCache = { frame, gilt, mat, brass, lens, glass };
+  matCache = { frame, paper, gilt, mat, brass, lens, glass };
   return matCache;
 }
 
@@ -217,6 +247,7 @@ function materials(): NonNullable<typeof matCache> {
 export function disposeFrameMaterials(): void {
   if (!matCache) return;
   matCache.frame.dispose();
+  matCache.paper.dispose();
   matCache.gilt.dispose();
   matCache.mat.dispose();
   matCache.brass.dispose();
@@ -502,7 +533,8 @@ export function buildFrame(
     geoCache.set(cacheKey, cached);
   }
 
-  const frame = new THREE.Mesh(cached.frame, variant === 'gilt' ? m.gilt : m.frame);
+  const frameMat = variant === 'gilt' ? m.gilt : variant === 'paper' ? m.paper : m.frame;
+  const frame = new THREE.Mesh(cached.frame, frameMat);
   frame.castShadow = opts.shadows;
   frame.receiveShadow = opts.shadows;
   frame.name = 'cadre';

@@ -1,0 +1,14 @@
+{
+  "title": "Baigneuse, eau claire",
+  "year": 2026,
+  "medium": "Huile sur toile",
+  "dimensions": "100 × 80 cm",
+  "size": {
+    "w": 80,
+    "h": 100
+  },
+  "description": "Une baigneuse de dos dans une eau turquoise.",
+  "room": "figures",
+  "order": 2,
+  "image": "/data/images/baigneuse-eau-claire.jpg"
+}

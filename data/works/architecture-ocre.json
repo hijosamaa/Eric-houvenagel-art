@@ -1,0 +1,14 @@
+{
+  "title": "Architecture ocre",
+  "year": 2026,
+  "medium": "Huile sur toile",
+  "dimensions": "81 × 65 cm",
+  "size": {
+    "w": 65,
+    "h": 81
+  },
+  "description": "Murs chaulés, rouille et ombre bleue.",
+  "room": "architectures",
+  "order": 3,
+  "image": "/data/images/architecture-ocre.jpg"
+}

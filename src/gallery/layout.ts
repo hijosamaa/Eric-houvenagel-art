@@ -201,6 +201,15 @@ const smooth = (u: number): number => {
   return x * x * (3 - 2 * x);
 };
 
+/**
+ * Jour retenu entre deux cadres : on vise `gapTarget`, on resserre si le mur est court,
+ * jamais sous 18 cm (deux moulures qui se touchent lisent comme un diptyque).
+ */
+function totalGap(sum: number, gapTarget: number, span: number, n: number): number {
+  const fit = (span - sum) / (n - 1);
+  return Math.max(0.18, Math.min(gapTarget, fit));
+}
+
 /** Pièce contenant un point (axes de murs inclus). */
 export function zoneAt(layout: Layout, x: number, z: number): number {
   const rs = layout.rooms;
@@ -309,9 +318,10 @@ const LOBBY_SHELL: RoomShell = { height: LOBBY_H, skyW: 2.6, skyL: 2.6, beams: 0
 /**
  * Répartition des œuvres sur les trois murs d'une salle : [gauche, fond, droite].
  *
- * Symétrique jusqu'à 9 (le cas courant : 3 salles × 10 œuvres), puis répartie au plus
- * juste — **aucune œuvre n'est perdue** si une salle en reçoit davantage : c'est
- * l'espacement qui se resserre, pas la liste qui se raccourcit.
+ * Le mur du fond est privilégié : c'est celui qu'on voit en entrant. Une salle de deux
+ * toiles (un « cabinet » de figures) doit les montrer **toutes les deux** en face de la
+ * baie, pas une de chaque côté qu'il faut aller chercher. Au-delà de neuf, l'espacement
+ * se resserre mais **aucune œuvre n'est perdue**.
  */
 function allocate(n: number): [number, number, number] {
   switch (n) {
@@ -320,11 +330,11 @@ function allocate(n: number): [number, number, number] {
     case 1:
       return [0, 1, 0];
     case 2:
-      return [1, 0, 1];
+      return [0, 2, 0];
     case 3:
       return [1, 1, 1];
     case 4:
-      return [2, 0, 2];
+      return [1, 2, 1];
     case 5:
       return [2, 1, 2];
     case 6:
@@ -500,18 +510,56 @@ export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
   /** Recul du nu du cadre par rapport à l'axe du mur (le cadre rentre de 4,5 cm). */
   const face = 0.075;
 
-  /** Pas courant du mur en cours — sert à ne jamais poser deux cadres côte à côte. */
-  let slotW = 2.8;
-
-  /** Cadre la toile : largeur bornée par le pas du mur, hauteur liée au ratio. */
+  /**
+   * Taille de la toile en mètres, **d'après les dimensions réelles** du catalogue.
+   *
+   * C'est la correction la plus visible de l'accrochage : tant que tout était posé sur
+   * `h = 1,50 m`, une aquarelle de 30 cm devenait un panneau de 1,50 m — le visiteur ne
+   * pouvait plus croire à l'échelle, et une salle de six aquarelles ressemblait à six
+   * affiches. Les garde-fous (2,10 m de large, 1,35 m de haut) laissent une marge sous la
+   * cimaise à 2,52 m.
+   */
   const sizeOf = (work: GalleryData['works'][number]): { w: number; h: number } => {
-    let w = Math.min(1.5 * work.ratio, Math.max(0.9, slotW - 0.45));
+    const s = work.size;
+    if (s && s.w > 0 && s.h > 0) {
+      const k = Math.min(1, 2.1 / (s.w / 100), 1.35 / (s.h / 100));
+      return { w: (s.w / 100) * k, h: (s.h / 100) * k };
+    }
+    // Catalogue sans dimensions : format de 1,50 m de haut, largeur bornée.
+    let w = Math.min(1.5 * work.ratio, 2.1);
     let h = 1.5;
-    if (w > 2.4) {
-      w = 2.4;
+    if (w > 2.1) {
+      w = 2.1;
       h = w / work.ratio;
     }
     return { w, h };
+  };
+
+  /**
+   * Centres d'un groupe de toiles le long d'un mur, relatifs au milieu du groupe (m).
+   *
+   * Le jour entre deux cadres vaut 34 cm + 10 % de la largeur moyenne (borné à 90 cm) :
+   * deux huiles respirent, deux aquarelles de 30 cm se tiennent à ~40 cm — comme sur un
+   * vrai mur. Si la place manque, le jour se resserre jusqu'à 18 cm, jamais moins.
+   * `span` = longueur utilisable pour le groupe, **cadres compris**.
+   */
+  const spread = (wallWorks: GalleryData['works'][number][], span: number): number[] => {
+    const n = wallWorks.length;
+    if (n === 0) return [];
+    if (n === 1) return [0];
+    // largeur hors tout : toile + moulure et passe-partout (~13 cm par côté au plus)
+    const outer = wallWorks.map((w) => sizeOf(w).w + 0.26);
+    const sum = outer.reduce((a, b) => a + b, 0);
+    const gapTarget = Math.min(0.9, Math.max(0.34, 0.34 + 0.1 * (sum / n)));
+    const gap = totalGap(sum, gapTarget, span, n);
+    const total = sum + gap * (n - 1);
+    let cursor = -total / 2;
+    const centers: number[] = [];
+    for (let i = 0; i < n; i++) {
+      centers.push(cursor + outer[i] / 2);
+      cursor += outer[i] + gap;
+    }
+    return centers;
   };
 
   const startZ = SAS_HALF - 1.6;
@@ -535,7 +583,6 @@ export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
 
     const roomWorks = works.filter((w) => w.room === room.id);
     const [nA, nF, nB] = allocate(roomWorks.length);
-    let wi = 0;
 
     /**
      * Pose une toile sur un mur, à `viewDist` du nu, et ajoute son palier au parcours.
@@ -576,43 +623,39 @@ export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
     const guard = viewDist + 1.25;
     const firstU = 2.4;
     const lastU = depth - guard;
-    const uAt = (n: number, i: number): number => {
-      if (n <= 1) return (firstU + lastU) / 2;
-      const sp = Math.min(2.8, (lastU - firstU) / (n - 1));
-      slotW = sp;
-      const span = sp * (n - 1);
-      return (firstU + lastU) / 2 - span / 2 + i * sp;
-    };
-    const vAt = (n: number, i: number): number => {
-      if (n <= 1) return 0;
-      const lim = width / 2 - viewDist - 0.8;
-      const sp = Math.min(3.2, (lim * 2) / (n - 1));
-      slotW = sp;
-      const span = sp * (n - 1);
-      return -span / 2 + i * sp;
-    };
+    const uCenter = (firstU + lastU) / 2;
+    /** Longueur utilisable pour le groupe, cadres compris (marge de 0,45 m aux extrémités). */
+    const spanU = lastU - firstU + 0.9;
+    const limV = width / 2 - viewDist - 0.8;
+    const spanV = limV * 2 + 0.9;
+
+    // groupe par mur, dans l'ordre de visite
+    const wallA = roomWorks.slice(0, nA); // mur de gauche, de la baie vers le fond
+    const wallF = roomWorks.slice(nA, nA + nF); // mur du fond, de gauche à droite
+    const wallB = roomWorks.slice(nA + nF, nA + nF + nB); // mur de droite, du fond vers la baie
+    const centersA = spread(wallA, spanU); // u croissant
+    const centersF = spread(wallF, spanV); // v croissant (gauche → droite)
+    const centersB = spread(wallB, spanU); // u croissant (baie → fond)
 
     // ---- entrée (0,35 m à l'intérieur de la baie, cap vers le fond) ----
     const entry = toWorld(0.35, 0);
     pathRaw.push({ x: entry.x, z: entry.z, yaw: yawFor(inX, inZ), s: 0 });
 
     // ---- mur de gauche ----
-    for (let i = 0; i < nA; i++) {
-      const work = roomWorks[wi++];
-      if (!work) break;
-      const p = toWorld(uAt(nA, i), width / 2);
+    wallA.forEach((work, i) => {
+      const p = toWorld(uCenter + centersA[i], width / 2);
       hang(p.x, p.z, -lx, -lz, work);
-    }
+    });
 
     // ---- congé du fond (côté gauche) ----
     const cornerA = toWorld(depth - viewDist - face, width / 2 - viewDist - face);
     pathRaw.push({ x: cornerA.x, z: cornerA.z, yaw: yawFor(inX, inZ), s: 0 });
 
-    // ---- mur du fond : on le parcourt de gauche à droite (v décroissant) ----
+    // ---- mur du fond : parcouru de gauche (v > 0) à droite (v < 0) ----
     for (let i = nF - 1; i >= 0; i--) {
-      const work = roomWorks[wi++];
-      if (!work) break;
-      const p = toWorld(depth, vAt(nF, i));
+      const work = wallF[nF - 1 - i];
+      if (!work) continue;
+      const p = toWorld(depth, centersF[i]);
       hang(p.x, p.z, -inX, -inZ, work);
     }
 
@@ -621,12 +664,10 @@ export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
     pathRaw.push({ x: cornerB.x, z: cornerB.z, yaw: yawFor(-inX, -inZ), s: 0 });
 
     // ---- mur de droite : on revient vers la baie (u décroissant) ----
-    for (let i = nB - 1; i >= 0; i--) {
-      const work = roomWorks[wi++];
-      if (!work) break;
-      const p = toWorld(uAt(nB, i), -width / 2);
+    wallB.forEach((work, j) => {
+      const p = toWorld(uCenter + centersB[nB - 1 - j], -width / 2);
       hang(p.x, p.z, lx, lz, work);
-    }
+    });
 
     // ---- sortie : 1,1 m à l'intérieur, cap vers le sas ----
     const exit = toWorld(1.1, 0);

@@ -1,0 +1,14 @@
+{
+  "title": "Littoral",
+  "year": 2026,
+  "medium": "Aquarelle sur papier",
+  "dimensions": "28 × 40 cm",
+  "size": {
+    "w": 40,
+    "h": 28
+  },
+  "description": "Bande de côte, sable et eau, presque abstraite.",
+  "room": "marines",
+  "order": 6,
+  "image": "/data/images/littoral-minimal.jpg"
+}

@@ -1,0 +1,14 @@
+{
+  "title": "Marina bleue",
+  "year": 2026,
+  "medium": "Huile sur lin",
+  "dimensions": "100 × 100 cm",
+  "size": {
+    "w": 100,
+    "h": 100
+  },
+  "description": "Voiliers au mouillage, mâts serrés et reflets dans un bleu dense.",
+  "room": "marines",
+  "order": 1,
+  "image": "/data/images/marina-bleue.jpg"
+}

@@ -1,0 +1,14 @@
+{
+  "title": "Maison au toit rouge",
+  "year": 2026,
+  "medium": "Aquarelle sur papier",
+  "dimensions": "38 × 30 cm",
+  "size": {
+    "w": 30,
+    "h": 38
+  },
+  "description": "Une maison basse, toit de tuiles rouges et pré vert.",
+  "room": "paysages",
+  "order": 4,
+  "image": "/data/images/maison-toit-rouge.jpg"
+}

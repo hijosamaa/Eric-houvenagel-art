@@ -498,6 +498,30 @@ async function boot(): Promise<void> {
   resize();
   window.scrollTo(0, 0);
 
+  // ---- outil de mise en scène (dev uniquement, supprimé du bundle de production) ----
+  // `?dev=1&t=0.42` : saute l'intro et pose le parcours guidé à t.
+  // `?dev=1&cam=x,z,yaw,pitch` : passe en visite libre et pose la caméra (plafond,
+  // plantes, détail d'un cadre). C'est ce qui permet de regarder le rendu à la bonne
+  // place sans piloter la souris — donc de vérifier un détail avant de le livrer.
+  if (import.meta.env.DEV) {
+    const q = new URLSearchParams(location.search);
+    if (q.has('dev')) {
+      entered = true;
+      controls.scrollEnabled = true;
+      ui.hideIntro();
+      document.getElementById('app')?.classList.add('ready');
+      const cam = q.get('cam');
+      if (cam) {
+        const [x, z, yaw, pitch] = cam.split(',').map(Number);
+        controls.setMode('free');
+        ui.setFreeLabel(true);
+        controls.teleport(x, z, yaw, Number.isFinite(pitch) ? pitch : 0);
+      } else {
+        controls.poseGuided(Number(q.get('t') ?? '0'));
+      }
+    }
+  }
+
   let captionIdx = -1;
   let activeZoneIdx = -2;
   const clock = new THREE.Clock();

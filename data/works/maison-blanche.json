@@ -1,0 +1,14 @@
+{
+  "title": "Maison blanche, ciel mauve",
+  "year": 2026,
+  "medium": "Huile sur panneau",
+  "dimensions": "92 × 74 cm",
+  "size": {
+    "w": 74,
+    "h": 92
+  },
+  "description": "Volumes blancs et ombre portée d’une maison moderniste.",
+  "room": "architectures",
+  "order": 1,
+  "image": "/data/images/maison-blanche.jpg"
+}

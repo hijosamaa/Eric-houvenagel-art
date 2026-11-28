@@ -1,0 +1,14 @@
+{
+  "title": "Village sous la neige",
+  "year": 2026,
+  "medium": "Huile sur toile",
+  "dimensions": "73 × 60 cm",
+  "size": {
+    "w": 60,
+    "h": 73
+  },
+  "description": "Toits enneigés et lumière rasante d’un village de montagne.",
+  "room": "paysages",
+  "order": 1,
+  "image": "/data/images/village-neige.jpg"
+}

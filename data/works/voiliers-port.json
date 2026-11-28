@@ -1,0 +1,14 @@
+{
+  "title": "Voiliers au port",
+  "year": 2026,
+  "medium": "Aquarelle sur papier",
+  "dimensions": "40 × 32 cm",
+  "size": {
+    "w": 32,
+    "h": 40
+  },
+  "description": "Mâts serrés et reflets profonds dans l’eau du port.",
+  "room": "marines",
+  "order": 5,
+  "image": "/data/images/voiliers-port.jpg"
+}

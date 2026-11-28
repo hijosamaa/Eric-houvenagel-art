@@ -1,0 +1,14 @@
+{
+  "title": "Baigneuse au bonnet",
+  "year": 2026,
+  "medium": "Huile sur toile",
+  "dimensions": "100 × 80 cm",
+  "size": {
+    "w": 80,
+    "h": 100
+  },
+  "description": "Une femme au bonnet de bain, accoudée au bord d’une piscine.",
+  "room": "figures",
+  "order": 1,
+  "image": "/data/images/baigneuse-piscine.jpg"
+}

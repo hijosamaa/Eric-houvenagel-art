@@ -1,0 +1,14 @@
+{
+  "title": "Ferme au toit de chaume",
+  "year": 2026,
+  "medium": "Aquarelle sur papier",
+  "dimensions": "25 × 36 cm",
+  "size": {
+    "w": 36,
+    "h": 25
+  },
+  "description": "Une longère bretonne, toit de chaume et murs blanchis sous le ciel gris.",
+  "room": "marines",
+  "order": 2,
+  "image": "/data/images/ferme-chaume.jpg"
+}

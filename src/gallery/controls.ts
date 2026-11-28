@@ -137,6 +137,37 @@ export class GalleryControls {
     return { x: this.pos.x, z: this.pos.z, yaw: this.viewYaw };
   }
 
+  /**
+   * Pose imposée, sans animation (outil de captures / mise en scène). En mode guidé, le
+   * prochain `update()` reprend la main : c'est le mode libre qui garde la pose.
+   */
+  teleport(x: number, z: number, yaw: number, pitch = 0): void {
+    this.pos.set(x, EYE_Y, z);
+    this.camera.position.copy(this.pos);
+    this.yaw = yaw;
+    this.viewYaw = yaw;
+    this.pitch = pitch;
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.set(pitch, yaw, 0);
+  }
+
+  /**
+   * Pose du parcours guidé **sans toucher au scroll** (outil de captures) : la capture
+   * headless d'une page défilée ne montre pas ce que voit le visiteur, elle décale le
+   * canvas sous la barre d'outils.
+   */
+  poseGuided(t: number): void {
+    this.t = clamp(t, 0, 1);
+    this.targetT = this.t;
+    const u = this.reduced ? this.t : this.dwell(this.t);
+    const pose = this.layout.at(u);
+    this.pos.set(pose.x, EYE_Y, pose.z);
+    this.camera.position.copy(this.pos);
+    this.viewYaw = pose.yaw;
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.set(0, this.viewYaw, 0);
+  }
+
   setMode(mode: Mode): void {
     this.mode = mode;
     this.focusTween?.stop();

@@ -1,0 +1,14 @@
+{
+  "title": "Façades ocres",
+  "year": 2026,
+  "medium": "Huile sur toile",
+  "dimensions": "100 × 80 cm",
+  "size": {
+    "w": 80,
+    "h": 100
+  },
+  "description": "Empilement de murs ocre et de baies bleues.",
+  "room": "architectures",
+  "order": 2,
+  "image": "/data/images/facades-ocres.jpg"
+}

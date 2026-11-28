@@ -57,51 +57,66 @@ function truncate(s: string, n: number): string {
 }
 
 // ---------- Atlas de cartels : 1 texture pour toutes les œuvres ----------
-// 2048×2048 → 64 cellules (8 cols) ; au-delà (?dup=N), on passe à 4096 → 256 cellules.
+// Cellule **au format du cartel** (256 × 159 px pour un 19 × 11,8 cm) : l'ancienne
+// cellule carrée était plaquée sur une plaque 1,75:1, donc le texte sortait écrasé de
+// 43 % en vertical. Une étiquette de musée se lit ou ne se lit pas : ici elle se lit.
 const ATLAS_SIZE = 2048;
 const ATLAS_SIZE_BIG = 4096;
 const ATLAS_COLS = 8;
-let atlasCell = ATLAS_SIZE / ATLAS_COLS;
+/** Rapport hauteur/largeur de la plaque de cartel. */
+const LABEL_ASPECT = 0.62;
+let atlasSize = ATLAS_SIZE;
+let atlasCellW = ATLAS_SIZE / ATLAS_COLS;
+let atlasCellH = atlasCellW * LABEL_ASPECT;
 
-function drawLabel(g: CanvasRenderingContext2D, work: Work, x: number, y: number, s: number): void {
+function drawLabel(g: CanvasRenderingContext2D, work: Work, x: number, y: number, w: number, h: number): void {
   // Cartel : carte crème, texte encre. Une carte blanche en `MeshBasicMaterial`
   // s'allumait comme une boîte à lumière ; ici la carte est éclairée comme le mur.
   g.fillStyle = '#f8f4ec';
-  g.fillRect(x, y, s, s);
+  g.fillRect(x, y, w, h);
   g.fillStyle = '#eee8dc';
-  g.fillRect(x, y, s, s * 0.012);
+  g.fillRect(x, y, w, h * 0.02);
   g.strokeStyle = 'rgba(140,130,112,0.55)';
   g.lineWidth = 2;
-  g.strokeRect(x + 2, y + 2, s - 4, s - 4);
-  g.fillStyle = '#1b1f24';
-  g.font = `600 ${Math.round(s * 0.12)}px Georgia, serif`;
+  g.strokeRect(x + 2, y + 2, w - 4, h - 4);
+  const pad = w * 0.07;
   g.textAlign = 'left';
   g.textBaseline = 'alphabetic';
-  g.fillText(truncate(work.title, 22), x + s * 0.075, y + s * 0.37, s * 0.85);
+  g.fillStyle = '#1b1f24';
+  g.font = `600 ${Math.round(h * 0.155)}px Georgia, serif`;
+  g.fillText(truncate(work.title, 24), x + pad, y + h * 0.33, w - pad * 2);
   g.fillStyle = '#4d4a43';
-  g.font = `${Math.round(s * 0.082)}px Inter, system-ui, sans-serif`;
+  g.font = `${Math.round(h * 0.105)}px Inter, system-ui, sans-serif`;
   const line2 = [work.year > 0 ? String(work.year) : null, work.medium].filter(Boolean).join(', ');
-  g.fillText(truncate(line2, 38), x + s * 0.075, y + s * 0.585, s * 0.85);
+  g.fillText(truncate(line2, 40), x + pad, y + h * 0.57, w - pad * 2);
   g.fillStyle = '#5f5b52';
-  g.font = `${Math.round(s * 0.072)}px Inter, system-ui, sans-serif`;
+  g.font = `${Math.round(h * 0.095)}px Inter, system-ui, sans-serif`;
   if (work.dimensions) {
-    g.fillText(truncate(work.dimensions, 38), x + s * 0.075, y + s * 0.75, s * 0.85);
+    g.fillText(truncate(work.dimensions, 34), x + pad, y + h * 0.78, w - pad * 2);
   }
 }
 
 function buildLabelAtlas(works: Work[]): THREE.CanvasTexture {
-  const size = works.length > 64 ? ATLAS_SIZE_BIG : ATLAS_SIZE;
-  atlasCell = size / ATLAS_COLS;
+  const rowsNeeded = Math.ceil(works.length / ATLAS_COLS);
+  const sizeFor = (s: number): { size: number; cw: number; ch: number } => {
+    const cw = s / ATLAS_COLS;
+    return { size: s, cw, ch: cw * LABEL_ASPECT };
+  };
+  let layout = sizeFor(ATLAS_SIZE);
+  if (rowsNeeded > Math.floor(layout.size / layout.ch)) layout = sizeFor(ATLAS_SIZE_BIG);
+  atlasSize = layout.size;
+  atlasCellW = layout.cw;
+  atlasCellH = layout.ch;
   const c = document.createElement('canvas');
-  c.width = c.height = size;
+  c.width = c.height = layout.size;
   const g = c.getContext('2d');
   if (!g) throw new Error('Contexte 2D indisponible');
   g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, size, size);
+  g.fillRect(0, 0, layout.size, layout.size);
   works.forEach((w, i) => {
     const col = i % ATLAS_COLS;
     const row = Math.floor(i / ATLAS_COLS);
-    drawLabel(g, w, col * atlasCell, row * atlasCell, atlasCell);
+    drawLabel(g, w, col * layout.cw, row * layout.ch, layout.cw, layout.ch);
   });
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -145,10 +160,12 @@ function labelGeometry(index: number, w: number, h: number): THREE.PlaneGeometry
   const col = index % ATLAS_COLS;
   const row = Math.floor(index / ATLAS_COLS);
   const u0 = col / ATLAS_COLS;
-  const v0 = 1 - (row + 1) / ATLAS_COLS; // flipY : la rangée 0 est en haut du canvas
+  const du = 1 / ATLAS_COLS;
+  const dv = atlasCellH / atlasSize;
+  const v0 = 1 - (row + 1) * dv; // flipY : la rangée 0 est en haut du canvas
   const uv = geo.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < uv.count; i++) {
-    uv.setXY(i, u0 + uv.getX(i) / ATLAS_COLS, v0 + uv.getY(i) / ATLAS_COLS);
+    uv.setXY(i, u0 + uv.getX(i) * du, v0 + uv.getY(i) * dv);
   }
   uv.needsUpdate = true;
   return geo;
@@ -188,9 +205,12 @@ export function buildPaintings(
     // vers +x, c'est-à-dire vers la salle.
     group.rotation.y = p.rotY;
 
-    // Moulures variées (dorée / discrète / muséale) : trente cadres identiques trahissent
-    // le catalogue. Le choix suit l'index pour rester stable d'un rendu à l'autre.
-    const variant = (['gilt', 'discrete', 'gilt', 'museum'] as const)[i % 4];
+    // Cadres : dorure pour les huiles, moulure fine noire pour les œuvres sur papier.
+    // Un cadre doré de 70 mm autour d'une aquarelle de 30 cm pesait plus lourd que le
+    // sujet ; à l'inverse, une moulure noire sur une huile de 1 m fait « galerie
+    // contemporaine » et jure avec la matière. La variante suit donc la technique.
+    const onPaper = /aquarelle|gouache|papier|encre/i.test(p.work.medium);
+    const variant = onPaper ? 'paper' : i % 4 === 1 ? 'museum' : 'gilt';
     const frame = buildFrame(p.w, p.h, { shadows, coarse, variant });
     group.add(frame.root);
 
@@ -221,26 +241,26 @@ export function buildPaintings(
     halo.name = 'halo-cadre';
     group.add(halo);
 
-    // Cartel musée : sur une petite plaque métal décollée du mur (14 mm), à ~24 cm du
-    // cadre, centrée vers ~1,15 m — plus « collé » au mur ni au cadre. L'offset est
-    // clampé pour ne jamais toucher le cadre de l'œuvre suivante (pano w=2,4).
-    const nextP = layout.placed[i + 1];
-    const hwNext = nextP ? nextP.w / 2 + 0.123 : 0;
-    const gap = nextP ? p.z - nextP.z - (frame.halfWidth + hwNext) : 1;
-    const labelOff = frame.halfWidth + Math.max(0.08, Math.min(0.24, gap / 2 - 0.13));
+    // Cartel : centré sous le cadre, à 5,5 cm sous la moulure. Une plaque à côté du
+    // cadre finissait par toucher la toile suivante dès que deux aquarelles étaient
+    // accrochées à 40 cm l'une de l'autre ; sous le cadre, elle est toujours libre et
+    // toutes les étiquettes du lieu sont alignées sur une seule règle de lecture.
+    const cartelW = Math.min(0.26, Math.max(0.16, p.w * 0.42));
+    const cartelH = cartelW * LABEL_ASPECT;
     const plateMat = new THREE.MeshStandardMaterial({
       color: 0x2b2a27,
       roughness: 0.62,
       metalness: 0.1,
       envMapIntensity: 0.3,
     });
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.148, 0.009), plateMat);
-    plate.position.set(labelOff, -p.h / 2 + 0.42, 0.05);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(cartelW, cartelH, 0.009), plateMat);
+    const cartelY = -(frame.halfHeight + 0.035 + cartelH / 2);
+    plate.position.set(0, cartelY, 0.05);
     plate.receiveShadow = shadows;
     plate.name = 'cartel-plaque';
     group.add(plate);
-    const label = new THREE.Mesh(labelGeometry(i, 0.225, 0.137), labelMat);
-    label.position.set(labelOff, -p.h / 2 + 0.42, 0.0548);
+    const label = new THREE.Mesh(labelGeometry(i, cartelW - 0.012, cartelH - 0.012), labelMat);
+    label.position.set(0, cartelY, 0.0548);
     label.name = 'cartel';
     group.add(label);
 

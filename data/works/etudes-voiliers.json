@@ -1,0 +1,14 @@
+{
+  "title": "Trois études de voiliers",
+  "year": 2026,
+  "medium": "Aquarelle sur papier",
+  "dimensions": "40 × 32 cm",
+  "size": {
+    "w": 32,
+    "h": 40
+  },
+  "description": "Trois marines en bandes horizontales, voiliers au mouillage et reflets.",
+  "room": "marines",
+  "order": 3,
+  "image": "/data/images/etudes-voiliers.jpg"
+}

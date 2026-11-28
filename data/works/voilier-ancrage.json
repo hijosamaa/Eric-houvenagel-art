@@ -1,0 +1,14 @@
+{
+  "title": "Voilier au mouillage",
+  "year": 2026,
+  "medium": "Aquarelle sur papier",
+  "dimensions": "38 × 30 cm",
+  "size": {
+    "w": 30,
+    "h": 38
+  },
+  "description": "Un voilier, la ligne d’horizon et son reflet dans l’eau calme.",
+  "room": "marines",
+  "order": 4,
+  "image": "/data/images/voilier-ancrage.jpg"
+}

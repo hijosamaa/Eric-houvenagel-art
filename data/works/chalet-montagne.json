@@ -1,0 +1,14 @@
+{
+  "title": "Chalet sous la neige",
+  "year": 2026,
+  "medium": "Aquarelle sur papier",
+  "dimensions": "35 × 28 cm",
+  "size": {
+    "w": 28,
+    "h": 35
+  },
+  "description": "Un chalet isolé, la montagne laissée en réserve.",
+  "room": "paysages",
+  "order": 3,
+  "image": "/data/images/chalet-montagne.jpg"
+}

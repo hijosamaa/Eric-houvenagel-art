@@ -19,6 +19,12 @@ export interface Work {
   year: number;
   medium: string;
   dimensions: string;
+  /**
+   * Dimensions **réelles de la feuille / toile** en centimètres (largeur, hauteur).
+   * C'est ce qui donne l'échelle du lieu : une aquarelle de 30 cm ne peut pas être un
+   * panneau de 1,50 m. Absent → repli sur un format de 1,50 m de haut.
+   */
+  size?: { w: number; h: number };
   description: string;
   room: string;
   order: number;

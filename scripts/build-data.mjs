@@ -145,6 +145,11 @@ for (const f of await listJson(path.join(DATA, 'works'))) {
     year: w.year ?? 0,
     medium: w.medium ?? '',
     dimensions: w.dimensions ?? '',
+    // Taille réelle en cm (largeur × hauteur) : le 3D s'en sert pour l'accrochage, et
+    // c'est la seule source d'échelle crédible (aquarelle 30 cm ≠ huile 1 m).
+    ...(Number(w.size?.w) > 0 && Number(w.size?.h) > 0
+      ? { size: { w: Number(w.size.w), h: Number(w.size.h) } }
+      : {}),
     description: w.description ?? '',
     room: w.room ?? '',
     order: w.order ?? 0,
