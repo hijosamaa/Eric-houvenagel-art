@@ -36,13 +36,18 @@ export const HEMI = {
   // ET franchement chaud — il lisait comme du contreplaqué sur un tiers de l'image.
   ground: 0xf1eee6,
   /**
-   * 0,24 (et 0,3 sur mobile, privé de RectAreaLight). À 0,34 l'ambiante portait le sol
-   * du sas à 200/255 même à l'ombre : la tache de soleil sous la verrière ne se lisait
-   * plus, et les pièces n'avaient aucun contraste (p05 = 127, aucune valeur sombre).
+   * 0,46 (et 0,52 sur mobile, privé de RectAreaLight).
+   *
+   * À 0,30 l'enduit tombait à **L 0,30** (mesuré au pixel : rgb(173,165,151) sur le mur
+   * du fond) alors que la chaux est un blanc à 0,79 d'albédo : la pièce lisait grise, et
+   * comme le cartel est en papier (L 0,93), c'est le chrome qui devenait la surface la
+   * plus lumineuse de l'écran — l'inverse du principe « l'œuvre seule lumineuse ». À
+   * 0,46 le mur remonte autour de L 0,45 sans que la tache de soleil se noie : le soleil
+   * de la verrière reste à 1,0 (il est déjà au-delà du blanc après tone mapping).
    */
-  intensity: 0.3,
+  intensity: 0.6,
   /** Repli mobile (pas de RectAreaLight) : un peu plus haut pour compenser. */
-  coarseIntensity: 0.34,
+  coarseIntensity: 0.68,
 } as const;
 
 /** Soleil « plein jour » : blanc chaud, assez puissant pour la trame de la verrière. */
@@ -97,7 +102,7 @@ export const SKY_FILL = {
    * (RectAreaLight ne projette pas d'ombre) — le sas devenait un studio blanc à 154 de
    * luminance moyenne et le soleil n'y dessinait plus rien.
    */
-  intensity: 0.72,
+  intensity: 1.02,
   /** Fondu lors du passage d'une pièce à l'autre (s). */
   fade: 0.45,
   /** `false` = pas de RectAreaLight du tout (mobile, ou si la mesure impose de couper). */

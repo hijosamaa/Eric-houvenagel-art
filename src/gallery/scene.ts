@@ -456,7 +456,7 @@ export function createScene(
   // teinte chaude à 0,75 de luminance ressortait à +11 de rouge). Neutral tient la
   // chroma jusque dans les hautes lumières et ne casse un blanc qu'au-delà de 1,0.
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.02;
+  renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = opts.shadows;
   // PCFShadowMap utilise `shadow.radius` (Vogel disk + hardware PCF) : c'est le seul
   // filtre de three qui permette une pénombre réglable. PCFSoft a un noyau fixe, d'où
@@ -567,7 +567,7 @@ export function createScene(
     // Le parquet reste **plus foncé que les murs** d'environ un tiers : c'est ce
     // rapport-là qui fait lire une pièce plutôt qu'un studio blanc. 0xbfb5a3 laisse
     // l'asset lisible (lames, nœuds) tout en le ramenant dans le camaïeu du hall.
-    color: 0xb4a691,
+    color: 0xc0b3a0,
     // Vernis très discret (0,04) : à 20° d'incidence, un clearcoat même faible prend
     // toute la place via Fresnel et le sol devient un miroir brun lisse — les lames et
     // le fil de l'asset disparaissent purement et simplement. Le parquet est donc
@@ -600,7 +600,7 @@ export function createScene(
     emissive: 0xfffaf2,
     // mobile : pas de RectAreaLight de ciel ni de GTAO, donc moins de rebond perçu — on
     // compense l'émission de la dalle pour que le plafond ne vire pas au kraft.
-    emissiveIntensity: opts.coarse ? 0.16 : 0.1,
+    emissiveIntensity: opts.coarse ? 0.2 : 0.15,
   });
   // Bois peint de la charpente et des portiques : le relief et l'ombre font le travail.
   // Charpente et bandeaux : **bois peint**, donc une laque satinée, pas un bois teinté.
