@@ -12,10 +12,15 @@ import { edgeRuns, roomEdges, zoneAt, type Layout, type PlacedWork } from './lay
  *  - les murs sont tracés **avec leurs baies** (les segments s'arrêtent dans les passages) :
  *    on lit la circulation d'un coup d'œil ;
  *  - la salle courante est remplie à l'accent, les autres restent en papier ;
- *  - chaque toile est un trait à sa largeur réelle sur le mur qui la porte, la toile
- *    regardée passe à l'accent ;
+ *  - chaque toile est un trait à sa **largeur réelle** sur le mur qui la porte (aucune
+ *    longueur minimale : à 3,6 px/m, les 7 px imposés faisaient fusionner cinq paires de
+ *    toiles, dont les centres sont à 3,2–5,0 px) ; la toile regardée passe à l'accent ;
  *  - la caméra est une **flèche avec son cône de vision** (28°, 3,2 m), orientée au degré ;
- *  - les numéros de salle restent lisibles (13 px CSS sur desktop).
+ *  - les numéros de salle font **10 px réels** à toutes les échelles (`relayout`), et non
+ *    2,6 unités de viewBox qui valaient 8,6 px ici et 5,2 px en tablette ;
+ *  - les toiles **ne sont pas cliquables** : à cette échelle deux arrêts voisins sont à
+ *    3,5 px l'un de l'autre, aucune cible ne peut y tenir. On clique une œuvre dans la
+ *    scène, dans l'index ou avec les flèches ; le plan, lui, *agit* par salle.
  *
  * Le rendu est un SVG dans un `viewBox` **en mètres** : aucune mesure du DOM n'entre dans
  * les coordonnées, donc rien ne se désaligne au redimensionnement. Le seul calcul en
@@ -35,8 +40,10 @@ export class Minimap {
   private readonly roomRects: SVGRectElement[] = [];
   private readonly roomGroups: SVGGElement[] = [];
   private readonly stops = new Map<string, SVGElement>();
-  /** Trait + zone de clic par œuvre, pour recalculer leur longueur minimale. */
-  private readonly stopGeom: { halo: SVGLineElement; line: SVGLineElement; hit: SVGLineElement; p: PlacedWork }[] = [];
+  /** Trait de chaque œuvre, recalculé au redimensionnement. */
+  private readonly stopGeom: { halo: SVGLineElement; line: SVGLineElement; p: PlacedWork }[] = [];
+  /** Numéros de salle : leur `font-size` doit être posé en px réels. */
+  private readonly nums: SVGTextElement[] = [];
 
   constructor(root: HTMLElement, layout: Layout) {
     this.layout = layout;
@@ -117,6 +124,7 @@ export class Minimap {
         n.setAttribute('y', (cz - room.inX * 2.1 - room.inZ * 2.1 + 1.1).toFixed(2));
         n.setAttribute('class', 'mm-num');
         g.appendChild(n);
+        this.nums.push(n);
       }
     });
 
@@ -128,25 +136,9 @@ export class Minimap {
 
       const t = document.createElementNS('http://www.w3.org/2000/svg', 'line');
       t.setAttribute('class', 'mm-stop');
-      t.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.onPick?.(p);
-      });
-      const ti = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-      ti.textContent = `${p.work.title} — ${p.roomName}`;
-      t.appendChild(ti);
       svg.appendChild(t);
       this.stops.set(p.work.id, t);
-
-      // Cible tactile : une réplique transparente plus large que le trait.
-      const hit = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      hit.setAttribute('class', 'mm-hit');
-      hit.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.onPick?.(p);
-      });
-      svg.appendChild(hit);
-      this.stopGeom.push({ halo, line: t, hit, p });
+      this.stopGeom.push({ halo, line: t, p });
     }
 
     // ---- caméra : flèche + cône de vision ----
@@ -172,11 +164,11 @@ export class Minimap {
   }
 
   /**
-   * Longueur minimale d'un trait de toile, en unités du monde.
+   * Redimensionnement : taille des numéros en **px réels**, largeur des toiles à l'échelle.
    *
-   * À 210 px pour 41 m, une aquarelle de 25 cm ne fait que 1,3 px : à l'écran, une
-   * poussière. On impose 7 px et on prolonge le trait symétriquement autour du centre de
-   * la toile — la position reste juste, c'est la longueur qui ment un peu.
+   * Le `font-size` d'un `<text>` SVG est en unités du `viewBox` (ici des mètres) : une
+   * valeur fixe change de taille à chaque palier. Et aucune longueur minimale pour les
+   * toiles — c'est elle qui faisait mentir le plan.
    */
   relayout(): void {
     const rect = this.svg.getBoundingClientRect();
@@ -186,7 +178,10 @@ export class Minimap {
     const worldH = B.z1 - B.z0 + PAD * 2;
     const scale = Math.min(rect.width / worldW, rect.height / worldH);
     if (scale <= 0) return;
-    const minLen = 7 / scale;
+    const numSize = (10 / scale).toFixed(3);
+    for (const n of this.nums) n.setAttribute('font-size', numSize);
+    // Plancher d'un pixel : une aquarelle de 25 cm fait 0,9 px, un trait de 1 px suffit.
+    const minLen = 1 / scale;
     for (const g of this.stopGeom) {
       const w = Math.max(g.p.w, minLen);
       const tx = -g.p.nz;
@@ -195,7 +190,7 @@ export class Minimap {
       const z1 = g.p.z - (tz * w) / 2;
       const x2 = g.p.x + (tx * w) / 2;
       const z2 = g.p.z + (tz * w) / 2;
-      for (const el of [g.halo, g.line, g.hit]) {
+      for (const el of [g.halo, g.line]) {
         el.setAttribute('x1', String(x1));
         el.setAttribute('y1', String(z1));
         el.setAttribute('x2', String(x2));

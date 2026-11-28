@@ -168,27 +168,27 @@ body.cursor-view #scene:active {
   left: 0;
   top: 0;
   z-index: 40;
-  width: 58px;
-  height: 58px;
-  margin: -29px 0 0 -29px;
+  width: 32px;
+  height: 32px;
+  margin: -16px 0 0 -16px;
   display: flex;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--ink);
-  border-radius: 999px;
-  background: rgba(250, 247, 242, 0.92);
+  border-radius: var(--r-round);
+  /* Aucun fond : une pastille opaque de 58 px masquait l'œuvre qu'elle désignait. Et plus
+     de `scale` : DESIGN.md interdit la mise à l'échelle d'un texte. */
+  background: none;
   pointer-events: none;
   opacity: 0;
-  transform: scale(0.55);
   transition: opacity 160ms var(--e-out);
-  will-change: transform;
 }
 #cursor-hint.on {
   opacity: 1;
 }
 #cursor-hint span {
   font-family: var(--sans);
-  font-size: 10px;
+  font-size: 8.5px;
   font-weight: 500;
   letter-spacing: 0.22em;
   text-transform: uppercase;
@@ -242,55 +242,56 @@ body.cursor-view #scene:active {
    Navigation par salles (haut droit) : un chip par catégorie, clic = saut au
    début de la salle (les touches 1–9 font la même chose).
    -------------------------------------------------------------------------- */
+/* Desktop et tablette : **aucune barre de salles**.
+   La position se lisait quatre fois (ligne de légende, pastille active, plan, nom peint sur
+   le mur) ; il n'en reste qu'une, le texte. La navigation se prend dans le plan (quatre
+   zones) et au clavier (1–4). La barre ne revient qu'en mobile, où ni le plan ni le clavier
+   ne sont disponibles au pouce.
+   C'était cinq pilules de papier (`border-radius: 999px`, fond 0,78) : trois interdits de
+   DESIGN.md, 30 px de haut (sous le plancher de 36) et 36 % de la largeur utile en haut. */
 #rooms-bar {
-  position: absolute;
-  top: var(--s5);
-  right: var(--gutter);
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  opacity: 0;
-  transition: opacity 700ms var(--e-out);
-}
-#app.ready #rooms-bar {
-  opacity: 1;
-  transition-delay: 180ms;
+  display: none;
 }
 .room-chip {
+  /* 44 × 44 : hauteur = largeur, donc le cercle est autorisé par DESIGN.md §5 (même objet
+     que les flèches). Disque de papier à 0,88 sur le mur : encre à 12,8:1. */
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border: 1px solid rgba(32, 36, 42, 0.28);
   border-radius: var(--r-round);
-  background: rgba(250, 247, 242, 0.78);
-  color: var(--muted);
+  background: rgba(250, 247, 242, 0.88);
+  color: var(--ink);
   font-family: var(--sans);
-  font-size: var(--t1);
+  font-size: var(--t2);
   font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition: border-color var(--d-fast), color var(--d-fast), background var(--d-fast);
 }
 .room-chip .room-num {
-  display: none;
+  display: inline;
 }
 .room-chip .room-num svg {
-  width: 11px;
-  height: 11px;
+  width: 14px;
+  height: 14px;
   stroke-width: 1.5;
 }
+.room-chip .room-name {
+  display: none;
+}
 .room-chip:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--ink);
 }
 .room-chip.active {
   border-color: var(--accent);
   color: var(--accent);
-  background: rgba(51, 86, 110, 0.08);
+  background: rgba(250, 247, 242, 0.96);
 }
 
 /* ----------------------------------------------------------------------------
@@ -298,37 +299,41 @@ body.cursor-view #scene:active {
    -------------------------------------------------------------------------- */
 #cartel {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
   z-index: 10;
-  padding: 0 var(--gutter) var(--s5);
-  /* Le cartel est posé sur une scène claire (parquet blond, murs ivoire) : un dégradé trop
-     transparent laissait le titre et les flèches flotter sur les lames. Le voile monte donc
-     vite à 0,92 et se ferme sur du papier plein ; le flou d'arrière-plan absorbe le reste
-     pour que la scène « passe derrière » le cartel au lieu de le traverser. */
-  background: linear-gradient(
-    to bottom,
-    rgba(250, 247, 242, 0) 0,
-    rgba(250, 247, 242, 0.42) 34%,
-    rgba(250, 247, 242, 0.78) 66%,
-    rgba(250, 247, 242, 0.94) 100%
-  );
-  /* Pas de `backdrop-filter` ici : il s'applique à la boîte entière et dessinerait une
-     arête de flou horizontale nette juste au-dessus du rail. Le dégradé suffit, et il
-     laisse la scène « respirer » sur les 20 premiers pixels. */
+  /* Une **plaque de légende**, pas une bande pleine largeur.
+     Le dégradé précédent couvrait 1 600 × 190 px et montait à 0,94 : 304 000 px² de papier
+     (L 0,71–0,84) sur un mur à L 0,45, soit la surface la plus lumineuse de l'écran — le
+     regard entrait par le bas de la fenêtre. La plaque fait 420 × 158 px (66 000 px², −78 %
+     de lumière) et rend le texte *plus* lisible : un fond quasi uniforme vaut mieux qu'un
+     dégradé qui laisse passer le parquet sous la ligne de méta. */
+  left: var(--gutter);
+  right: auto;
+  bottom: var(--s5);
+  width: 420px;
+  padding: var(--s4);
+  background: rgba(250, 247, 242, 0.94);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /* Le rail n'a plus de piste : à 1 px de `--line` posé sur la scène (le dégradé du cartel
    ne commence qu'à 34 %), il se lisait comme un cheveu en travers du tableau. Seul le
    remplissage, en accent, reste — il indique l'avancement sans dessiner de cadre. */
+/* Le filet sort du cartel : **1 px, collé au bord haut**, avec sa piste.
+   Dans la plaque, un segment de 2 px posé sur du papier se lisait comme un filet
+   décoratif — et il manquait l'échelle (pas de piste). */
 #cartel-progress {
-  height: 2px;
-  background: transparent;
-  margin-bottom: var(--s5);
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  height: 1px;
+  margin: 0;
+  background: rgba(32, 36, 42, 0.1);
 }
 #progress-fill {
-  height: 2px;
+  height: 1px;
   width: 0;
   background: var(--accent);
   transition: width var(--d-fast) linear;
@@ -336,12 +341,9 @@ body.cursor-view #scene:active {
 
 #cartel-grid {
   display: grid;
-  /* La colonne du plan était `1fr` : à 1440 px, le plan de 27 × 29 m se dessinait dans
-     628 × 128 px, donc 194 px de large — 69 % de la cellule vide. Il a maintenant sa
-     largeur, et c'est la légende qui prend le reste. */
-  grid-template-columns: minmax(0, 1fr) 232px auto;
-  align-items: end;
-  column-gap: var(--s7);
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--s4);
+  align-items: start;
 }
 
 #caption {
@@ -366,9 +368,11 @@ body.cursor-view #scene:active {
   font-weight: 500;
   letter-spacing: -0.004em;
   color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Plus de `nowrap` + ellipsis : un titre long était tronqué sans recours (et l'ellipse
+     tombait au milieu d'un mot dans une colonne de 420 px). */
+  white-space: normal;
+  line-height: 1.12;
+  max-width: 46ch;
 }
 #cap-meta {
   margin-top: var(--s1);
@@ -387,14 +391,20 @@ body.cursor-view #scene:active {
    décrivait plus rien dès que le lieu a cessé d'être un couloir.
    -------------------------------------------------------------------------- */
 #minimap {
-  grid-column: 2;
-  position: relative;
-  height: 140px;
-  width: 100%;
-  max-width: 232px;
-  justify-self: center;
-  align-self: end;
-  padding: 4px;
+  /* Document, donc papier — comme la fiche et l'index. 156 px sur 156 : le bâti fait
+     38,4 m, le viewBox 40 unités, soit **3,6 px/m** (une salle = 37 × 50 px). À 232 × 140
+     la boîte imposait 3,3 px/m et laissait 92 px de vide horizontal (41 %). */
+  position: absolute;
+  right: var(--gutter);
+  bottom: var(--s5);
+  z-index: 10;
+  width: 156px;
+  height: 156px;
+  padding: 6px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
   touch-action: manipulation;
 }
 
@@ -413,19 +423,20 @@ body.cursor-view #scene:active {
 
 /* surface de salle : c'est elle qui porte le clic */
 .mm-room-fill {
-  fill: rgba(32, 36, 42, 0.028);
+  /* Au repos, **aucun remplissage** : 2,8 % d'encre sur du papier, c'étaient des taches. */
+  fill: none;
   stroke: none;
   cursor: pointer;
   transition: fill 160ms ease;
 }
 .mm-room-fill.lobby {
-  fill: rgba(32, 36, 42, 0.055);
+  fill: rgba(32, 36, 42, 0.045);
 }
 .mm-room-fill:hover {
-  fill: rgba(51, 86, 110, 0.08);
+  fill: rgba(32, 36, 42, 0.045);
 }
 .mm-room-fill.active {
-  fill: rgba(51, 86, 110, 0.16);
+  fill: rgba(51, 86, 110, 0.1);
 }
 
 /* murs : 1,25 px d'un gris chaud (4,3:1 sur papier) ; l'accent marque la salle où
@@ -433,7 +444,7 @@ body.cursor-view #scene:active {
 .mm-halo {
   fill: none;
   stroke: var(--paper);
-  stroke-width: 2.6px;
+  stroke-width: 3px;
   stroke-linecap: square;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
@@ -441,15 +452,15 @@ body.cursor-view #scene:active {
 
 .mm-walls {
   fill: none;
-  stroke: #5f594f;
-  stroke-width: 1.4px;
+  stroke: #4a453d;
+  stroke-width: 1.25px;
   stroke-linecap: square;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 .mm-room.active .mm-walls {
   stroke: var(--accent);
-  stroke-width: 1.7px;
+  stroke-width: 1.75px;
 }
 
 /* numéro de salle : la légende donne le nom, le plan donne la place. `stroke: none`
@@ -473,27 +484,24 @@ body.cursor-view #scene:active {
 /* une toile : un trait à sa largeur, posé sur son mur */
 .mm-stop-halo {
   stroke: var(--paper);
-  stroke-width: 3.6px;
+  stroke-width: 3px;
   vector-effect: non-scaling-stroke;
   stroke-linecap: round;
   pointer-events: none;
 }
 .mm-stop {
-  stroke: var(--ink);
-  stroke-width: 2.2px;
+  stroke: rgba(32, 36, 42, 0.55);
+  stroke-width: 2px;
   vector-effect: non-scaling-stroke;
-  stroke-linecap: round;
-  opacity: 0.55;
-  cursor: pointer;
-  transition: stroke var(--d-fast), opacity var(--d-fast), stroke-width var(--d-fast);
+  /* `butt` : la toile garde sa largeur réelle au lieu de déborder d'un demi-arrondi. */
+  stroke-linecap: butt;
+  opacity: 1;
+  pointer-events: none;
+  transition: stroke var(--d-fast), stroke-width var(--d-fast);
 }
-.mm-stop:hover,
 .mm-stop.active {
   stroke: var(--accent);
-  opacity: 1;
-}
-.mm-stop.active {
-  stroke-width: 3.2px;
+  stroke-width: 3px;
 }
 /* cible tactile : 12 px de large, transparente mais peinte (donc cliquable) */
 .mm-hit {
@@ -519,14 +527,11 @@ body.cursor-view #scene:active {
 }
 
 #nav {
-  grid-column: 3;
-  justify-self: end;
   position: relative;
   z-index: 3;
   display: flex;
   align-items: center;
   gap: var(--s2);
-  padding-bottom: 1px;
 }
 
 .nav-btn {
@@ -534,10 +539,11 @@ body.cursor-view #scene:active {
   height: 36px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--line);
+  border: 1px solid rgba(32, 36, 42, 0.28);
   border-radius: var(--r-round);
-  /* Papier translucide : une flèche en trait seul disparaissait sur un sol clair. */
-  background: rgba(255, 253, 249, 0.72);
+  /* Plus de disque de papier : la flèche est **dans** la plaque de légende, donc sur un
+     fond opaque à 0,94. Un disque translucide par-dessus aurait été une seconde surface. */
+  background: none;
   color: var(--ink);
   cursor: pointer;
   transition: border-color var(--d-fast), color var(--d-fast), background var(--d-fast);
@@ -549,12 +555,17 @@ body.cursor-view #scene:active {
 .nav-btn:hover {
   border-color: var(--accent);
   color: var(--accent);
-  background: rgba(255, 253, 249, 0.96);
+}
+#btn-free {
+  margin-left: auto;
 }
 
 .nav-link {
   margin-left: var(--s3);
-  padding: 6px 0;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0 1px;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: none;
@@ -586,19 +597,21 @@ body.cursor-view #scene:active {
   display: none;
 }
 
-/* entrée en cascade, une seule fois */
+/* entrée en cascade, une seule fois : --d-ui (240 ms) et 60 ms de décalage.
+   C'était 700 ms avec des délais de 120/180/260 : on attendait 0,7 s avant de voir le
+   site, et la cascade (140 ms) n'était plus lisible comme une cascade. */
 #brand,
 #cartel {
   opacity: 0;
-  transition: opacity 700ms var(--e-out);
+  transition: opacity var(--d-ui) var(--e-out);
 }
 #app.ready #brand {
   opacity: 1;
-  transition-delay: 120ms;
+  transition-delay: 60ms;
 }
 #app.ready #cartel {
   opacity: 1;
-  transition-delay: 260ms;
+  transition-delay: 180ms;
 }
 
 /* ----------------------------------------------------------------------------
@@ -782,13 +795,15 @@ body.cursor-view #scene:active {
 }
 .btn-primary {
   flex: 1;
-  background: var(--accent);
+  /* Filet + texte, pas de fond : DESIGN.md §2 interdit l'accent en fond de bouton large. */
+  background: none;
   border-color: var(--accent);
-  color: #fff;
+  color: var(--ink);
+  min-height: 44px;
 }
 .btn-primary:hover {
-  background: #27445a;
-  border-color: #27445a;
+  background: rgba(51, 86, 110, 0.06);
+  border-color: var(--accent);
 }
 
 /* ----------------------------------------------------------------------------
@@ -1233,37 +1248,11 @@ body.cursor-view #scene:active {
    la seconde sur toute la largeur.
    -------------------------------------------------------------------------- */
 @media (max-width: 1100px) {
-  #rooms-bar {
-    top: 40px;
-  }
-  #cartel-grid {
-    /* Deux colonnes : la légende et les flèches à gauche, le plan à droite. En pleine
-       largeur, le plan se dessinait dans 730 × 92 px — un timbre au milieu d'une plaque
-       vide. Ici la colonne fait la taille du plan. */
-    grid-template-columns: minmax(0, 1fr) 124px;
-    grid-template-areas:
-      'cap rail'
-      'nav rail';
-    column-gap: var(--s5);
-    row-gap: var(--s3);
-  }
-  #caption {
-    grid-area: cap;
-  }
-  #minimap {
-    grid-area: rail;
-    max-width: none;
-    width: 124px;
-    height: 104px;
-    justify-self: end;
-    padding: 4px;
-    background: rgba(255, 253, 249, 0.8);
-    border: 1px solid var(--line-soft);
-  }
-  #nav {
-    grid-area: nav;
-    justify-self: start;
-    padding-bottom: 0;
+  /* Le plan est un document absolu (bas droite) : il n'appartient plus a la grille du
+     cartel, donc plus de colonne ni d'aires a reorganiser sur ce palier. Il reste a
+     156 px, la largeur disponible en 1024 px. */
+  #cartel {
+    width: 380px;
   }
 }
 
@@ -1279,102 +1268,63 @@ body.cursor-view #scene:active {
   #brand-name {
     font-size: 15.5px;
   }
-  #brand-sub {
-    display: none;
-  }
-
-  /* Les pastilles de salle passent SOUS le nom de l'artiste : à quatre salles, elles ne
-     tenaient plus à côté du logo et venaient se superposer au titre. */
+  /* Cinq pastilles de 44 x 44 (maison + 1-4), sous le nom de l'artiste.
+     C'est le seul retour a l'entree : #brand est en pointer-events:none et n'est pas un
+     lien. 5 x 44 + 4 x 6 = 244 px sur les 358 disponibles a 390 px. */
   #rooms-bar {
+    display: flex;
+    position: absolute;
     top: 44px;
     right: var(--gutter);
+    z-index: 10;
+    align-items: center;
     gap: 6px;
   }
-  .room-chip {
-    height: 36px;
-    min-width: 36px;
-    padding: 0 10px;
-    justify-content: center;
-  }
-  /* Voile de changement de salle : on ne traverse plus le mur en accéléré. */
-#veil {
-  position: absolute;
-  inset: 0;
-  z-index: 26;
-  background: var(--bg);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 340ms var(--e-inout);
-}
-#veil.on {
-  opacity: 1;
-  transition-duration: 170ms;
-}
-
-#toast {
-    top: 86px;
+  #toast {
+    top: 96px;
     max-width: min(86vw, 360px);
   }
-  .room-chip .room-name {
-    display: none; /* mobile : numéro seul, la barre tient à côté du logo */
-  }
-  .room-chip .room-num {
-    display: inline;
-  }
   #cap-room {
-    font-size: 9px;
-    letter-spacing: 0.16em;
+    font-size: 10px;
+    letter-spacing: 0.22em;
+  }
+  .nav-link {
+    min-height: 44px;
   }
 
   #cartel {
-    /* Le bloc du bas occupe un quart de l'écran : il doit lire comme une plage de papier
-       franche, sans laisser transparaître le parquet sous le titre. */
-    padding-bottom: max(var(--s3), env(safe-area-inset-bottom));
-    background: linear-gradient(
-      to bottom,
-      rgba(250, 247, 242, 0) 0,
-      rgba(250, 247, 242, 0.9) 12%,
-      rgba(250, 247, 242, 0.985) 34%,
-      rgba(250, 247, 242, 1) 100%
-    );
+    /* Plaque pleine largeur (moins les gouttieres), posee sur le sol. */
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    padding: var(--s4);
+    background: rgba(250, 247, 242, 0.94);
   }
-  #cartel-progress {
-    margin-bottom: var(--s4);
-  }
+
   #cap-title {
     font-size: 20px;
   }
   #cap-meta {
     font-size: 11px;
   }
+  /* 96 px de large pour 38,4 m = 2,5 px/m : un plan n'y est pas un plan, et il occupait
+     84 px de hauteur dans la zone du pouce. La position se lit dans #cap-room. */
   #minimap {
-    margin-bottom: 0;
-    width: 96px;
-    height: 84px;
-    padding: 2px;
-  }
-  /* 96 px de large pour 41 m : 2,3 px/m. Un numéro de salle y ferait 6 px : on le
-     retire, la salle courante se lit au remplissage d'accent. */
-  .mm-num {
     display: none;
-  }
-  #cartel-grid {
-    grid-template-columns: minmax(0, 1fr) 96px;
   }
   .nav-btn {
     width: 44px;
     height: 44px;
   }
+  /* Le mode libre reste joignable au pouce : c'etait le coeur de l'experience et il
+     disparaissait sur mobile. */
   #btn-free {
-    display: none;
+    margin-left: auto;
   }
   #btn-index {
     margin-left: var(--s3);
   }
-  #minimap {
-    height: 84px;
-  }
-
   #panel {
     width: 100vw;
   }

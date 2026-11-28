@@ -2,7 +2,7 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Eric Houvenagel — Galerie virtuelle</title>
     <meta
       name="description"
@@ -32,7 +32,6 @@
       <!-- amas 1 — identité -->
       <header id="brand">
         <span id="brand-name">Eric Houvenagel</span>
-        <span id="brand-sub">Huile &amp; aquarelle</span>
       </header>
 
       <!-- navigation par salles : un chip par catégorie, clic = saut au début de la salle -->
@@ -49,8 +48,6 @@
             <p id="cap-meta"></p>
           </div>
 
-          <nav id="minimap" aria-label="Plan de la galerie"></nav>
-
           <div id="nav">
             <button id="btn-prev" class="nav-btn" aria-label="Œuvre précédente">
               <svg viewBox="0 0 7 12" aria-hidden="true"><path d="M6 1 1.4 6 6 11" /></svg>
@@ -63,6 +60,9 @@
           </div>
         </div>
       </footer>
+
+      <!-- amas 3 — le plan : un document, posé sur le sol, en bas à droite -->
+      <nav id="minimap" aria-label="Plan de la galerie"></nav>
 
       <div id="veil" aria-hidden="true"></div>
 
