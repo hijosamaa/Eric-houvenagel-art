@@ -1,0 +1,67 @@
+# Refonte — registre de suivi (reprenable)
+
+> Ce fichier est la **source de vérité de l'avancement**. Si une session s'arrête, on repart d'ici :
+> lire l'état des chantiers, les arbitrages, le journal en bas, puis reprendre au premier chantier non
+> clos. Sources : `docs/review/critique-design-2026-11-29.md` (plan C0→C5) et
+> `docs/review/ui-ux-final.md` (constats P0/P1/P2 + backlog). Dernière mise à jour : 29/11/2026.
+
+## Règles de conduite
+
+- Chaque chantier vit dans **une sous-session** avec son **worktree git** (branche `vibe/*`), et commit
+  sur cette branche uniquement. Aucune sous-session ne pousse, ne merge, ne touche `main`.
+- Les fusions dans `main` se font **dans l'ordre C0 → C1 → C2 → C3 → C4/C5**, par la session
+  principale, avec re-mesure avant fusion.
+- `style.css` n'a **qu'un propriétaire par règle** : C2 et C3 n'ajoutent que dans une section
+  délimitée en fin de fichier ; C4/C5 est le seul à reprendre les règles existantes. En cas de
+  conflit, la session principale résout en faveur du dernier chantier de l'ordre ci-dessus.
+- Le serveur de dev de l'utilisateur tourne sur `:5199` : **il ne s'arrête pas**, il ne s'y branche
+  pas en écriture. Chaque sous-session lance le sien : C0 `5201`, C1 `5202`, C2 `5203`, C3 `5204`,
+  C4/C5 `5205` (`npx vite --port NNNN --strictPort`).
+- Playwright est installé dans `.vibe/shotkit/node_modules` (gitignoré) : les scripts de contrôle
+  s'écrivent là et s'exécutent depuis ce dossier avec l'URL du serveur de la sous-session.
+- Aucun nouveau design token, aucune nouvelle surface d'interface sans arbitrage consigné ici.
+
+## Chantiers
+
+| ID | Chantier | État | Sous-session | Gain attendu |
+|---|---|---|---|---|
+| C0 | Réparer avant d'embellir (bugs + a11y) | **lancé** | `c0-fiabilite` (port 5201) | 5 % — conditionne la démonstration |
+| C1 | Cadrage et échelle de l'œuvre | **lancé** | `c1-cadrage` (port 5202) | 40 % |
+| C2 | Lumière, matière, cartel | **lancé** | `c2-lumiere` (port 5203) | 25 % |
+| C3 | Contenu et voix de l'artiste | **lancé** | `c3-contenu` (port 5204) | 20 % |
+| C4 | Typographie et identité | **à lancer après C1** | `c4c5-typo-chrome` (port 5205) | 10 % |
+| C5 | Chrome restant (2 documents, index, mobile) | **à lancer après C1** | `c4c5-typo-chrome` | ≤ 5 % |
+
+C4/C5 est volontairement tenu après C1 : le rapport exige que la typographie soit faite « une fois le
+cadrage figé », pour ne pas retoucher deux fois l'intro et l'index.
+
+## Arbitrages
+
+| # | Question | Décision | Date |
+|---|---|---|---|
+| A1 | Posture de C1 | **Distance par œuvre** (intimiste) : recul calculé par œuvre à partir des dimensions réelles en cm, pour viser 35–55 % de la hauteur du viewport (≈0,9 m devant une aquarelle de 32 cm, ≈2,3 m devant une huile de 1 m). Angle 3/4 systématique, `lookAt` amorti, cadrage mobile dédié, aucun cadre coupé. | 29/11 |
+| A2 | C2 : végétal et mobilier | **Détailler plante et banc** (feuilles distinctes, nervures, assemblages, ombres réelles), et **prévoir la couture** pour qu'un asset 3D fourni plus tard par Eric remplace l'un ou l'autre sans réécrire la scène (module isolé + point d'injection documenté). | 29/11 |
+| A3 | C3 : contenu | **Structure seule**, avec emplacements `TODO` explicites remplis par Eric dans les fichiers de données (pas dans le code). | 29/11 |
+| A4 | C5 : plaque + plan | Décision déléguée. Retenu : **garder les deux documents**, aligner leurs axes (bords, ligne de base) et alléger le plan pour qu'il ne pèse plus comme la légende. À réévaluer après C1 : si la caméra devient intime, le plan change de rôle. | 29/11 |
+
+## Mesures de référence (état au 29/11, avant refonte)
+
+| Mesure | Valeur | Outil |
+|---|---|---|
+| Durée de vie de la fiche, clic sur toile au repos | > 11 s (reste ouverte) | `check-panel-b1b.mjs` |
+| Durée de vie de la fiche, clic sous élan de molette | 3 388 ms puis fermeture seule | idem |
+| Durée de vie de la fiche, index → carte | 5 970 ms puis fermeture seule | `check-panel-b1.mjs` |
+| Part d'écran de l'œuvre, `t=0.25` (aquarelle 32×40 cm) | 104×129 px = **1,0 %** de 1440×900 | `check-framing-c1.mjs` |
+| Part d'écran, `t=0.1` (huile 100×100 cm) | 270×283 px = 5,9 % | idem |
+| Part d'écran, `t=0.4` (huile 60×73 cm) | 194×236 px = 3,5 % | idem |
+| Distance de pose / fov | `VIEW_DIST = 2.9`, fov 52°, 15 arrêts identiques | `src/gallery/layout.ts:44`, `scene.ts:492` |
+| Catalogue | 15 œuvres, **15 fois « 2026 »**, 4 salles (4/4/4/3) | `data/works/*.json` |
+
+## Journal
+
+- **29/11 — cadrage de la refonte.** Relecture des deux rapports, contre-vérification des constats
+  litigieux (B1, B2, B4, B5, C1, dates). Conclusion : l'ordre C0→C5 est retenu, avec quatre
+  corrections (C0 complété du reste du backlog, C1 prototypé avant réécriture, C5 réduit à des
+  arbitrages, C3 conditionné aux faits artiste). Registre ouvert.
+- **29/11 — arbitrages rendus** (A1 distance par œuvre, A2 détailler avec couture pour un asset
+  futur, A3 structure seule, A4 deux documents conservés). Sous-sessions C0, C1, C2, C3 lancées.
