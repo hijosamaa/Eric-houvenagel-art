@@ -64,4 +64,8 @@ cadrage figé », pour ne pas retoucher deux fois l'intro et l'index.
   corrections (C0 complété du reste du backlog, C1 prototypé avant réécriture, C5 réduit à des
   arbitrages, C3 conditionné aux faits artiste). Registre ouvert.
 - **29/11 — arbitrages rendus** (A1 distance par œuvre, A2 détailler avec couture pour un asset
-  futur, A3 structure seule, A4 deux documents conservés). Sous-sessions C0, C1, C2, C3 lancées.
+  futur, A3 structure seule, A4 deux documents conservés). Sous-sessions lancées :
+  C0 `9bed6c4c`, C1 `6a5935c1`, C2 `d61430e0`, C3 `6cf3beca` (identifiants de session, préfixe).
+  C4/C5 `c4c5-typo-chrome` reste à lancer après la fusion de C1, comme le prévoit l'ordre.
+  Aucune sous-session ne merge : les fusions dans `main` sont faites par la session principale,
+  dans l'ordre C0 → C1 → C2 → C3 → C4/C5, avec re-mesure avant chaque fusion.
