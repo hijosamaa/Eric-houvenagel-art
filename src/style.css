@@ -339,7 +339,7 @@ body.cursor-view #scene:active {
   /* La colonne du plan était `1fr` : à 1440 px, le plan de 27 × 29 m se dessinait dans
      628 × 128 px, donc 194 px de large — 69 % de la cellule vide. Il a maintenant sa
      largeur, et c'est la légende qui prend le reste. */
-  grid-template-columns: minmax(0, 1fr) 210px auto;
+  grid-template-columns: minmax(0, 1fr) 232px auto;
   align-items: end;
   column-gap: var(--s7);
 }
@@ -389,16 +389,12 @@ body.cursor-view #scene:active {
 #minimap {
   grid-column: 2;
   position: relative;
-  height: 128px;
+  height: 140px;
   width: 100%;
-  max-width: 210px;
+  max-width: 232px;
   justify-self: center;
   align-self: end;
-  padding: 5px;
-  /* Pas de plaque sur desktop : le voile du cartel est déjà à 0,94 sous le plan, une
-     plaque de plus faisait un carton blanc au milieu de la barre. La lisibilité vient
-     des traits (3,4:1) et non du fond. Sur tablette et mobile, le cartel est plus court
-     et la scène passe derrière : la plaque revient (voir les paliers). */
+  padding: 4px;
   touch-action: manipulation;
 }
 
@@ -409,92 +405,117 @@ body.cursor-view #scene:active {
   overflow: visible;
 }
 
-/* Tous les traits sont en PIXELS (`non-scaling-stroke`) : le viewBox est en mètres, donc
-   un stroke-width de 0,17 valait 0,5 px à 128 px de haut — invisible. */
-.mm-route {
-  fill: none;
-  stroke: var(--muted);
-  stroke-width: 1px;
-  stroke-dasharray: 3px 3px;
-  opacity: 0.5;
-  vector-effect: non-scaling-stroke;
-}
+/* ----------------------------------------------------------------------------
+   Le plan : murs coupés aux baies, salle courante à l'accent, toiles sur leur mur,
+   caméra fléchée avec un cône de vision. Tout est en px (`non-scaling-stroke`) :
+   le viewBox est en mètres, un trait de 0,17 vaudrait un demi-pixel.
+   -------------------------------------------------------------------------- */
 
-.mm-room rect {
-  /* `--line` (#ddd5c7) sur du papier ne donne que 1,3:1 : les murs du plan
-     disparaissaient. 1,4 px d'un gris chaud à 3,4:1 reste discret et se lit. */
-  fill: rgba(32, 36, 42, 0.035);
-  stroke: #9c9488;
-  stroke-width: 1.4px;
-  vector-effect: non-scaling-stroke;
+/* surface de salle : c'est elle qui porte le clic */
+.mm-room-fill {
+  fill: rgba(32, 36, 42, 0.028);
+  stroke: none;
   cursor: pointer;
-  transition: fill var(--d-fast), stroke var(--d-fast);
+  transition: fill 160ms ease;
 }
-.mm-room rect.lobby {
-  stroke-dasharray: 4px 3px;
-  opacity: 0.9;
+.mm-room-fill.lobby {
+  fill: rgba(32, 36, 42, 0.055);
 }
-.mm-room rect:hover {
-  stroke: var(--accent);
+.mm-room-fill:hover {
+  fill: rgba(51, 86, 110, 0.08);
 }
-.mm-room rect.active {
-  fill: var(--accent);
-  fill-opacity: 0.14;
-  stroke: var(--accent);
-  stroke-width: 1.8px;
+.mm-room-fill.active {
+  fill: rgba(51, 86, 110, 0.16);
 }
 
-/* numéro de salle : la légende donne le nom complet, le plan donne la place.
-   `stroke: none` est indispensable : la règle globale `svg { stroke-width: 1.25 }` faisait
-   un contour de 5 px autour de chaque chiffre, qui se lisait comme une tache. */
+/* murs : 1,25 px d'un gris chaud (4,3:1 sur papier) ; l'accent marque la salle où
+   l'on se trouve. */
+.mm-halo {
+  fill: none;
+  stroke: var(--paper);
+  stroke-width: 2.6px;
+  stroke-linecap: square;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.mm-walls {
+  fill: none;
+  stroke: #5f594f;
+  stroke-width: 1.4px;
+  stroke-linecap: square;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.mm-room.active .mm-walls {
+  stroke: var(--accent);
+  stroke-width: 1.7px;
+}
+
+/* numéro de salle : la légende donne le nom, le plan donne la place. `stroke: none`
+   est indispensable (la règle globale des SVG dessinerait un contour de 5 px). */
 .mm-num {
   fill: var(--muted);
   stroke: none;
   font-family: var(--sans);
-  font-size: 2.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-size: 2.6px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
   text-anchor: middle;
   pointer-events: none;
   transition: fill var(--d-fast);
 }
-.mm-room:has(rect.active) .mm-num {
+.mm-room.active .mm-num {
   fill: var(--accent);
+  font-weight: 600;
 }
 
-/* une toile : un trait sur le mur qui la porte */
-.mm-stop {
-  stroke: var(--ink);
-  stroke-width: 2.5px;
+/* une toile : un trait à sa largeur, posé sur son mur */
+.mm-stop-halo {
+  stroke: var(--paper);
+  stroke-width: 3.6px;
   vector-effect: non-scaling-stroke;
   stroke-linecap: round;
-  opacity: 0.6;
+  pointer-events: none;
+}
+.mm-stop {
+  stroke: var(--ink);
+  stroke-width: 2.2px;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+  opacity: 0.55;
   cursor: pointer;
-  transition: stroke var(--d-fast), opacity var(--d-fast);
+  transition: stroke var(--d-fast), opacity var(--d-fast), stroke-width var(--d-fast);
 }
 .mm-stop:hover,
 .mm-stop.active {
   stroke: var(--accent);
   opacity: 1;
 }
-/* zone de clic : le trait est fin, la cible fait 14 px (le pouce ne vise pas au pixel). */
+.mm-stop.active {
+  stroke-width: 3.2px;
+}
+/* cible tactile : 12 px de large, transparente mais peinte (donc cliquable) */
 .mm-hit {
-  stroke: transparent;
-  stroke-width: 3px;
+  stroke: rgba(0, 0, 0, 0.01);
+  stroke-width: 12px;
   vector-effect: non-scaling-stroke;
   stroke-linecap: round;
+  pointer-events: stroke;
   cursor: pointer;
 }
 
-/* curseur caméra : un point et un cône de vision */
-.mm-cam circle {
-  fill: var(--ink);
-  stroke: none;
-}
+/* caméra : flèche + cône de vision de 28° */
 .mm-cam .mm-cone {
   fill: var(--accent);
-  fill-opacity: 0.3;
+  fill-opacity: 0.16;
   stroke: none;
+  pointer-events: none;
+}
+.mm-cam .mm-cam-arrow {
+  fill: var(--accent);
+  stroke: none;
+  pointer-events: none;
 }
 
 #nav {
@@ -1219,7 +1240,7 @@ body.cursor-view #scene:active {
     /* Deux colonnes : la légende et les flèches à gauche, le plan à droite. En pleine
        largeur, le plan se dessinait dans 730 × 92 px — un timbre au milieu d'une plaque
        vide. Ici la colonne fait la taille du plan. */
-    grid-template-columns: minmax(0, 1fr) 132px;
+    grid-template-columns: minmax(0, 1fr) 124px;
     grid-template-areas:
       'cap rail'
       'nav rail';
@@ -1232,7 +1253,7 @@ body.cursor-view #scene:active {
   #minimap {
     grid-area: rail;
     max-width: none;
-    width: 132px;
+    width: 124px;
     height: 104px;
     justify-self: end;
     padding: 4px;
@@ -1328,12 +1349,17 @@ body.cursor-view #scene:active {
   }
   #minimap {
     margin-bottom: 0;
-    width: 104px;
-    height: 96px;
-    padding: 3px;
+    width: 96px;
+    height: 84px;
+    padding: 2px;
+  }
+  /* 96 px de large pour 41 m : 2,3 px/m. Un numéro de salle y ferait 6 px : on le
+     retire, la salle courante se lit au remplissage d'accent. */
+  .mm-num {
+    display: none;
   }
   #cartel-grid {
-    grid-template-columns: minmax(0, 1fr) 104px;
+    grid-template-columns: minmax(0, 1fr) 96px;
   }
   .nav-btn {
     width: 44px;
@@ -1346,11 +1372,7 @@ body.cursor-view #scene:active {
     margin-left: var(--s3);
   }
   #minimap {
-    height: 96px;
-  }
-  /* le plan mobile est plus petit (96 px de haut), les chiffres doivent tenir 11 px CSS */
-  .mm-num {
-    font-size: 3.6px;
+    height: 84px;
   }
 
   #panel {

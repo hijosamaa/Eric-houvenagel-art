@@ -40,9 +40,9 @@ export const HEMI = {
    * du sas à 200/255 même à l'ombre : la tache de soleil sous la verrière ne se lisait
    * plus, et les pièces n'avaient aucun contraste (p05 = 127, aucune valeur sombre).
    */
-  intensity: 0.2,
+  intensity: 0.3,
   /** Repli mobile (pas de RectAreaLight) : un peu plus haut pour compenser. */
-  coarseIntensity: 0.24,
+  coarseIntensity: 0.34,
 } as const;
 
 /** Soleil « plein jour » : blanc chaud, assez puissant pour la trame de la verrière. */
@@ -97,7 +97,7 @@ export const SKY_FILL = {
    * (RectAreaLight ne projette pas d'ombre) — le sas devenait un studio blanc à 154 de
    * luminance moyenne et le soleil n'y dessinait plus rien.
    */
-  intensity: 0.34,
+  intensity: 0.72,
   /** Fondu lors du passage d'une pièce à l'autre (s). */
   fade: 0.45,
   /** `false` = pas de RectAreaLight du tout (mobile, ou si la mesure impose de couper). */

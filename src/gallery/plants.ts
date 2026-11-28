@@ -262,11 +262,11 @@ function stemGeometry(from: THREE.Vector3, to: THREE.Vector3, r0: number, r1: nu
 
 /* ------------------------------ espèces ----------------------------------- */
 
-const GREEN_DARK = new THREE.Color(0x2f4529);
-const GREEN_MID = new THREE.Color(0x436236);
-const GREEN_LIGHT = new THREE.Color(0x5f7d45);
-const GREEN_OLIVE = new THREE.Color(0x6b7c50);
-const GREEN_SAGE = new THREE.Color(0x8a9a76);
+const GREEN_DARK = new THREE.Color(0x3f5a34);
+const GREEN_MID = new THREE.Color(0x587747);
+const GREEN_LIGHT = new THREE.Color(0x75935b);
+const GREEN_OLIVE = new THREE.Color(0x7c8b5f);
+const GREEN_SAGE = new THREE.Color(0x9aa885);
 const BARK = new THREE.Color(0x4a3a2c);
 
 /** Feuille posée en éventail autour d'un point, orientée par (yaw, pitch). */
@@ -366,47 +366,72 @@ function buildOlivier(b: { leaf: Bucket; stem: Bucket; rng: () => number }): voi
   }
 }
 
-/** Ficus lyrata : grand tronc, grandes feuilles en raquette. */
+/**
+ * Ficus : tronc qui se fourche, rameaux feuillus, feuilles de 16 × 10 cm.
+ *
+ * L'ancienne version accrochait 6 à 8 feuilles de 28 × 20 cm au même point de huit
+ * nœuds du tronc : elles s'empilaient en rosettes, on n'en voyait que huit et le ficus
+ * ressemblait à un jeu de raquettes. Ici chaque rameau porte ses feuilles **le long**
+ * de la tige, de tailles et d'angles variés : 120 feuilles de 16 cm font une couronne.
+ */
 function buildFicus(b: { leaf: Bucket; stem: Bucket; rng: () => number }): void {
   const { rng } = b;
-  const h = 1.5 + rng() * 0.35;
-  const base = new THREE.Vector3(0, 0.15, 0);
-  const top = new THREE.Vector3((rng() - 0.5) * 0.06, 0.15 + h, (rng() - 0.5) * 0.06);
-  b.stem.parts.push(finalize(stemGeometry(base, top, 0.042, 0.026, 8), BARK, 0.2));
-  const n = 8;
-  for (let i = 0; i < n; i++) {
-    const t = 0.32 + (i / Math.max(1, n - 1)) * 0.66;
-    const p = new THREE.Vector3().lerpVectors(base, top, t);
-    const a = i * 2.4 + rng() * 0.5;
-    // pétiole court
-    const pet = new THREE.Vector3(
-      p.x + Math.cos(a) * 0.14,
-      p.y + 0.05 + rng() * 0.05,
-      p.z + Math.sin(a) * 0.14,
+  const h = 1.6 + rng() * 0.3;
+  const base = new THREE.Vector3(0, 0.1, 0);
+  const fork = new THREE.Vector3((rng() - 0.5) * 0.06, h * 0.46, (rng() - 0.5) * 0.06);
+  b.stem.parts.push(finalize(stemGeometry(base, fork, 0.045, 0.03, 8), BARK, 0.15));
+
+  const branches = 5;
+  for (let i = 0; i < branches; i++) {
+    const a = (i / branches) * Math.PI * 2 + rng() * 0.5;
+    const tilt = 0.45 + rng() * 0.4;
+    const len = 0.5 + rng() * 0.35;
+    const end = new THREE.Vector3(
+      fork.x + Math.cos(a) * Math.sin(tilt) * len,
+      fork.y + Math.cos(tilt) * len,
+      fork.z + Math.sin(a) * Math.sin(tilt) * len,
     );
-    b.stem.parts.push(finalize(stemGeometry(p, pet, 0.012, 0.008, 4), GREEN_MID, 0.5 + t * 0.4));
-    const leaves = 6 + Math.floor(rng() * 3);
-    for (let k = 0; k < leaves; k++) {
-      const shade = GREEN_MID.clone().lerp(GREEN_LIGHT, rng() * 0.55).multiplyScalar(0.85 + rng() * 0.3);
-      addLeaf(
-        b.leaf,
-        {
-          length: 0.28 + rng() * 0.09,
-          width: 0.2 + rng() * 0.05,
-          segments: 7,
-          droop: 0.05,
-          fold: 0.22,
-          twist: (rng() - 0.5) * 0.5,
-          pinch: 0.28,
-          rib: 0.008,
-        },
-        pet,
-        a + (rng() - 0.5) * 1.4,
-        -0.55 + rng() * 0.85,
-        (rng() - 0.5) * 0.7,
-        shade,
-        0.55 + t * 0.45,
+    b.stem.parts.push(finalize(stemGeometry(fork, end, 0.022, 0.007, 6), BARK, 0.3));
+
+    for (let j = 0; j < 3; j++) {
+      const t = 0.35 + j * 0.22;
+      const from = new THREE.Vector3().lerpVectors(fork, end, t);
+      const a2 = a + (j === 0 ? 0.8 : j === 1 ? -0.85 : 0.15) + (rng() - 0.5) * 0.5;
+      const l2 = 0.18 + rng() * 0.16;
+      const to = new THREE.Vector3(
+        from.x + Math.cos(a2) * l2,
+        from.y + 0.05 + rng() * 0.12,
+        from.z + Math.sin(a2) * l2,
       );
+      b.stem.parts.push(finalize(stemGeometry(from, to, 0.009, 0.004, 4), GREEN_MID, 0.5));
+      const leaves = 6 + Math.floor(rng() * 3);
+      for (let k = 0; k < leaves; k++) {
+        const u = 0.2 + (k / Math.max(1, leaves - 1)) * 0.85;
+        const at = new THREE.Vector3().lerpVectors(from, to, u);
+        at.x += (rng() - 0.5) * 0.05;
+        at.y += (rng() - 0.5) * 0.04;
+        at.z += (rng() - 0.5) * 0.05;
+        const shade = GREEN_MID.clone().lerp(GREEN_LIGHT, rng() * 0.7).multiplyScalar(0.86 + rng() * 0.28);
+        addLeaf(
+          b.leaf,
+          {
+            length: 0.15 + rng() * 0.05,
+            width: 0.1 + rng() * 0.025,
+            segments: 6,
+            droop: 0.035,
+            fold: 0.24,
+            twist: (rng() - 0.5) * 0.6,
+            pinch: 0.26,
+            rib: 0.005,
+          },
+          at,
+          a2 + (rng() - 0.5) * 2.2,
+          -0.5 + rng() * 1.0,
+          (rng() - 0.5) * 0.8,
+          shade,
+          0.5 + u * 0.5,
+        );
+      }
     }
   }
 }
@@ -595,14 +620,22 @@ function potBuckets(kind: PotStyle): 'pot' | 'potWhite' | 'potStone' | 'potZinc'
   return kind === 'blanc' ? 'potWhite' : kind === 'pierre' ? 'potStone' : kind === 'zinc' ? 'potZinc' : 'pot';
 }
 
-/** Pot tourné : profil évasé + col, avec épaisseur de lèvre. */
-function potGeometry(style: PotStyle): { body: THREE.BufferGeometry; rim: THREE.BufferGeometry; r: number; h: number; rInner: number } {
+/** Pot tourné : profil évasé, lèvre, **soucoupe**. Un pot de 33 cm sous un arbre de
+ *  1,7 m était une timbale ; un pot de 42 cm avec sa soucoupe lit comme un vrai bac. */
+function potGeometry(style: PotStyle): {
+  body: THREE.BufferGeometry;
+  rim: THREE.BufferGeometry;
+  saucer: THREE.BufferGeometry;
+  r: number;
+  h: number;
+  rInner: number;
+} {
   const isTerracotta = style === 'terracotta';
   const isTall = style === 'zinc';
-  const h = isTerracotta ? 0.34 : isTall ? 0.44 : 0.3;
-  const rTop = isTerracotta ? 0.185 : isTall ? 0.15 : 0.165;
+  const h = isTerracotta ? 0.38 : isTall ? 0.46 : 0.34;
+  const rTop = isTerracotta ? 0.205 : isTall ? 0.165 : 0.185;
   const rBot = rTop * (isTall ? 0.86 : 0.78);
-  const lipOut = isTerracotta ? 0.026 : 0.014;
+  const lipOut = isTerracotta ? 0.028 : 0.014;
   const pts: THREE.Vector2[] = [
     new THREE.Vector2(0.001, 0),
     new THREE.Vector2(rBot, 0),
@@ -619,7 +652,10 @@ function potGeometry(style: PotStyle): { body: THREE.BufferGeometry; rim: THREE.
   const rim = new THREE.TorusGeometry(rTop + lipOut - 0.008, 0.006, 6, 30);
   rim.rotateX(Math.PI / 2);
   rim.translate(0, h - 0.004, 0);
-  return { body, rim, r: rTop + lipOut, h, rInner: rTop - 0.012 };
+  // soucoupe : un disque à peine plus large que le pied, 28 mm de haut
+  const saucer = new THREE.CylinderGeometry(rBot + 0.055, rBot + 0.045, 0.028, 30, 1);
+  saucer.translate(0, 0.014, 0);
+  return { body, rim, saucer, r: rTop + lipOut, h, rInner: rTop - 0.012 };
 }
 
 /* ------------------------------ matériaux --------------------------------- */
@@ -629,23 +665,25 @@ export function plantMaterials(aniso: number): PlantMaterials {
   const leaf = new THREE.MeshStandardMaterial({
     map: leafMap,
     vertexColors: true,
-    roughness: 0.5,
+    roughness: 0.46,
     metalness: 0,
     // feuilles vernissées : un peu d'IBL pour que les feuilles à l'ombre ne soient pas noires
-    envMapIntensity: 0.45,
-    // fausse translucidité : une feuille traversée par la lumière n'est jamais noire
-    emissive: new THREE.Color(0x121a0e),
-    emissiveIntensity: 1,
+    envMapIntensity: 0.7,
+    // fausse translucidité : une feuille traversée par la lumière n'est jamais noire.
+    // 0x121a0e était si sombre qu'un ficus dans l'angle d'une salle virait au noir de
+    // jais ; 0x243218 relève les feuilles d'ombre sans les rendre fluorescentes.
+    emissive: new THREE.Color(0x243218),
+    emissiveIntensity: 0.9,
     side: THREE.DoubleSide,
   });
   // Feuillage fin (olive, eucalyptus) : un peu plus mat et plus clair sous la lumière.
   const foliage = new THREE.MeshStandardMaterial({
     map: leafMap,
     vertexColors: true,
-    roughness: 0.66,
+    roughness: 0.62,
     metalness: 0,
-    envMapIntensity: 0.4,
-    emissive: new THREE.Color(0x14190f),
+    envMapIntensity: 0.65,
+    emissive: new THREE.Color(0x26331a),
     side: THREE.DoubleSide,
   });
   const stem = new THREE.MeshStandardMaterial({
@@ -654,7 +692,7 @@ export function plantMaterials(aniso: number): PlantMaterials {
     metalness: 0,
     envMapIntensity: 0.12,
   });
-  const pot = new THREE.MeshStandardMaterial({ color: 0x8a604a, roughness: 0.9, envMapIntensity: 0.16 });
+  const pot = new THREE.MeshStandardMaterial({ color: 0x9a6a4e, roughness: 0.88, envMapIntensity: 0.2 });
   const potWhite = new THREE.MeshPhysicalMaterial({
     color: 0xf0ece4,
     roughness: 0.42,
@@ -716,7 +754,11 @@ export function plantPlacements(layout: Layout): PlantPlacement[] {
       pot: 'terracotta',
       scale: 0.94 + (k % 3) * 0.05,
     });
-    push({ x: near.x, z: near.z, species: species[(k + 5) % 7], pot: k % 2 ? 'zinc' : 'blanc', scale: 0.86 });
+    // Une plante par angle du mur du fond suffit : trois pots dans une salle de
+    // 10 × 14 m, c'était une jardinerie. Le troisième ne revient qu'autour du sas.
+    if (room.lobby) {
+      push({ x: near.x, z: near.z, species: species[(k + 5) % 7], pot: k % 2 ? 'zinc' : 'blanc', scale: 0.9 });
+    }
     // Sas : les quatre angles sont dressés (c'est la pièce qu'on traverse trois fois).
     if (room.lobby) {
       push({ x: sorted[2].x, z: sorted[2].z, species: species[(k + 2) % 7], pot: 'zinc', scale: 0.9 });
@@ -768,11 +810,12 @@ export function buildPlants(layout: Layout, mats: PlantMaterials, shadows: boole
     const ctx = { leaf, stem, rng };
 
     // socle (pot) + terre
-    const { body, rim, h: potH, rInner } = potGeometry(p.pot);
+    const { body, rim, saucer, h: potH, rInner } = potGeometry(p.pot);
     const key = potBuckets(p.pot);
     const potM = matrixAt(p.x, 0, p.z, 0, p.rot, 0, p.scale);
     potByKey[key].push(finalize(body, new THREE.Color(0xffffff), 0, potM));
     potByKey[key].push(finalize(rim, new THREE.Color(0xffffff), 0, potM));
+    potByKey[key].push(finalize(saucer, new THREE.Color(0xffffff), 0, potM));
     const soilGeo = new THREE.CircleGeometry(Math.max(0.03, rInner * 0.94 * p.scale), 24);
     soilGeo.rotateX(-Math.PI / 2);
     soilGeo.translate(p.x, (potH - 0.05) * p.scale, p.z);

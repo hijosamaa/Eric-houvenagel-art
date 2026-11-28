@@ -119,34 +119,13 @@ export function buildCeilings(layout: Layout, mats: CeilingMaterials, shadows: b
     slab.name = `dalle-${room.id}`;
     group.add(slab);
 
-    // ---- redent : le pourtour peint de la trémie ----
+    // ---- trémie : la costière est celle de la dalle ----
     //
-    // Un lanterneau réel a un **costière** : la dalle s'arrête, un bandeau vertical monte
-    // vers le vitrage, et c'est ce bandeau qu'on voit depuis la salle. L'ancienne version
-    // posait en plus deux poutres de 18 × 26 cm qui longeaient la trémie : vues d'en bas,
-    // elles ne portaient rien (elles s'arrêtaient dans la dalle) et faisaient deux grosses
-    // membrures brunes au milieu d'une pièce blanche — c'est exactement ce qui « faisait
-    // bizarre ». Il ne reste que le bandeau, franc, de 16 cm.
-    {
-      const mouthT = 0.07;
-      const mouthW = 0.16;
-      const by = H - mouthT / 2;
-      const bx = wellX + MOUTH_STEP;
-      const bz = wellZ + MOUTH_STEP;
-      const bar = (w: number, d: number, x: number, z: number): void => {
-        // toNonIndexed : les poutres de wood.ts ne sont pas indexées, et
-        // mergeGeometries refuse de mélanger les deux familles d'attributs.
-        const box = new THREE.BoxGeometry(w, mouthT, d);
-        const g = box.toNonIndexed();
-        box.dispose();
-        g.translate(x, by, z);
-        painted.push(g);
-      };
-      bar(bx * 2 + mouthW * 2, mouthW, cx, cz - bz - mouthW / 2);
-      bar(bx * 2 + mouthW * 2, mouthW, cx, cz + bz + mouthW / 2);
-      bar(mouthW, bz * 2, cx - bx - mouthW / 2, cz);
-      bar(mouthW, bz * 2, cx + bx + mouthW / 2, cz);
-    }
+    // `slabWithWell` extrude la dalle sur 32 cm : la paroi verticale du puits existe donc
+    // déjà, et c'est elle qui fait la « costière » d'un lanterneau. La version précédente
+    // posait en plus un anneau de 4 planches de 16 × 7 cm **sous** la dalle : vues d'en
+    // bas, ces planches s'arrêtaient à 3 m de tout mur et ne portaient rien. Supprimé.
+    void MOUTH_STEP;
 
     // ---- poutres transversales : d'un mur à l'autre, sous la dalle ----
     // Elles **portent** : elles tombent sur les deux murs latéraux, perpendiculaires à

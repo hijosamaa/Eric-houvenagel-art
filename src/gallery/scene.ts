@@ -462,7 +462,7 @@ export function createScene(
   // PCFShadowMap utilise `shadow.radius` (Vogel disk + hardware PCF) : c'est le seul
   // filtre de three qui permette une pénombre réglable. PCFSoft a un noyau fixe, d'où
   // l'arête « au couteau » des taches de soleil sous la verrière.
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.VSMShadowMap;
 
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const aniso = Math.min(maxAniso, opts.coarse ? 8 : 16);
@@ -515,6 +515,7 @@ export function createScene(
     sun.shadow.bias = SUN.shadow.bias;
     sun.shadow.normalBias = SUN.shadow.normalBias;
     sun.shadow.radius = SUN.shadow.radius;
+    sun.shadow.blurSamples = 20;
     sun.shadow.camera.layers.enable(ROOF_LAYER);
   }
 
@@ -548,7 +549,7 @@ export function createScene(
     map: plasterTex,
     // Un blanc chaud de 1 %, pas plus : à 0xfff4e6 la chaux virait au beige kaki sur
     // toute la surface des murs (le lieu est déjà chaud par sa texture et son IBL).
-    color: 0xfffdf8,
+    color: 0xfffaf0,
     bumpMap: plasterBump,
     // 2,2 mm : le badigeon `plaster-lisse` est lisse, le relief ne doit être qu'un grain
     // (3,5 mm était calibré sur les taloches, désormais reléguées au bump).
@@ -567,17 +568,17 @@ export function createScene(
     // Le parquet reste **plus foncé que les murs** d'environ un tiers : c'est ce
     // rapport-là qui fait lire une pièce plutôt qu'un studio blanc. 0xbfb5a3 laisse
     // l'asset lisible (lames, nœuds) tout en le ramenant dans le camaïeu du hall.
-    color: 0xc2b49f,
+    color: 0xb4a691,
     // Vernis très discret (0,04) : à 20° d'incidence, un clearcoat même faible prend
     // toute la place via Fresnel et le sol devient un miroir brun lisse — les lames et
     // le fil de l'asset disparaissent purement et simplement. Le parquet est donc
     // mat (0,68) et ne réfléchit presque pas l'environnement.
     // 0,50 + un clearcoat réel : mesuré à 45 % de saturation et sans aucune réflexion,
     // le parquet lisait « orange plat ». Il reste mat, mais il accroche la verrière.
-    roughness: 0.5,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.3,
-    envMapIntensity: 0.55,
+    roughness: 0.58,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.4,
+    envMapIntensity: 0.4,
   });
   const ceilMat = new THREE.MeshStandardMaterial({
     // Même enduit que les murs (l'asset `ceiling` dédié montre des stries qui lisent
@@ -600,7 +601,7 @@ export function createScene(
     emissive: 0xfffaf2,
     // mobile : pas de RectAreaLight de ciel ni de GTAO, donc moins de rebond perçu — on
     // compense l'émission de la dalle pour que le plafond ne vire pas au kraft.
-    emissiveIntensity: opts.coarse ? 0.12 : 0.05,
+    emissiveIntensity: opts.coarse ? 0.16 : 0.1,
   });
   // Bois peint de la charpente et des portiques : le relief et l'ombre font le travail.
   // Charpente et bandeaux : **bois peint**, donc une laque satinée, pas un bois teinté.
@@ -621,11 +622,11 @@ export function createScene(
   // borde, avec un filet spéculaire sur l'arête : le détail qui trahit une maquette.
   const trimBase = new THREE.MeshStandardMaterial({
     map: plasterTex,
-    color: 0xdfd8ca,
+    color: 0xd3cbba,
     bumpMap: plasterTex,
     bumpScale: 0.003,
     roughness: 0.9,
-    envMapIntensity: 0.15,
+    envMapIntensity: 0.1,
     vertexColors: true,
   });
   // Meneaux : acier laqué **anthracite chaud**, pas du bronze noir. L'asset `metal` est

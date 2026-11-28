@@ -86,8 +86,8 @@ interface VariantSpec {
 
 const SPECS: Record<FrameVariant, VariantSpec> = {
   gilt: {
-    frameWidth: 0.07,
-    matWidth: 0.062,
+    frameWidth: 0.06,
+    matWidth: 0.055,
     canvasZ: 0.06,
     matZ: 0.07,
     frameFrontZ: 0.1,
@@ -206,15 +206,15 @@ function materials(): NonNullable<typeof matCache> {
     // 0,78 plutôt que 0,88 : à 0,88 le métal ne renvoyait que l'environnement (IBL
     // chaud et flou) et la dorure perdait sa couleur propre — elle lisait bronze/olive
     // dès que l'angle changeait. À 0,78 il reste de l'or diffus.
-    color: 0xd9ae62,
+    color: 0xc19a5e,
     // 0,55 et un environnement plus fort (2,6) : à 0,82/1,5 la dorure ne renvoyait
     // qu'une IBL à faible dynamique et virait à l'olive dans les angles (mesuré
     // RGB 166,152,124 à 35°). Un or plus diffus garde sa couleur dans toutes les faces.
-    roughness: 0.52,
-    metalness: 0.55,
+    roughness: 0.62,
+    metalness: 0.4,
     clearcoat: 0.16,
     clearcoatRoughness: 0.35,
-    envMapIntensity: 3.5,
+    envMapIntensity: 1.7,
     side: THREE.DoubleSide,
   });
   const mat = new THREE.MeshStandardMaterial({ color: 0xf6f2e9, roughness: 0.96, envMapIntensity: 0.2 });
@@ -509,7 +509,7 @@ export function buildFrame(
       { w: fw * 0.66, z: trimZ - 0.013, tone: 0.9 },
       { w: fw * 0.9, z: trimZ - 0.017, tone: 0.94 },
       { w: fw, z: trimZ - 0.02, tone: 0.98 },
-      { w: fw, z: FRAME_BACK_Z, tone: 0.72 },
+      { w: fw, z: FRAME_BACK_Z, tone: 0.92 },
     ];
     const frameGeo = moldingProfile(openingHalf, profile);
 
