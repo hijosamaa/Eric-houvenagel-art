@@ -13,7 +13,7 @@ import {
   type Rect,
 } from './layout';
 
-import { HEMI, ROOF_LAYER, SKY_FILL, SUN, TableSpots } from './lights';
+import { HEMI, ROOF_LAYER, SKY_FILL, SUN } from './lights';
 
 import { metalTexture, precalcTexture, paintedWoodTexture } from './textures';
 
@@ -25,18 +25,14 @@ import { buildCeilings } from './ceiling';
 
 import { buildContactShadows } from './contact';
 
-import { chamferedSection, extrudedPrism } from './wood';
 
 export interface SceneContext {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   sun: THREE.DirectionalLight;
-  spotPool: THREE.SpotLight[];
   /** Ciel diffus de la trémie, déplacé par `main.ts` dans la pièce courante. */
   skyFill: THREE.RectAreaLight | null;
-  /** Contrôleur du pool de spots (hystérésis + fondu). `main.ts` l'appelle par frame. */
-  spots: TableSpots;
   /** Végétation (oscillation) — `main.ts` appelle `plants.update(elapsed, reduced)`. */
   plants: PlantsBuild;
 }
@@ -57,13 +53,6 @@ const PLASTER_TILE = 1.7;
  * des murs (une couleur de sommet par sommet).
  */
 const FLOOR_TILE: [number, number] = [2.1, 3.6];
-/**
- * Hauteur de la cimaise (filet d'accrochage au-dessus des toiles). Elle court dans toutes
- * les salles à la même hauteur : c'est la seule ligne continue du lieu, et c'est elle qui
- * fait qu'on se sent dans une galerie et non dans quatre pièces.
- */
-const CIMAISE_Y = 2.52;
-
 /**
  * Environnement d'éclairage **de la pièce**, pas d'un studio.
  *
@@ -298,13 +287,11 @@ function plaqueTexture(text: string): THREE.CanvasTexture {
   return t;
 }
 
-/** Mur du fond : nom de l'artiste + sous-titre, comme un texte de salle. */
-function wallSignTexture(name: string, tagline: string): THREE.CanvasTexture {
-  // Le dessin est écrit en 1024 × 512 (repère logique) puis rendu en 2048 × 1024 : le mur
-  // du nom fait 2 m de large et se lit face à l'entrée. `w`/`h` sont le repère LOGIQUE —
-  // les centrages s'y réfèrent, donc ils doivent rester 1024 × 512 après le `scale`.
+/** Bandeau d'entrée : nom de l'artiste au-dessus de la porte, comme un fronton. */
+function entranceBandTexture(name: string, tagline: string): THREE.CanvasTexture {
+  // 1024 × 200 logique, rendu ×2 : une bande de 2,9 × 0,57 m au-dessus de la baie sud.
   const w = 1024;
-  const h = 512;
+  const h = 200;
   const c = document.createElement('canvas');
   c.width = w * 2;
   c.height = h * 2;
@@ -326,10 +313,10 @@ function wallSignTexture(name: string, tagline: string): THREE.CanvasTexture {
     });
   };
 
-  spaced(name.toUpperCase(), 190, '500 74px Georgia, serif', 'rgba(48,43,37,0.96)', 16);
-  g.fillStyle = 'rgba(58,52,44,0.35)';
-  g.fillRect(w / 2 - 150, 252, 300, 2);
-  spaced(tagline.toUpperCase(), 304, '400 30px Georgia, serif', 'rgba(74,67,57,0.9)', 10);
+  spaced(name.toUpperCase(), 74, '500 54px Georgia, serif', 'rgba(48,43,37,0.92)', 12);
+  g.fillStyle = 'rgba(58,52,44,0.3)';
+  g.fillRect(w / 2 - 110, 116, 220, 1);
+  spaced(tagline.toUpperCase(), 148, '400 21px Georgia, serif', 'rgba(74,67,57,0.8)', 8);
 
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -542,9 +529,6 @@ export function createScene(
     scene.add(skyFill);
   }
 
-  const spots = new TableSpots(scene, { count: opts.coarse ? 3 : 12, shadows: opts.shadows });
-  const spotPool = spots.pool;
-
   // ---- matériaux ----
   // Chaux des murs : `plaster-lisse` (badigeon essuyé, que l'utilisateur a fourni) porte la
   // couleur, et l'ancien `plaster` (taloché) ne sert plus qu'au relief — ses coups de
@@ -619,23 +603,18 @@ export function createScene(
     emissiveIntensity: opts.coarse ? 0.12 : 0.05,
   });
   // Bois peint de la charpente et des portiques : le relief et l'ombre font le travail.
-  const paintedTex = paintedWoodTexture(aniso, 1, texMax);
+  // Charpente et bandeaux : **bois peint**, donc une laque satinée, pas un bois teinté.
+  // L'asset `paintedWood` est un chêne clair dont le fil, à 4 m sous la verrière, lisait
+  // brun-olive sur un plafond crème : deux grosses poutres sombres au milieu du vide.
+  // Ici la couleur porte (blanc chaud), le grain ne sert qu'au bump, et la laque garde un
+  // léger reflet (roughness 0,52) qui dessine les arêtes mieux qu'un blanc mat.
   const painted = new THREE.MeshStandardMaterial({
-    map: paintedTex,
-    color: 0xe7e2d8,
-    roughness: 0.68,
+    color: 0xf4f0e7,
+    bumpMap: paintedWoodTexture(aniso, 1, texMax),
+    bumpScale: 0.0009,
+    roughness: 0.52,
     metalness: 0,
-    envMapIntensity: 0.3,
-  });
-  // Menuiseries (plinthes, cimaise, filet) : même enduit que le mur, 4 % plus sombre.
-  // Une plinthe 20 % plus claire que son mur est l'un des détails qui « trahissent ».
-  const trim = new THREE.MeshStandardMaterial({
-    map: plasterTex,
-    color: 0xe6dfd1,
-    bumpMap: plasterTex,
-    bumpScale: 0.003,
-    roughness: 0.9,
-    envMapIntensity: 0.2,
+    envMapIntensity: 0.35,
   });
   // Plinthe : même enduit, mais elle **reçoit le dégradé de pied de mur** (couleurs de
   // sommet). Sans lui, la plinthe restait 10-15 niveaux plus claire que le mur qu'elle
@@ -794,19 +773,6 @@ export function createScene(
         skirt.receiveShadow = opts.shadows;
         skirt.name = 'plinthe';
         scene.add(skirt);
-
-        if (room.height > CIMAISE_Y + 0.3) {
-          const cim = new THREE.Mesh(
-            // 18 × 28 mm et non 30 × 50 : à 50 mm de haut, la cimaise se lisait comme une
-            // poutre à 2,52 m sur toute la largeur du mur. C'est un filet, pas un bois.
-            extrudedPrism(chamferedSection(0.018, 0.028, 0.004), L, { tileV: 3 }),
-            trim,
-          );
-          cim.rotation.y = rot;
-          cim.position.set(px, CIMAISE_Y, pz);
-          cim.name = 'cimaise';
-          scene.add(cim);
-        }
       }
     }
   }
@@ -829,24 +795,24 @@ export function createScene(
     scene.add(buildContactShadows(boxes, opts.shadows));
   }
 
-  // ---- Le mur du nom ----
+  // ---- Le nom, en bandeau au-dessus de la baie d'entrée ----
   //
-  // Face à l'entrée, dans le sas : c'est la première chose qu'on voit en arrivant et la
-  // dernière en repartant. Le parcours se termine pile devant lui.
+  // Avec quatre salles, le mur sud du sas porte une baie : un titre de 3 × 1,5 m à hauteur
+  // de regard se serait posé **dans** le passage. Il monte donc au-dessus du linteau
+  // (2,90 → 4,00 m), en bandeau de 2,90 × 0,57 m, comme le fronton d'une entrée de musée :
+  // on le découvre en se retournant à la fin de la visite, et il ne gêne aucune circulation.
   if (opts.artist) {
     const sign = new THREE.Mesh(
-      // 3,0 × 1,5 m : un titre d'exposition, pas une enseigne. À 3,9 m de large et 2,4 m
-      // de la caméra (pose de fin), le nom sortait du cadre des deux côtés.
-      new THREE.PlaneGeometry(3.0, 1.5),
+      new THREE.PlaneGeometry(2.9, 0.57),
       new THREE.MeshStandardMaterial({
-        map: wallSignTexture(opts.artist, opts.tagline ?? 'Huile & aquarelle'),
+        map: entranceBandTexture(opts.artist, opts.tagline ?? 'Huile & aquarelle'),
         transparent: true,
         roughness: 0.95,
         envMapIntensity: 0.1,
         depthWrite: false,
       }),
     );
-    sign.position.set(0, 2.05, SAS_HALF - WALL_T / 2 - 0.004);
+    sign.position.set(0, 3.45, SAS_HALF - WALL_T / 2 - 0.004);
     sign.rotation.y = Math.PI;
     sign.name = 'texte-salle';
     scene.add(sign);
@@ -896,5 +862,5 @@ export function createScene(
     scene.add(plaque);
   });
 
-  return { renderer, scene, camera, sun, spotPool, skyFill, spots, plants };
+  return { renderer, scene, camera, sun, skyFill, plants };
 }

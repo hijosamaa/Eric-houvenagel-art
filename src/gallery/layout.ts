@@ -304,13 +304,14 @@ const SLOTS: Slot[] = [
 ];
 
 const SHELLS: RoomShell[] = [
-  // Marines : la grande salle, verrière large, plafond haut.
-  { height: 4.2, skyW: 3.6, skyL: 8.0, beams: 0 },
-  // Figures : plus basse, verrière plus étroite.
-  { height: 3.55, skyW: 3.0, skyL: 7.0, beams: 0 },
-  // Abstractions : la plus basse et la plus resserrée.
+  // Marines : la grande salle, verrière large, plafond haut, une traverse qui porte.
+  { height: 4.2, skyW: 3.6, skyL: 8.0, beams: 1 },
+  // Paysages : plus basse, verrière plus étroite, une traverse.
+  { height: 3.55, skyW: 3.0, skyL: 7.0, beams: 1 },
+  // Figures : la plus basse et la plus resserrée — un cabinet, plafond nu.
   { height: 3.2, skyW: 2.4, skyL: 6.0, beams: 0 },
-  { height: 3.8, skyW: 3.2, skyL: 7.4, beams: 0 },
+  // Architectures : intermédiaire, une traverse.
+  { height: 3.8, skyW: 3.2, skyL: 7.4, beams: 1 },
 ];
 
 const LOBBY_SHELL: RoomShell = { height: LOBBY_H, skyW: 2.6, skyL: 2.6, beams: 0 };

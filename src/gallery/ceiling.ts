@@ -119,14 +119,17 @@ export function buildCeilings(layout: Layout, mats: CeilingMaterials, shadows: b
     slab.name = `dalle-${room.id}`;
     group.add(slab);
 
-    // ---- redent : un **bandeau** peint de 11 cm qui borde la trémie ----
+    // ---- redent : le pourtour peint de la trémie ----
     //
-    // La version précédente posait une plaque peinte sur toute la dalle : vue d'en bas,
-    // la salle avait un plafond de bois. Ici le bandeau ne fait que border le ciel — la
-    // dalle reste de l'enduit, et c'est la seule pièce peinte du plafond avec les poutres.
+    // Un lanterneau réel a un **costière** : la dalle s'arrête, un bandeau vertical monte
+    // vers le vitrage, et c'est ce bandeau qu'on voit depuis la salle. L'ancienne version
+    // posait en plus deux poutres de 18 × 26 cm qui longeaient la trémie : vues d'en bas,
+    // elles ne portaient rien (elles s'arrêtaient dans la dalle) et faisaient deux grosses
+    // membrures brunes au milieu d'une pièce blanche — c'est exactement ce qui « faisait
+    // bizarre ». Il ne reste que le bandeau, franc, de 16 cm.
     {
-      const mouthT = 0.05;
-      const mouthW = 0.11;
+      const mouthT = 0.07;
+      const mouthW = 0.16;
       const by = H - mouthT / 2;
       const bx = wellX + MOUTH_STEP;
       const bz = wellZ + MOUTH_STEP;
@@ -145,29 +148,19 @@ export function buildCeilings(layout: Layout, mats: CeilingMaterials, shadows: b
       bar(mouthW, bz * 2, cx + bx + mouthW / 2, cz);
     }
 
-    // ---- deux poutres qui encadrent la verrière, dans l'axe de la pièce ----
-    const beamW = 0.18;
-    const beamH = 0.26;
-    const beamOffset = wellB + beamW / 2 + 0.06;
-    for (const s of [-1, 1]) {
-      const g =
-        axis === 'z'
-          ? timberGeometry({ length: halfA * 2, width: beamW, height: beamH, chamfer: 0.018, tileV: 3 })
-          : timberX({ length: halfA * 2, width: beamW, height: beamH, chamfer: 0.018, tileV: 3 });
-      g.translate(mx(0, s * beamOffset), H - beamH / 2, mz(0, s * beamOffset));
-      painted.push(g);
-    }
-
     // ---- poutres transversales : d'un mur à l'autre, sous la dalle ----
+    // Elles **portent** : elles tombent sur les deux murs latéraux, perpendiculaires à
+    // l'axe de la verrière. Une seule traverse dans la grande salle suffit — au-delà,
+    // le plafond se remet à meubler la pièce.
     const transW = 0.22;
-    const transH = 0.3;
+    const transH = 0.28;
     const n = shell.beams;
     for (let k = 1; k <= n; k++) {
       const a = -halfA + (halfA * 2 * k) / (n + 1);
       const g =
         axis === 'z'
-          ? timberX({ length: halfB * 2 - 0.06, width: transW, height: transH, chamfer: 0.016, tileV: 2.6 })
-          : timberGeometry({ length: halfB * 2 - 0.06, width: transW, height: transH, chamfer: 0.016, tileV: 2.6 });
+          ? timberX({ length: halfB * 2 + 0.24, width: transW, height: transH, chamfer: 0.016, tileV: 2.6 })
+          : timberGeometry({ length: halfB * 2 + 0.24, width: transW, height: transH, chamfer: 0.016, tileV: 2.6 });
       g.translate(mx(a, 0), H - transH / 2, mz(a, 0));
       painted.push(g);
     }

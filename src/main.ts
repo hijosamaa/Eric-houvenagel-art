@@ -124,7 +124,7 @@ async function boot(): Promise<void> {
   // droites (cadres, cimaise) quand on se rapproche d'une œuvre.
   const pixelRatio = Math.min(window.devicePixelRatio, 2);
   const shadows = !coarse;
-  const { renderer, scene, camera, sun, skyFill, spots, plants } = createScene(canvas, layout, pixelRatio, {
+  const { renderer, scene, camera, sun, skyFill, plants } = createScene(canvas, layout, pixelRatio, {
     shadows,
     coarse,
     artist: data.artist,
@@ -572,11 +572,6 @@ async function boot(): Promise<void> {
     }
     const idx = currentIndex();
     const cur = layout.placed[idx];
-
-    // Pool de spots « tableau » : TableSpots (lights.ts) choisit les k œuvres les plus
-    // proches, avec hystérésis et fondu de 350 ms — plus de téléport du pool.
-    spots.hoverIndex = hoverId ? layout.placed.findIndex((q) => q.work.id === hoverId) : -1;
-    spots.update(cam, layout.placed, dt);
 
     // fenêtre d'ombre du soleil : suit la caméra avec quantification 0,5 m (anti shadow
     // swimming, P1-2) via le helper de lights.ts

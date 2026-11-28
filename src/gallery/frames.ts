@@ -94,7 +94,7 @@ const SPECS: Record<FrameVariant, VariantSpec> = {
     stepWidth: 0,
     stepDepth: 0,
     glass: false,
-    luminaire: true,
+    luminaire: false,
     cove: 0.02,
   },
   discrete: {
@@ -106,7 +106,7 @@ const SPECS: Record<FrameVariant, VariantSpec> = {
     stepWidth: 0,
     stepDepth: 0,
     glass: false,
-    luminaire: true,
+    luminaire: false,
     cove: 0,
   },
   /**
@@ -124,7 +124,7 @@ const SPECS: Record<FrameVariant, VariantSpec> = {
     stepWidth: 0,
     stepDepth: 0,
     glass: false,
-    luminaire: true,
+    luminaire: false,
     cove: 0,
   },
   museum: {
