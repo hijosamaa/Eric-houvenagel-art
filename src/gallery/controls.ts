@@ -322,16 +322,27 @@ export class GalleryControls {
 
     if (this.mode === 'guided') {
       if (this.reduced) this.t = this.targetT;
-      else this.t += (this.targetT - this.t) * Math.min(1, dt * 7.5);
-      // Rythme « dwell » : u = dwell(t) — la caméra s'arrête devant chaque œuvre.
+      else {
+        // Amortissement **independant du framerate** : `1 - exp(-dt/tau)` et non `dt * k`.
+        // `dt * 7.5` donnait 0,125 par image a 60 Hz mais 0,25 a 30 Hz : la camera
+        // s'accrochait differemment selon la machine, et elle n'arrivait jamais (convergence
+        // asymptotique) — d'ou la sensation de « drone » qui court apres le scroll.
+        this.t += (this.targetT - this.t) * (1 - Math.exp(-dt / 0.13));
+      }
+      // Rythme « dwell » : u = dwell(t) — la camera s'arrete devant chaque oeuvre.
       const tt = clamp(this.t, 0, 1);
       const u = this.reduced ? tt : this.dwell(tt);
       const pose = this.layout.at(u);
       this.pos.set(pose.x, EYE_Y, pose.z);
       this.camera.position.copy(this.pos);
-      // Le cap suit le tracé ; on amortit la rotation sur 70 ms pour que les virages
-      // restent des virages et non des à-coups (sans jamais décaler la position).
-      this.viewYaw += angDiff(this.viewYaw, pose.yaw) * (this.reduced ? 1 : Math.min(1, dt * 14));
+      // Le cap suit le trace, mais **borne en vitesse angulaire** : `dt * 14` convergeait en
+      // 70 ms, soit 720 deg/s au depart d'un virage de 90 deg — un demi-tour nerveux. On
+      // amortit en critique (tau = 0,28 s) ET on plafonne a ~115 deg/s : c'est la vitesse
+      // a laquelle on tourne la tete en marchant.
+      const k = this.reduced ? 1 : 1 - Math.exp(-dt / 0.28);
+      const maxStep = 2.0 * dt;
+      const step = angDiff(this.viewYaw, pose.yaw) * k;
+      this.viewYaw += Math.max(-maxStep, Math.min(maxStep, step));
       this.camera.rotation.order = 'YXZ';
       this.camera.rotation.set(0, this.viewYaw, 0);
     } else {
