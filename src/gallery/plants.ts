@@ -7,7 +7,7 @@ import { SAS_HALF, WALL_T, type Layout } from './layout';
 
 import { leafTexture } from './textures';
 
-/**
+import { hasExternalProp, resolveProp } from './prop-assets';/**
  * Végétation de la galerie — géométrie de feuilles réelle (pas de « blobs »).
  *
  * Chaque espèce est construite feuille par feuille : une feuille est une bande
@@ -158,13 +158,16 @@ function leafGeometry(o: LeafOpts): THREE.BufferGeometry {
     return t > 0.12 && t < 0.92 && Math.abs(Math.sin(Math.PI * phase)) < 0.34;
   };
 
-  const pushTri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, ua: number, ub: number, uc: number): void => {
+  const pushTri = (
+    a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3,
+    ua: [number, number], ub: [number, number], uc: [number, number],
+  ): void => {
     pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
     const ab = new THREE.Vector3().subVectors(b, a);
     const ac = new THREE.Vector3().subVectors(c, a);
     const n = new THREE.Vector3().crossVectors(ab, ac).normalize();
     for (let k = 0; k < 3; k++) nrm.push(n.x, n.y, n.z);
-    uvs.push(ua, 0, ub, 1, uc, 0.5);
+    uvs.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]);
   };
 
   for (let i = 0; i < seg; i++) {
@@ -174,12 +177,17 @@ function leafGeometry(o: LeafOpts): THREE.BufferGeometry {
     const va = a.t;
     const vb = b.t;
     if (!notch) {
+      // C2 — UV **utiles** : u = 0 sur la nervure médiane, 1 au bord de la feuille ;
+      // v = 0 à la base, 1 à la pointe. Avant, v valait 0/1/0,5 par triangle : la texture
+      // de feuille n'était qu'une bande verticale répétée, donc **aucune nervure** ne
+      // pouvait se lire (constat « feuilles plates, sans nervure »). C'est ce repère qui
+      // fait apparaître la médiane et les nervures latérales de `leafTexture`.
       // moitié gauche (nervure → bord), face +Z
-      pushTri(a.c, b.c, b.l, va, vb, vb);
-      pushTri(a.c, b.l, a.l, va, vb, va);
+      pushTri(a.c, b.c, b.l, [0, va], [0, vb], [1, vb]);
+      pushTri(a.c, b.l, a.l, [0, va], [1, vb], [1, va]);
       // moitié droite
-      pushTri(a.c, b.r, b.c, va, vb, vb);
-      pushTri(a.c, a.r, b.r, va, va, vb);
+      pushTri(a.c, b.r, b.c, [0, va], [1, vb], [0, vb]);
+      pushTri(a.c, a.r, b.r, [0, va], [1, va], [1, vb]);
     }
   }
 
@@ -632,14 +640,18 @@ function potGeometry(style: PotStyle): {
 } {
   const isTerracotta = style === 'terracotta';
   const isTall = style === 'zinc';
-  const h = isTerracotta ? 0.38 : isTall ? 0.46 : 0.34;
-  const rTop = isTerracotta ? 0.205 : isTall ? 0.165 : 0.185;
-  const rBot = rTop * (isTall ? 0.86 : 0.78);
-  const lipOut = isTerracotta ? 0.028 : 0.014;
+  // C2 : proportions de bac, pas de coupe. Un pot de 47 cm de diamètre pour 38 cm de haut
+  // se lisait comme une timbale vue de haut (constat de capture) ; un vrai bac de galerie
+  // est plus haut que large. 38 cm de diamètre pour 44 cm de haut, avec un pied marqué.
+  const h = isTerracotta ? 0.44 : isTall ? 0.5 : 0.4;
+  const rTop = isTerracotta ? 0.19 : isTall ? 0.155 : 0.175;
+  const rBot = rTop * (isTall ? 0.78 : 0.7);
+  const lipOut = isTerracotta ? 0.026 : 0.014;
   const pts: THREE.Vector2[] = [
     new THREE.Vector2(0.001, 0),
-    new THREE.Vector2(rBot, 0),
-    new THREE.Vector2(rBot * 1.02, 0.02),
+    new THREE.Vector2(rBot * 0.92, 0),
+    new THREE.Vector2(rBot, 0.012),
+    new THREE.Vector2(rBot * 1.03, 0.055),
     new THREE.Vector2(rTop * 0.97, h * 0.92),
     new THREE.Vector2(rTop, h - 0.03),
     new THREE.Vector2(rTop + lipOut, h - 0.012),
@@ -729,6 +741,18 @@ export function plantPlacements(layout: Layout): PlantPlacement[] {
   const species: PlantSpecies[] = [
     'olivier', 'ficus', 'monstera', 'sansevieria', 'fougere', 'eucalyptus', 'pothos',
   ];
+  /**
+   * C2 — **ce qui se voit de près est à grandes feuilles.**
+   *
+   * L'angle de mur du fond est l'objet le plus proche du visiteur dans trois salles sur
+   * quatre. Il recevait `species[(k + 3) % 7]`, soit une fougère : à 2,5 m, ses frondes de
+   * 4 mm de large faisaient une silhouette de brindilles (« primitive » au sens de la
+   * critique). Les grandes feuilles (ficus, monstera, pothos) vont donc aux angles de
+   * salle, et les feuillages fins (olivier, eucalyptus, fougère) au sas et aux seconds
+   * rangs, où l'œil ne les juge pas à 1 m.
+   */
+  const nearCorner: PlantSpecies[] = ['ficus', 'monstera', 'pothos', 'ficus'];
+  const farCorner: PlantSpecies[] = ['olivier', 'ficus', 'monstera', 'eucalyptus'];
   const inset = 0.72;
   let k = 0;
   for (const room of layout.rooms) {
@@ -746,13 +770,18 @@ export function plantPlacements(layout: Layout): PlantPlacement[] {
     const far = sorted.slice(0, 2);
     const near = sorted[3];
 
-    push({ x: far[0].x, z: far[0].z, species: species[k % 7], pot: 'pierre', scale: 1.08 });
+    push({
+      x: far[0].x, z: far[0].z,
+      species: room.lobby ? species[k % 7] : farCorner[k % farCorner.length],
+      pot: 'pierre', scale: 1.08,
+    });
     push({
       x: far[1].x,
       z: far[1].z,
-      species: species[(k + 3) % 7],
+      // à côté de la baie : c'est l'objet qu'on frôle, donc grandes feuilles aussi
+      species: room.lobby ? species[(k + 3) % 7] : nearCorner[(k + 1) % nearCorner.length],
       pot: 'terracotta',
-      scale: 0.94 + (k % 3) * 0.05,
+      scale: 1.02 + (k % 3) * 0.04,
     });
     // Une plante par angle du mur du fond suffit : trois pots dans une salle de
     // 10 × 14 m, c'était une jardinerie. Le troisième ne revient qu'autour du sas.
@@ -804,6 +833,7 @@ export function buildPlants(layout: Layout, mats: PlantMaterials, shadows: boole
   const soilAll: THREE.BufferGeometry[] = [];
 
   for (const p of plantPlacements(layout)) {
+    if (hasExternalProp('plant')) break;
     const rng = mulberry32(hash2(p.x, p.z));
     const leaf: Bucket = { parts: [] };
     const stem: Bucket = { parts: [] };
@@ -901,6 +931,24 @@ export function buildPlants(layout: Layout, mats: PlantMaterials, shadows: boole
   };
   animate(mats.leaf);
   animate(mats.foliage);
+
+  // ---- Asset externe (voir `prop-assets.ts`) ----
+  // Si `PROP_SOURCES.plant.url` est renseigné, une instance du GLTF remplace chaque plante
+  // procédurale, à la même position, à la même échelle et à la même rotation. Aucun autre
+  // fichier n'a besoin de changer : `scene.ts` ajoute toujours ce groupe.
+  if (hasExternalProp('plant')) {
+    void resolveProp('plant', shadows).then((prop) => {
+      if (!prop) return;
+      for (const p of plantPlacements(layout)) {
+        const inst = prop.root.clone(true);
+        inst.position.set(p.x, 0, p.z);
+        inst.rotation.y = p.rot;
+        inst.scale.multiplyScalar(p.scale);
+        inst.name = 'plante-asset';
+        group.add(inst);
+      }
+    });
+  }
 
   return {
     group,

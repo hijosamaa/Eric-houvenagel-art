@@ -133,7 +133,7 @@ async function boot(): Promise<void> {
   // droites (cadres, cimaise) quand on se rapproche d'une œuvre.
   const pixelRatio = Math.min(window.devicePixelRatio, 2);
   const shadows = !coarse;
-  const { renderer, scene, camera, sun, skyFill, plants } = createScene(canvas, layout, pixelRatio, {
+  const { renderer, scene, camera, sun, skyFill, plants, lighting } = createScene(canvas, layout, pixelRatio, {
     shadows,
     coarse,
     artist: data.artist,
@@ -590,6 +590,8 @@ async function boot(): Promise<void> {
     // Ciel de verrière : une seule RectAreaLight, placée sous la trémie de la pièce
     // courante (voir lights.updateSkyFill — la lumière suit la visite).
     if (skyFill) updateSkyFill(skyFill, layout.rooms, cam, dt);
+    // C2 — projecteurs de tableau : le pool suit les toiles les plus proches.
+    lighting.update(cam, dt);
 
     // Cartel : l'œuvre la plus proche, mais **rien** tant qu'on est dans le sas — à
     // l'entrée et au retour, le cartel annonce l'artiste, pas une toile qu'on ne voit pas.

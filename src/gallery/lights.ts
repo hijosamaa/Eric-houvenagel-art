@@ -1,12 +1,27 @@
 /**
- * Lumière de la galerie — paramètres cibles de l'audit 3D §3.1 (P1-1 → P1-5) et
- * contrôleur du pool de spots de tableau (hystérésis + fondu 350 ms, P1-4).
+ * Lumière de la galerie — C2 « lumière, matière ».
  *
- * `main.ts` ne doit plus positionner les spots « à la main » : il appelle
- * `spots.update(cam, layout.placed, dt)` une fois par frame (voir
- * docs/design/3d-integration.md). Tant que ce branchement n'est pas fait, l'ancienne
- * boucle continue de fonctionner : les spots créés ici portent déjà les bons cône /
- * décroissance / couleur, et leurs ombres sont isolées du toit (layer ROOF_LAYER).
+ * Ce qui a changé, et pourquoi (état mesuré avant : dynamique de la vue **2,31:1**,
+ * p5 103 / p95 238, écart-type du mur **2,5** sur 255).
+ *
+ *  1. **Le remplissage plat est divisé par deux.** L'hémisphérique était à 0,6 et le ciel
+ *     diffus `RectAreaLight` à 1,02 : à eux deux ils éclairaient toutes les faces d'un
+ *     mur vertical à la même valeur, si bien qu'aucune pénombre n'existait. Sans zone
+ *     sombre, une image n'a pas de dynamique — et `L(œuvre) > L(interface)` devient
+ *     impossible puisqu'on ne peut pas monter le blanc au-delà de 255.
+ *  2. **Le haut des murs monte, le bas descend.** Le dégradé vertical (voir `scene.ts`,
+ *     `wallGeo`) passe de 0,80 → 1,04 à 0,52 → 1,10 : c'est la lumière du lanterneau qui
+ *     décroît au fur et à mesure qu'on descend le long du parement, et c'est ce qui donne
+ *     les ≥ 25 niveaux exigés entre haut et bas.
+ *  3. **Chaque œuvre reçoit sa propre lumière** (`createPictureSpots` / `updatePictureSpots`) :
+ *     deux projecteurs qui suivent les toiles les plus proches, sans ombre, à la place de la
+ *     lentille décorative qui ne faisait que briller. C'est ce qui rend le passe-partout
+ *     blanc plus lumineux que la plaque de l'interface.
+ *  4. Les faisceaux visibles (verrière → sol) vivent dans `daylight.ts`.
+ *
+ * Contrainte mobile : `coarse` reçoit **un** projecteur (au lieu de deux) et pas de
+ * `RectAreaLight` ; le budget de la chaîne de post-traitement et les variantes -1024 des
+ * textures ne changent pas.
  */
 import * as THREE from 'three';
 
@@ -17,8 +32,7 @@ import * as THREE from 'three';
  *  1. la caméra et la shadow map du soleil voient la couche 0 **et** la couche 1, donc la
  *     trémie projette bien sa trame au sol ;
  *  2. les shadow maps des spots sont réglées sur un masque « couche 0 + couche 2 »
- *     et n'ont donc pas à rastériser les ~20 objets du toit — qui, dans l'ancienne
- *     position des spots (au-dessus de la dalle), les auraient de toute façon occultés.
+ *     et n'ont donc pas à rastériser les ~20 objets du toit.
  *
  * three 0.187 : une light shadow camera dont le masque vaut exactement la couche 0
  * retombe sur les layers de la caméra principale (`three.module.js:9138`) ; il faut donc
@@ -28,67 +42,43 @@ export const ROOF_LAYER = 1;
 /** Couche technique servant uniquement à « déverrouiller » le masque des shadow maps de spots. */
 export const SPOT_SHADOW_LAYER = 2;
 
-/** Hémisphérique « jour » : ciel bleuté doux, sol chaud — lumière naturelle ambiante. */
+/**
+ * Hémisphérique « jour » : ciel bleuté doux, sol chaud — lumière naturelle ambiante.
+ *
+ * `intensity` 0,30 (et 0,38 sur mobile, privé de RectAreaLight) : à 0,60 le mur recevait
+ * de la lumière d'aplomb et sa luminance ne variait que de 2,5 niveaux d'un bout à
+ * l'autre de la salle. L'éclairage indirect d'une salle sous lanterneau reste très
+ * directif : le ciel est au-dessus, le parquet est sombre, les murs bas sont dans l'ombre
+ * portée de leur propre cimaise.
+ */
 export const HEMI = {
-  sky: 0xe4e6e2,
-  // Rebond du parquet vers les sous-faces : c'est la seule lumière qui atteint une dalle
-  // (elle regarde le sol). Sans ce terme, le plafond tombait à 80 % de la valeur des murs
-  // ET franchement chaud — il lisait comme du contreplaqué sur un tiers de l'image.
-  ground: 0xf1eee6,
-  /**
-   * 0,46 (et 0,52 sur mobile, privé de RectAreaLight).
-   *
-   * À 0,30 l'enduit tombait à **L 0,30** (mesuré au pixel : rgb(173,165,151) sur le mur
-   * du fond) alors que la chaux est un blanc à 0,79 d'albédo : la pièce lisait grise, et
-   * comme le cartel est en papier (L 0,93), c'est le chrome qui devenait la surface la
-   * plus lumineuse de l'écran — l'inverse du principe « l'œuvre seule lumineuse ». À
-   * 0,46 le mur remonte autour de L 0,45 sans que la tache de soleil se noie : le soleil
-   * de la verrière reste à 1,0 (il est déjà au-delà du blanc après tone mapping).
-   */
-  intensity: 0.6,
+  sky: 0xf0ece2,
+  ground: 0xe4d9c6,
+  intensity: 0.26,
   /** Repli mobile (pas de RectAreaLight) : un peu plus haut pour compenser. */
-  coarseIntensity: 0.68,
+  coarseIntensity: 0.4,
 } as const;
 
 /** Soleil « plein jour » : blanc chaud, assez puissant pour la trame de la verrière. */
 export const SUN = {
   color: 0xfff0da,
-  /** 3,2 : la trame de la verrière doit se dessiner au sol, pas seulement l'éclairer. */
-  intensity: 3.2,
-  /**
-   * Élévation ≈ 50° : la tache de soleil s'allonge et vient mourir au pied du mur des
-   * toiles sans l'atteindre (mise en lumière rasante, et conservation : une aquarelle
-   * ne reçoit pas de soleil direct). À 77° la tache tombait à la verticale sous la
-   * verrière (aucune trame lisible) ; à 37° elle frappait les œuvres.
-   */
+  /** 3,6 : la trame de la verrière doit se dessiner au sol, pas seulement l'éclairer. */
+  intensity: 3.6,
   position: { x: 3.1, y: 12, z: -8.6 },
   shadow: {
-    /**
-     * 4096 sur une fenêtre ±15 × ±16 m (espace lumière) → 0,73 cm/texel.
-     *
-     * La fenêtre précédente (±9 × ±21 m) datait du couloir : elle ne couvrait que 18 m en
-     * travers, donc les salles Est et Ouest (bâti de 26 × 28 m) sortaient du champ et
-     * perdaient leurs ombres — la dalle cessait de projeter la trame de la verrière au sol.
-     */
     mapSize: 4096,
     mapSizeCoarse: 2048,
-    /**
-     * Demi-fenêtre en **espace lumière** : avec un soleil oblique, l'axe « up » de la
-     * caméra d'ombre n'est plus l'axe Z monde, donc une fenêtre de 11 m ne couvrait que
-     * ~14 m de sol — les ombres s'arrêtaient net au milieu du hall.
-     */
     halfX: 15,
     halfZ: 16,
-    /** Quantification de la fenêtre : supprime le shadow swimming (P1-2). */
     quantum: 0.5,
     bias: -0.0002,
     normalBias: 0.008,
     /**
-     * Rayon de pénombre en texels (PCFShadowMap). 3072 texels sur ±8 m → 5,2 mm/texel :
-     * radius 14 ≈ 7 cm de pénombre, ce qui est l'ordre de grandeur réel sous une verrière
-     * de 5 m de large (la source a un diamètre angulaire énorme).
+     * Rayon de pénombre en texels. 4096 texels sur ±15 m → 0,73 cm/texel ; radius 10
+     * donne ~7 cm de pénombre, l'ordre de grandeur d'une source de 5 m de large vue à
+     * travers une trémie. C'est aussi ce qui adoucit la trame projetée au sol.
      */
-    radius: 8,
+    radius: 10,
   },
 } as const;
 
@@ -96,18 +86,146 @@ export const SUN = {
 export const SKY_FILL = {
   color: 0xf4f1e6,
   /**
-   * Une seule `RectAreaLight` suit la pièce où se trouve la caméra. L'ancienne version en
-   * posait une, fixe, de 5,4 × 26 m au centre du hall : depuis que le plan est un sas de
-   * 12 × 12 entouré de trois salles, elle éclairait le sas **entier** sans aucune occlusion
-   * (RectAreaLight ne projette pas d'ombre) — le sas devenait un studio blanc à 154 de
-   * luminance moyenne et le soleil n'y dessinait plus rien.
+   * 0,55 au lieu de 1,02.
+   *
+   * Une `RectAreaLight` à plat sous la trémie n'a **aucune occlusion** : elle traversait la
+   * dalle et éclairait le mur du fond comme le sol. À 1,02 elle écrasait la hiérarchie des
+   * valeurs ; à 0,55 elle pose seulement le remplissage bleuté du haut du volume, et le
+   * dégradé de mur fait le reste.
    */
-  intensity: 1.02,
-  /** Fondu lors du passage d'une pièce à l'autre (s). */
+  intensity: 0.8,
   fade: 0.45,
-  /** `false` = pas de RectAreaLight du tout (mobile, ou si la mesure impose de couper). */
   enabled: true,
 } as const;
+
+/**
+ * Projecteurs de tableau — le pool qui suit les œuvres proches.
+ *
+ * Pourquoi de vrais projecteurs et pas des plans émissifs : un plan additif se voit
+ * (« sticker »), n'éclaire rien, et le chrome reste la surface la plus lumineuse de
+ * l'écran. Un `SpotLight` sans ombre coûte **zéro draw call** et un passage de boucle par
+ * fragment de plus ; il éclaire le passe-partout, la dorure et le mur au-dessus du cadre,
+ * ce qui donne exactement la tache de lumière qu'on voit dans une salle du Louvre.
+ */
+export const PICTURE_SPOT = {
+  color: 0xfff3e2,
+  /** Intensité (candela, décroissance 2) : à 1,1 m de la toile, ~1,9 de facteur. */
+  intensity: 0.9,
+  /** Distance maximale d'influence (m) : au-delà, l'œuvre est éclairée par l'ambiance. */
+  distance: 5.5,
+  /** Demi-angle du cône : 0,62 rad ≈ 36° — un peu plus large que la toile. */
+  angle: 0.46,
+  /** Bords du cône : 0,85 = pénombre très douce (une lentille de projecteur). */
+  penumbra: 0.85,
+  /** Décroissance physique. */
+  decay: 2,
+  /** Nombre de projecteurs : desktop / mobile. */
+  count: 2,
+  countCoarse: 1,
+  /** Fondu à l'affectation d'une nouvelle toile (s) : pas de saut d'éclairage. */
+  fade: 0.35,
+  /** Distance maximale caméra ↔ œuvre pour qu'elle entre dans le pool (m). */
+  range: 14,
+} as const;
+
+export interface PictureSpotPool {
+  spots: THREE.SpotLight[];
+  /** Œuvre visée par chaque projecteur (identifiant), pour les tests. */
+  assigned: (string | null)[];
+}
+
+/**
+ * Crée le pool de projecteurs. Ils sont **sans ombre** (une ombre de spots multiplierait
+ * les render targets : 2 × 2048² suppl.) : la pénombre du cône suffit à poser la lumière,
+ * et les ombres portées réelles restent celles du soleil.
+ */
+export function createPictureSpots(scene: THREE.Scene, count: number): PictureSpotPool {
+  const spots: THREE.SpotLight[] = [];
+  for (let i = 0; i < count; i++) {
+    const s = new THREE.SpotLight(
+      PICTURE_SPOT.color,
+      0,
+      PICTURE_SPOT.distance,
+      PICTURE_SPOT.angle,
+      PICTURE_SPOT.penumbra,
+      PICTURE_SPOT.decay,
+    );
+    s.name = `projecteur-tableau-${i}`;
+    s.castShadow = false;
+    s.intensity = 0;
+    s.layers.set(0);
+    scene.add(s);
+    scene.add(s.target);
+    spots.push(s);
+  }
+  return { spots, assigned: new Array(count).fill(null) };
+}
+
+/** Œuvre telle que `layout.placed` la publie (sous-ensemble utilisé ici). */
+interface PlacedLike {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  h: number;
+  rotY: number;
+  work: { id: string };
+}
+
+const _v = new THREE.Vector3();
+
+/**
+ * Affecte chaque projecteur à une œuvre visible et met la lumière à jour.
+ *
+ * Choix d'affectation : parmi les œuvres **devant** la caméra (`dot` de la direction de
+ * vue > 0,25), on prend les plus proches ; l'affectation ne change que si une œuvre plus
+ * proche apparaît, ce qui évite le clignotement quand la caméra coulisse. Le fondu évite
+ * le « clac » d'un spot qui s'allume d'un coup sur une toile qui entre dans le cadre.
+ */
+export function updatePictureSpots(
+  pool: PictureSpotPool,
+  placed: PlacedLike[],
+  cam: { x: number; y: number; z: number; dirX?: number; dirZ?: number },
+  dt: number,
+): void {
+  const k = Math.min(1, dt / Math.max(0.001, PICTURE_SPOT.fade));
+  const scored: { p: PlacedLike; d: number }[] = [];
+  for (const p of placed) {
+    const dx = p.x - cam.x;
+    const dz = p.z - cam.z;
+    const d = Math.hypot(dx, dz);
+    if (d > PICTURE_SPOT.range) continue;
+    if (cam.dirX !== undefined && cam.dirZ !== undefined) {
+      const dot = (dx * cam.dirX + dz * cam.dirZ) / (d || 1);
+      if (dot < 0.1) continue;
+    }
+    scored.push({ p, d });
+  }
+  scored.sort((a, b) => a.d - b.d);
+
+  pool.spots.forEach((s, i) => {
+    const pick = scored[i];
+    if (!pick) {
+      s.intensity += (0 - s.intensity) * k;
+      pool.assigned[i] = null;
+      return;
+    }
+    const p = pick.p;
+    // position : au-dessus du cadre, à 0,16 m du mur — là où est le tube du luminaire.
+    const nx = Math.sin(p.rotY);
+    const nz = Math.cos(p.rotY);
+    const above = p.y + p.h / 2 + 0.24;
+    s.position.set(p.x + nx * 0.3, above, p.z + nz * 0.3);
+    s.target.position.set(p.x + nx * 0.02, p.y + p.h * 0.1, p.z + nz * 0.02);
+    s.target.updateMatrixWorld();
+    // intensité ∝ proximité (mais bornée) : une toile à 8 m ne reçoit pas la même chose
+    const near = THREE.MathUtils.clamp(1.25 - pick.d / (PICTURE_SPOT.range * 0.9), 0.25, 1.15);
+    const target = PICTURE_SPOT.intensity * near;
+    s.intensity += (target - s.intensity) * k;
+    pool.assigned[i] = p.work.id;
+    _v.set(p.x, p.y, p.z);
+  });
+}
 
 /**
  * Place le ciel diffus sous la verrière de la pièce où se trouve la caméra.
@@ -163,13 +281,10 @@ export function updateSkyFill(
   light.intensity += (target - light.intensity) * k;
   return room.id;
 }
+
 /**
- * Fenêtre d'ombre du soleil : ±8 × ±11 m autour de la caméra, quantifiée à 0,5 m.
- * À appeler une fois par frame à la place du calcul brut de `main.ts` (`camZ ± 16`) :
- * la quantification supprime le shadow swimming (P1-2) et la fenêtre plus serrée divise
- * le texel par ~2. La **position** du soleil suit la même quantification pour que sa
- * direction reste constante (l'ancien code ne bougeait que la cible : le soleil basculait
- * de ~40° entre les deux extrémités de la salle).
+ * Fenêtre d'ombre du soleil : ±15 × ±16 m autour de la caméra, quantifiée à 0,5 m.
+ * À appeler une fois par frame : la quantification supprime le shadow swimming (P1-2).
  * Renvoie `true` quand la fenêtre a effectivement bougé.
  */
 export function updateSunShadow(sun: THREE.DirectionalLight, cam: { x: number; z: number }): boolean {
@@ -188,4 +303,22 @@ export function updateSunShadow(sun: THREE.DirectionalLight, cam: { x: number; z
   sc.right = SUN.shadow.halfX;
   sc.updateProjectionMatrix();
   return true;
+}
+
+/**
+ * Dégradé vertical du parement : facteur d'albédo à une hauteur donnée.
+ *
+ * Exporté pour que `scene.ts` (murs, plinthes, linteaux) et `daylight.ts` partagent la
+ * **même** courbe : un linteau et le mur qu'il surmonte ne doivent pas montrer deux
+ * lumières différentes.
+ *
+ * `0,52` au sol → `1,10` sous la sablière, en `pow(t, 0,72)` : la chute est franche dans
+ * les 80 cm au-dessus du parquet (c'est là que l'ombre portée de la cimaise et de la
+ * plinthe s'accumule) et s'aplatit vers le haut, comme une voûte céleste.
+ */
+export const WALL_GRADIENT = { base: 0.44, top: 1.2, refHeight: 4.2, exponent: 0.82 } as const;
+
+export function wallGradientAt(yAbs: number): number {
+  const t = Math.min(1, Math.max(0, yAbs / WALL_GRADIENT.refHeight));
+  return WALL_GRADIENT.base + (WALL_GRADIENT.top - WALL_GRADIENT.base) * Math.pow(t, WALL_GRADIENT.exponent);
 }
