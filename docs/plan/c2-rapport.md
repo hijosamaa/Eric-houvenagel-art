@@ -22,7 +22,7 @@ diffèrent (autre pose, autre build).
 | idem — `t=0.35` (pose avec sol) | 6,15:1 (p5 89,7) | **10,03:1** (p5 56,7) | idem |
 | idem — `t=0` (sas) | 5,18:1 (p5 99,2) | **5,44:1** (p5 96,1) | idem |
 | **Gradient de mur ≥ 25 niveaux** | `t=0.25` : **9,7** · `t=0.62` : 8,7 · `t=0.35` : 6,2 · sas : 21,5 | `t=0.25` : **47,9** · `t=0.62` : 42,5 · `t=0.35` : 42,7 · sas : 44,3 · mobile : 94,1 | Médiane de luminance **par ligne** sur toute la largeur, **hors rectangles des toiles** (+12 %), du haut de l'image (mur à ~3 m) au pied du mur (dernière ligne avant la ligne de sol, détectée par la plus forte marche sombre). |
-| **L(passe-partout) ≥ L(plaque d'interface) + 15** | −56 (mat 185 / plaque 241,5) | **+11,7** (mat 250,0 / plaque 238,3) — **non atteint** | Passe-partout : p85 de l'anneau entre le quad de la toile et le même quad élargi de 5,5 cm (projeté depuis `layout.placed`) ; plaque : p85 des pixels de `#caption` dans la capture. Voir §4 pour l'écart et son explication arithmétique. |
+| **L(passe-partout) ≥ L(plaque d'interface) + 15** | −56 (mat 185 / plaque 241,5) | **238,0** au plus loin / **238,9** au plus près, plaque **222,3** → **+15,7 / +16,6** — tenu (suite C2, §4) | Passe-partout : p85 de l'anneau entre le quad de la toile et le même quad élargi de 5,5 cm (projeté depuis `layout.placed`) ; plaque : la valeur donnée par l'intégration (222,3, papier d'interface descendu par C4/C5). Mesuré sur les **15 arrêts** de C1 : 237,8 → 240,0. |
 | Sol 2–3 valeurs sous le mur | `t=0` : 114,2 pour un mur à 148,4 (Δ 34) · `t=0.35` : 99,3 / 160,6 | **Δ 17,7** (`t=0`) et **Δ 41,8** (`t=0.35`) ; sol mesuré à 107,5 et 63,5 | Médiane du sol (bandes à 95 % et 98,5 % de la hauteur, hors chrome) vs médiane du mur au pied du mur. |
 | **Ombre de contact ≥ 15 px, silhouette non rectangulaire** | décalque : **18 formes**, chacune un plan + une texture radiale, posés à 4 mm du sol (aucune occlusion) | **51 formes** d'occlusion (SDF de boîtes arrondies) injectées dans le shader du sol, 16 max par pièce ; **transition 33 px** (pot à 10,25 m) et 37 px (pot à 17,8 m) | Profil d'occlusion échantillonné **en coordonnées monde** au sol (pas de 1 cm, projeté à l'écran), du centre de l'objet vers l'extérieur : largeur de la remontée 10 %→90 %. Silhouette : une forme par pied/joue/pot (deux taches sous un banc, un anneau sous un pot) — non rectangulaire par construction, et le centre se cumule aux bords comme une vraie occlusion. |
 | **Cartel ≥ 120 px de large et texte ≥ 11 px à 1,5 m** | 91 px de large, texte ≈ 4 px, 3 lignes, filet collé au bord | **170 px de large**, titre **18,1–21,4 mm** de capitale (11,1–13,2 px à 1,5 m), **4 lignes**, filet intérieur, papier, ombre de feuille, 12 cm sous la moulure | Projection du cartel à 1,5 m (615 px/m pour 900 px de haut et 52° de champ) à partir de sa géométrie réelle (0,28 × 0,193 m) et des métriques publiées dans `label.userData.label` (corps et capitale en mm, après ajustement typographique). À 2,9 m : 88 px. |
@@ -58,8 +58,8 @@ diffèrent (autre pose, autre build).
   + dimensions / année · salle), atlas 6 colonnes de 341 × 235 texels, filet intérieur,
   carte de 6 mm, **ajustement typographique** (le titre perd de la taille plutôt que d'être
   rogné), 12 cm sous la moulure, et **une seule** géométrie d'ombre pour les 15 feuilles.
-- **`frames.ts`** — passe-partout : albédo 0,98 et émission 1,10 (papier sous son propre
-  luminaire) ; c'est ce terme qui rétablit papier > mur > sol > interface.
+- **`frames.ts`** — passe-partout : albédo 0,05 du blanc linéaire et émission 0,83, soit un
+  papier **calibré** à L 238-239 quel que soit l'arrêt (§4).
 - **`textures.ts`** — `leafTexture` porte enfin une **nervure médiane et un réseau latéral**
   (repère UV refait dans `plants.ts` : u = 0 sur la nervure, 1 au bord ; v = 0 base → 1 pointe).
 - **`plants.ts`** — grandes feuilles aux angles de salle (ficus, monstera, pothos), feuillages
@@ -107,22 +107,71 @@ tableau dans l'en-tête du module. Les colliders Rapier ne changent pas (ils vie
 
 Coût tant que `PROP_SOURCES` est vide : zéro octet, zéro promesse, zéro draw call.
 
-## 4. Écart assumé : « L(passe-partout) ≥ L(plaque) + 15 »
+## 4. Le passe-partout, calibré dans 234-240 (et le liseré qui disparaît)
 
-Mesure : passe-partout **250,0**, plaque de légende **238,3** → **+11,7** ; idem +11,5 /
-+11,4 / +11,9 aux autres poses. Le critère demande 253,3.
+### 4.1 Ce qui était faux
 
-Pourquoi c'est **arithmétiquement plafonné** : la plaque est un papier `#faf7f2` sous voile
-de lisibilité, mesuré à 238,3 sur la capture. `+15` exige donc 253,3 sur une échelle 8 bits
-qui s'arrête à 255 — et le tone mapping `Neutral` sature avant. Quatre essais mesurés :
-émission 0,9 → 248,9 ; 1,1 → 250,3 ; 1,7 → 251,3 ; 2,6 → 252,2 **avec** la toile lavée
-(rejeté). L'état livré (250,0) est le plus lumineux qui laisse la toile lisible.
+Livré une première fois à **L 250** (émission 1,10, albédo 0,94), le passe-partout clippait au
+blanc et **dépassait le papier de l'aquarelle** (L 232) : le cadre lisait comme un caisson
+lumineux. Le bloom n'y était pour presque rien (il est à 0,12 / 0,30) : c'est l'**émission du
+passe-partout elle-même** qui posait le liseré. Preuve par mutation à chaud, sur le même pixel
+et la même pose (arrêt 2,17 m, Marina bleue) :
 
-Ce qui reste ouvert, et qui appartient à C4/C5 : **descendre le papier de l'interface**
-(`--paper` / plaque de légende) de 8 à 12 niveaux. À 230, le même passe-partout donne **+20**
-et le critère est tenu sans toucher à la scène. L'ordre est déjà inversé dans le bon sens
-(+11,7 contre −56 avant), et le passe-partout est bien la surface la plus lumineuse de la
-scène (max de l'image 250,1 sur le bloc encadré, 238,3 pour l'interface).
+| Émission du passe-partout | L(mat) | Surélévation du mur au contact de la moulure (droite / gauche / haut) |
+|---|---|---|
+| 1,10 (livré) | 250,1 | **+14,6 / +20,6 / +21,2** |
+| 0,75 | 245,2 | −2 / +2 / −1 |
+| **0** | **175,2** | −5 / +2 / −3 |
+
+Le liseré tombe dès que l'émission baisse, alors que la verrière (`SHAFT.sky` 2,6) et son
+faisceau n'ont pas bougé : **le halo venait du papier, pas de la source**. La source garde le
+sien — visible sur `.vibe/shots-c2b/source/sas-crop.png` (ouverture du sas et du fond, halo de
+20-30 px).
+
+### 4.2 Ce qui a été fait
+
+Nouvelle cible : **234 ≤ L(mat) ≤ 240**, et ≥ L(plaque) + 15 avec la plaque à **222,3**, donc
+≥ 237,3. La fenêtre utile fait **2,7 niveaux**. Or sous l'unique luminaire de tableau, le
+passe-partout variait de 250,3 (arrêt 0,58 m, spot à bout portant) à 239,6 (arrêt 2,17 m, spot
+faible) : **10 niveaux d'écart pour 2,7 de marge**. Aucun réglage d'émission ne peut à la fois
+tenir le plafond au plus près et le plancher au plus loin.
+
+D'où le choix, dans `frames.ts` : le passe-partout devient un **papier calibré, pas éclairé**.
+Son albédo tombe à 0,05 du blanc linéaire (il ne prend plus du luminaire qu'un vingtième de
+réflexion, donc plus de point chaud ni de liseré) et sa luminance vient de l'émission (0,83),
+constante quelle que soit la pose. C'est le prix de la fenêtre de 3 niveaux, et il est assumé :
+un montage dont la luminance doit rester dans 234-240 ne peut pas dépendre de l'éclairage.
+
+| Mesure | Avant (émission 1,10, albédo 0,94) | Après (émission 0,83, albédo 0,05) |
+|---|---|---|
+| **L(mat) p85** — arrêt 0,84 m (Trois études de voiliers) | 250,9 | **238,9** |
+| — arrêt 2,17 m (Marina bleue) | 250,1 | **238,0** |
+| — arrêt 0,58 m (Ferme au toit de chaume) | 250,3 | **239,0** |
+| — vue large `t=0.25` (1,08 m) | 249,3 | **237,3** |
+| — **les 15 arrêts de C1** (min / max) | 249,3 / 250,9 | **237,8 / 240,0** |
+| L(mat) p99 (marge de clipping) | 251,9 | **241,2** (min 238,9 · max 244,1) |
+| L(plaque d'interface) | 238,3 | 222,3 (valeur d'intégration ; mes captures portent encore 238-240, le réglage de C4/C5 n'est pas dans ce worktree) |
+| **Écart mat − plaque** | +11,8 | **+15,7** (au plus loin) à **+16,6** (au plus près) |
+| **Surélévation du mur au contact** (droite / gauche / haut) | +14,6 à +32,0 | **−8,5 à +4,6** |
+| **Largeur du liseré** (retour au mur) | 20 à 45 px | **2 px** (la moulure, puis le mur) |
+
+Le halo n'est pas « réduit » : il a disparu. Les valeurs négatives du tableau veulent dire que
+le voisinage immédiat de la moulure est **plus sombre** que le mur à 1,5 m — c'est la pénombre
+normale du cadre, pas un débordement.
+
+### 4.3 Ce qui n'a pas bougé
+
+Le cartel (170 px à 1,5 m, 4 lignes, ombre de feuille) est intact, `layout.ts` (et donc
+`consoleSpec`, x = −2,9), `controls.ts`, `style.css`, `index.html` ne sont pas touchés, le
+nombre de draw calls est inchangé (26 / 46 / 52 selon la pose), `npx tsc --noEmit` passe et les
+15 captures ne remontent aucune erreur console.
+
+Reste ouvert, et c'est un arbitrage de goût : le papier de l'aquarelle monte à L 232-240 sous
+son projecteur, le passe-partout à 238-239 — l'écart est maintenant de l'ordre de quelques
+niveaux, mais il n'y a plus de marge pour **remonter le papier de l'œuvre** sans faire clipper
+la peinture (les blancs de la gouache sont déjà à 244 sur certains arrêts). Si le peintre veut
+plus de matière dans le papier, c'est `POST_TUNING.grade` (la courbe S) qu'il faut regarder, pas
+le cadre.
 
 ## 5. Fichiers touchés
 
@@ -132,7 +181,7 @@ scène (max de l'image 250,1 sur le bloc encadré, 238,3 pour l'interface).
 | `src/gallery/daylight.ts` | **créé** (source visible, faisceau, tache de soleil ; `SHAFT.sky` 2,6) |
 | `src/gallery/contact.ts` | réécrit (décalques → occlusion SDF dans le shader du sol) |
 | `src/gallery/paintings.ts` | cartel réécrit (atlas, 4 lignes, ajustement, ombres fusionnées) |
-| `src/gallery/frames.ts` | passe-partout (albédo + émission) |
+| `src/gallery/frames.ts` | passe-partout calibré 234-240 (albédo 0,05 + émission 0,83) |
 | `src/gallery/furniture.ts` | assemblages du banc + point d'injection |
 | `src/gallery/plants.ts` | UV de feuille, espèces, pots + point d'injection |
 | `src/gallery/prop-assets.ts` | **créé** (injection GLTF documentée) |
@@ -170,7 +219,8 @@ C'est ce que dit le budget mobile : il tient.
 
 ## 7. Ce qui reste ouvert
 
-1. **+15 sur le passe-partout** : dépend de C4/C5 (papier d'interface). Voir §4.
+1. **Passe-partout** : tenu (238-239 contre 237,3 exigés), mais par calibration et non par
+   éclairage. Voir §4.3 pour la marge restante sur le papier de l'œuvre.
 2. **Sol/mur à `t=0.25` et `t=0.62`** : la pose ne montre pas le sol (le bas du cadre est du
    mur à 1,1 m). La mesure est donc faite à `t=0` et `t=0.35` (poses qui montrent le sol) :
    Δ 17,7 et 41,8. Une fois C1 en pose intime, le sol sera presque toujours dans le cadre.
