@@ -13,17 +13,29 @@ import {
   type Rect,
 } from './layout';
 
-import { HEMI, ROOF_LAYER, SKY_FILL, SUN } from './lights';
+import {
+  HEMI,
+  PICTURE_SPOT,
+  ROOF_LAYER,
+  SKY_FILL,
+  SUN,
+  createPictureSpots,
+  updatePictureSpots,
+  wallGradientAt,
+  type PictureSpotPool,
+} from './lights';
 
 import { metalTexture, precalcTexture, paintedWoodTexture } from './textures';
 
-import { buildFurniture, furnitureColliders, furnitureMaterials } from './furniture';
+import { buildFurniture, furnitureMaterials } from './furniture';
 
-import { buildPlants, plantColliders, plantMaterials, type PlantsBuild } from './plants';
+import { buildPlants, plantMaterials, type PlantsBuild } from './plants';
 
 import { buildCeilings } from './ceiling';
 
-import { buildContactShadows } from './contact';
+import { contactShapes, injectContactShadows } from './contact';
+
+import { buildDaylight } from './daylight';
 
 
 export interface SceneContext {
@@ -35,6 +47,16 @@ export interface SceneContext {
   skyFill: THREE.RectAreaLight | null;
   /** Végétation (oscillation) — `main.ts` appelle `plants.update(elapsed, reduced)`. */
   plants: PlantsBuild;
+  /**
+   * Lumière de scène pilotée par la visite (projecteurs de tableau, ciel de trémie).
+   *
+   * `main.ts` appelle `lighting.update(cam, dir, dt)` une fois par frame : c'est le seul
+   * branchement que ce chantier ajoute au fichier principal (voir le rapport C2).
+   */
+  lighting: {
+    spots: PictureSpotPool;
+    update(cam: { x: number; z: number }, dt: number): void;
+  };
 }
 
 /**
@@ -564,10 +586,15 @@ export function createScene(
     // relief des lames : sans bump, les joints ne lisent plus à l'ombre
     bumpMap: floorMap,
     bumpScale: 0.007,
-    // Le parquet reste **plus foncé que les murs** d'environ un tiers : c'est ce
-    // rapport-là qui fait lire une pièce plutôt qu'un studio blanc. 0xbfb5a3 laisse
-    // l'asset lisible (lames, nœuds) tout en le ramenant dans le camaïeu du hall.
-    color: 0xc0b3a0,
+    /**
+     * C2 — le sol passe **trois valeurs sous le mur** (mesure avant : écart 6 niveaux à
+     * peine, le parquet et la chaux se lisaient comme une seule surface beige).
+     *
+     * Un parquet de chêne huilé a un albédo de 0,18 à 0,24 ; la chaux, 0,79. Le rapport
+     * réel est donc de 1 à 3,5 — c'est lui qui fait lire une pièce. 0x8d8272 (au lieu de
+     * 0xc0b3a0) donne au parquet sa valeur, et l'éclaircissement vient du grain de l'asset.
+     */
+    color: 0x84796a,
     // Vernis très discret (0,04) : à 20° d'incidence, un clearcoat même faible prend
     // toute la place via Fresnel et le sol devient un miroir brun lisse — les lames et
     // le fil de l'asset disparaissent purement et simplement. Le parquet est donc
@@ -669,9 +696,33 @@ export function createScene(
   // Les lames **suivent la profondeur de la pièce** (l'axe du parcours) : on entre dans
   // le fil du bois, ce qui creuse la perspective au lieu de la barrer.
   floorMat.vertexColors = true;
+  // Ombres de contact : **une occlusion par pièce**, injectée dans le shader du sol.
+  //
+  // La version précédente posait une tache radiale de 22 cm de marge sous chaque meuble,
+  // à 4 mm au-dessus du parquet : un plan, une texture, et un contour qui ne suivait ni la
+  // silhouette ni la lumière. C2 supprime le plan et injecte un champ d'occlusion (SDF)
+  // dans le shader du parquet : chaque pied, chaque joue et chaque pot produit sa propre
+  // tache, avec une pénombre de 5 à 20 cm. Aucun draw call, aucune texture.
+  //
+  // Pourquoi **par pièce** : le shader boucle sur un tableau d'uniforms de taille fixe
+  // (16 formes). Filtrer par pièce permet de couvrir les 51 formes du bâtiment sans
+  // dépasser le budget — et divise par ~3 le coût par fragment de sol.
+  const allContactShapes = contactShapes(layout);
+  scene.userData.contactShapes = allContactShapes;
   for (const room of layout.rooms) {
     const axis: 'x' | 'z' = room.inZ !== 0 ? 'z' : 'x';
-    const f = add(floorGeometry(room.rect, axis), floorMat, 0, 0, 0);
+    const local = allContactShapes.filter(
+      (s) =>
+        s.x > room.rect.x0 - 0.8 && s.x < room.rect.x1 + 0.8 &&
+        s.z > room.rect.z0 - 0.8 && s.z < room.rect.z1 + 0.8,
+    );
+    let mat = floorMat;
+    if (local.length > 0) {
+      mat = floorMat.clone();
+      mat.vertexColors = true;
+      injectContactShadows(mat, local);
+    }
+    const f = add(floorGeometry(room.rect, axis), mat, 0, 0, 0);
     f.name = `sol-${room.id}`;
   }
 
@@ -703,12 +754,14 @@ export function createScene(
     // repartait de 0,99 quand le mur qu'il surmonte finissait à 1,04. Cette marche de
     // 0,05 sur toute la largeur du mur se lisait comme une poutre à 2,9 m entre le
     // plafond et le sol (signalé sur toutes les baies).
-    const REF_H = 4.2;
+    //
+    // C2 : le dégradé est désormais **porté par `lights.wallGradientAt`** (0,52 au sol →
+    // 1,10 sous la sablière) et il est doublé d'une occlusion de pied de mur : les 42 cm
+    // au-dessus du parquet perdent jusqu'à 12 % de plus, ce qui pose la plinthe dans une
+    // pénombre réelle au lieu de la laisser « flotter » à la valeur du parement.
     for (let i = 0; i < pos.count; i++) {
       const yAbs = pos.getY(i) + h / 2 + y0;
-      const t = Math.min(1, Math.max(0, yAbs / REF_H));
-      // 0,80 au sol → 1,04 sous la sablière, en courbe douce (approximation du ciel)
-      const v = 0.8 + 0.24 * Math.pow(t, 0.75);
+      const v = wallGradientAt(yAbs) * (yAbs < 0.42 ? 0.88 + 0.29 * (yAbs / 0.42) : 1);
       col[i * 3] = v;
       col[i * 3 + 1] = v;
       col[i * 3 + 2] = v * 0.995;
@@ -744,6 +797,13 @@ export function createScene(
   // ---- Plafonds + verrières, salle par salle (ceiling.ts) ----
   const ceiling = buildCeilings(layout, { painted, plaster: ceilMat, bronze }, opts.shadows);
   scene.add(ceiling.group);
+
+  // ---- Jour visible : ouverture, faisceau, tache de soleil, salle par salle ----
+  // C2 : « une source visible par salle, avec son cône et sa pénombre ». La verrière
+  // existait, mais rien n'en descendait ; `daylight.ts` pose le volume lumineux et son
+  // atterrissage au sol (1 draw call par pièce et par élément, aucun post-traitement).
+  const daylight = buildDaylight(layout);
+  scene.add(daylight.group);
 
   // ---- Plinthes + cimaise, par pièce et par côté, interrompues aux baies ----
   //
@@ -783,17 +843,6 @@ export function createScene(
   // ---- Végétation ----
   const plants = buildPlants(layout, plantMaterials(aniso), opts.shadows);
   scene.add(plants.group);
-
-  // ---- Ombres de contact : bancs, socles, console, pots ----
-  // À 1,6 m de haut, le GTAO ne tient pas un meuble au sol au-delà de 4 m ; ces taches
-  // radiales (4 mm au-dessus du parquet) sont ce qui « pose » le mobilier.
-  {
-    const boxes = [
-      ...furnitureColliders(layout).map((c) => ({ x: c.x, z: c.z, hx: c.hx, hz: c.hz, strength: 1 })),
-      ...plantColliders(layout).map((c) => ({ x: c.x, z: c.z, hx: c.hx, hz: c.hz, strength: 0.75 })),
-    ];
-    scene.add(buildContactShadows(boxes, opts.shadows));
-  }
 
   // ---- Le nom, en bandeau au-dessus de la baie d'entrée ----
   //
@@ -862,5 +911,26 @@ export function createScene(
     scene.add(plaque);
   });
 
-  return { renderer, scene, camera, sun, skyFill, plants };
+  // ---- Projecteurs de tableau : ils suivent la visite (voir lights.ts) ----
+  //
+  // Deux projecteurs sans ombre, réaffectés aux toiles les plus proches : c'est eux qui
+  // font du **passe-partout** la surface la plus lumineuse de l'écran (critère
+  // L(passe-partout) ≥ L(plaque d'interface) + 15). Sur mobile, un seul : le budget
+  // fragment d'un téléphone ne supporte pas deux cônes de plus.
+  const spots = createPictureSpots(scene, opts.coarse ? PICTURE_SPOT.countCoarse : PICTURE_SPOT.count);
+  const _fwd = new THREE.Vector3();
+  const lighting = {
+    spots,
+    update(cam: { x: number; z: number }, dt: number): void {
+      camera.getWorldDirection(_fwd);
+      updatePictureSpots(
+        spots,
+        layout.placed,
+        { x: cam.x, y: EYE_Y, z: cam.z, dirX: _fwd.x, dirZ: _fwd.z },
+        dt,
+      );
+    },
+  };
+
+  return { renderer, scene, camera, sun, skyFill, plants, lighting };
 }

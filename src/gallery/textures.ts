@@ -477,31 +477,89 @@ export function skyTexture(): THREE.CanvasTexture {
  * Les feuilles portent leur teinte en couleur de sommet ; multiplier deux verts
  * (texture × couleur) donnait un feuillage presque noir dès qu'il était à l'ombre.
  */
+/**
+ * Texture de feuille — **nervure médiane et réseau latéral** (C2, arbitrage A2).
+ *
+ * Le repère UV des feuilles (voir `plants.leafGeometry`) est : u = 0 sur la nervure
+ * médiane, u = 1 au bord ; v = 0 à la base, v = 1 à la pointe. La texture est donc lue
+ * comme une **moitié de limbe** : la bande sombre de gauche est la médiane, les traits
+ * obliques sont les nervures secondaires, et la marge claire du bord droit est le liseré
+ * du limbe. Avant, la texture ne portait qu'un bruit de fibres : une feuille de 16 cm vue
+ * à 1 m était un aplat vert (constat « feuilles plates, sans nervure »).
+ */
 export function leafTexture(aniso: number): THREE.Texture {
   return precalcTexture('leaf', 512, (g, s) => {
-    g.fillStyle = '#d9d9d2';
+    // fond : vert-gris de feuille (l'albédo vient des couleurs de sommet, la texture ne
+    // porte que la structure — sinon un ficus d'angle vire au vert pomme).
+    const base = g.createLinearGradient(0, 0, s, 0);
+    base.addColorStop(0, '#c9cdc0');
+    base.addColorStop(0.55, '#d9dcd2');
+    base.addColorStop(0.94, '#e2e4da');
+    base.addColorStop(1, '#c8ccbc');
+    g.fillStyle = base;
     g.fillRect(0, 0, s, s);
-    // fibres obliques
-    for (let i = 0; i < 2600; i++) {
+
+    // 1. nervure médiane : bande de 10 px qui s'affine vers la pointe (v = 1)
+    for (let y = 0; y < s; y++) {
+      const v = y / s;
+      const w = s * (0.026 - 0.014 * v);
+      g.fillStyle = `rgba(96,104,78,${(0.34 - 0.16 * v).toFixed(3)})`;
+      g.fillRect(0, y, w, 1);
+      // léger sillon clair juste à droite de la médiane
+      g.fillStyle = `rgba(246,248,238,${(0.10 - 0.05 * v).toFixed(3)})`;
+      g.fillRect(w, y, w * 0.5, 1);
+    }
+
+    // 2. nervures secondaires : partent de la médiane vers le bord, en s'inclinant vers
+    //    la pointe (v augmente). 14 paires, courbure réelle, épaisseur décroissante.
+    const pairs = 14;
+    for (let i = 0; i < pairs; i++) {
+      const v0 = 0.06 + (i / pairs) * 0.86;
+      const y0 = v0 * s;
+      const x0 = s * 0.03;
+      const x1 = s * (0.94 - 0.1 * v0);
+      const y1 = y0 + s * 0.1;
+      g.strokeStyle = `rgba(104,112,84,${(0.26 - 0.1 * v0).toFixed(3)})`;
+      g.lineWidth = 1.4 + 1.6 * (1 - v0);
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.bezierCurveTo(x0 + (x1 - x0) * 0.4, y0 + s * 0.012, x0 + (x1 - x0) * 0.75, y1 - s * 0.03, x1, y1);
+      g.stroke();
+      // nervures tertiaires : maillage serré entre deux secondaires
+      g.strokeStyle = `rgba(120,128,100,${(0.1 - 0.04 * v0).toFixed(3)})`;
+      g.lineWidth = 0.9;
+      for (let k = 1; k <= 3; k++) {
+        const t = k / 4;
+        const bx = x0 + (x1 - x0) * t;
+        const by = y0 + s * 0.1 * t * t;
+        g.beginPath();
+        g.moveTo(bx, by);
+        g.lineTo(bx + s * 0.05, by - s * 0.045);
+        g.stroke();
+      }
+    }
+
+    // 3. fibres du limbe : très fines, dans l'axe des nervures
+    for (let i = 0; i < 1600; i++) {
       const x = Math.random() * s;
       const y = Math.random() * s;
-      const light = Math.random() > 0.5;
-      g.strokeStyle = light
-        ? `rgba(255,255,250,${(0.05 + Math.random() * 0.14).toFixed(3)})`
-        : `rgba(120,124,104,${(0.04 + Math.random() * 0.12).toFixed(3)})`;
-      g.lineWidth = 1 + Math.random() * 1.6;
+      g.strokeStyle = Math.random() > 0.5
+        ? `rgba(255,255,248,${(0.04 + Math.random() * 0.1).toFixed(3)})`
+        : `rgba(112,118,92,${(0.03 + Math.random() * 0.08).toFixed(3)})`;
+      g.lineWidth = 0.8 + Math.random();
       g.beginPath();
       g.moveTo(x, y);
-      g.lineTo(x + (Math.random() - 0.5) * 26, y + 14 + Math.random() * 26);
+      g.lineTo(x + 10 + Math.random() * 22, y + 8 + Math.random() * 16);
       g.stroke();
     }
-    // petites taches de variegation
-    for (let i = 0; i < 240; i++) {
+
+    // 4. taches de variegation (monstera, pothos) — discrètes
+    for (let i = 0; i < 120; i++) {
       const x = Math.random() * s;
       const y = Math.random() * s;
-      const r = 4 + Math.random() * 16;
+      const r = 4 + Math.random() * 14;
       const rg = g.createRadialGradient(x, y, 0, x, y, r);
-      rg.addColorStop(0, `rgba(255,255,255,${(0.05 + Math.random() * 0.1).toFixed(3)})`);
+      rg.addColorStop(0, `rgba(255,255,255,${(0.04 + Math.random() * 0.07).toFixed(3)})`);
       rg.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = rg;
       g.beginPath();

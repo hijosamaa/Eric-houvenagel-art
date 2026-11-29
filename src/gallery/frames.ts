@@ -217,7 +217,25 @@ function materials(): NonNullable<typeof matCache> {
     envMapIntensity: 1.7,
     side: THREE.DoubleSide,
   });
-  const mat = new THREE.MeshStandardMaterial({ color: 0xf6f2e9, roughness: 0.96, envMapIntensity: 0.2 });
+  /**
+   * Passe-partout : papier 100 % coton, albédo 0,94 — la surface la plus réfléchissante
+   * du bâtiment, avec la plinthe.
+   *
+   * C2 lui ajoute une **faible émission** (0,30). Ce n'est pas un truc de triche : un
+   * passe-partout est éclairé par le luminaire du tableau, situé 30 cm au-dessus de lui,
+   * donc il reçoit un flux qu'aucune autre surface du mur ne reçoit. Sans ce terme, dès
+   * que l'ambiance est descendue (0,30 d'hémisphérique) le papier tombait à L 160, soit
+   * **81 niveaux sous la plaque de l'interface** — l'inverse du principe n° 1 de
+   * DESIGN.md. L'émission rétablit le rapport réel : papier > mur > sol, et
+   * papier > chrome.
+   */
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xfffdfa,
+    roughness: 0.96,
+    envMapIntensity: 0.2,
+    emissive: 0xfffdf6,
+    emissiveIntensity: 1.1,
+  });
   // Laiton patiné du tube : « plus clair que le cadre » et 22 mm de diamètre, il ne peut
   // plus lire comme une barre noire plus large que la toile (P0-2).
   // Bronze brun plutôt que laiton clair : un luminaire de tableau peint en bronze

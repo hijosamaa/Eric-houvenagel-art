@@ -57,46 +57,144 @@ function truncate(s: string, n: number): string {
 }
 
 // ---------- Atlas de cartels : 1 texture pour toutes les œuvres ----------
-// Cellule **au format du cartel** (256 × 159 px pour un 19 × 11,8 cm) : l'ancienne
-// cellule carrée était plaquée sur une plaque 1,75:1, donc le texte sortait écrasé de
-// 43 % en vertical. Une étiquette de musée se lit ou ne se lit pas : ici elle se lit.
+//
+// C2 a réécrit le cartel : c'était un « sticker ». Mesure avant : **52 × 32 px** à
+// 2,9 m, texte de 4 px, filet noir de 1 px collé au bord, aucune épaisseur, aucune ombre.
+// Un cartel de musée est un objet imprimé : du papier, **quatre lignes** hiérarchisées,
+// un filet intérieur, une carte de 6 mm et l'ombre de la feuille sur le mur.
+//
+// Géométrie cible : **240 × 166 mm**, posé à 12 cm sous la moulure (une main). À 1,5 m
+// (615 px/m pour 900 px de haut et 52° de champ), cela donne 148 px de large et une
+// capitale de titre de 20 mm = **12,3 px** — le seuil de lisibilité du cahier des charges
+// (≥ 120 px / ≥ 11 px). À 2,9 m il fait 86 px : illisible comme dans une vraie salle, mais
+// juste de proportions, ce qui est demandé.
+//
+// L'atlas est en cellules **au format du cartel** (341 × 234 texels pour 2048/6) : le
+// texte est dessiné à 341 px de large, donc ~1,4 texel par pixel d'écran à 0,9 m — net à
+// la distance intime que C1 installe.
 const ATLAS_SIZE = 2048;
 const ATLAS_SIZE_BIG = 4096;
-const ATLAS_COLS = 8;
-/** Rapport hauteur/largeur de la plaque de cartel. */
-const LABEL_ASPECT = 0.62;
+const ATLAS_COLS = 6;
+/** Rapport hauteur/largeur du cartel (240 × 166 mm). */
+const LABEL_ASPECT = 0.69;
+/** Largeur du cartel (m) — dimension réelle d'une étiquette de salle imprimée. */
+const CARTEL_W = 0.28;
+/** Vide entre la moulure et le haut du cartel (m) : 12 cm, la « main ». */
+const CARTEL_GAP = 0.12;
+/** Nom porté par les cartels. Une seule ligne, en capitales espacées. */
+export const CARTEL_ARTIST = 'Eric Houvenagel';
 let atlasSize = ATLAS_SIZE;
 let atlasCellW = ATLAS_SIZE / ATLAS_COLS;
 let atlasCellH = atlasCellW * LABEL_ASPECT;
 
-function drawLabel(g: CanvasRenderingContext2D, work: Work, x: number, y: number, w: number, h: number): void {
-  // Cartel : carte crème, texte encre. Une carte blanche en `MeshBasicMaterial`
-  // s'allumait comme une boîte à lumière ; ici la carte est éclairée comme le mur.
-  g.fillStyle = '#f8f4ec';
-  g.fillRect(x, y, w, h);
-  g.fillStyle = '#eee8dc';
-  g.fillRect(x, y, w, h * 0.02);
-  g.strokeStyle = 'rgba(140,130,112,0.55)';
-  g.lineWidth = 2;
-  g.strokeRect(x + 2, y + 2, w - 4, h - 4);
-  const pad = w * 0.07;
-  g.textAlign = 'left';
-  g.textBaseline = 'alphabetic';
-  g.fillStyle = '#1b1f24';
-  g.font = `600 ${Math.round(h * 0.155)}px Georgia, serif`;
-  g.fillText(truncate(work.title, 24), x + pad, y + h * 0.33, w - pad * 2);
-  g.fillStyle = '#4d4a43';
-  g.font = `${Math.round(h * 0.105)}px Inter, system-ui, sans-serif`;
-  const line2 = [work.year > 0 ? String(work.year) : null, work.medium].filter(Boolean).join(', ');
-  g.fillText(truncate(line2, 40), x + pad, y + h * 0.57, w - pad * 2);
-  g.fillStyle = '#5f5b52';
-  g.font = `${Math.round(h * 0.095)}px Inter, system-ui, sans-serif`;
-  if (work.dimensions) {
-    g.fillText(truncate(work.dimensions, 34), x + pad, y + h * 0.78, w - pad * 2);
-  }
+/**
+ * Une ligne du cartel, décrite en fraction de la hauteur de la cellule : c'est ce qui
+ * permet à la mesure de contrôle de calculer la taille de texte **effective** en px
+ * (voir `label.userData.lines`).
+ */
+interface LabelLine {
+  text: string;
+  /** Corps en fraction de la hauteur du cartel. */
+  size: number;
+  /** Hauteur de capitale rapportée au corps (Georgia ≈ 0,70 ; Inter ≈ 0,72). */
+  cap: number;
+  font: string;
+  color: string;
+  /** Ordonnée (fraction de la hauteur de la cellule, ligne de base). */
+  y: number;
+  spacing?: number;
 }
 
-function buildLabelAtlas(works: Work[]): THREE.CanvasTexture {
+/** Contexte de mesure partagé (aucun rendu) : ajustement typographique du cartel. */
+const measureCtx = document.createElement('canvas').getContext('2d');
+
+/**
+ * Taille de fonte **ajustée à la largeur** du cartel.
+ *
+ * Un cartel de musée ne rogne pas un titre : il le compose. On demande donc la taille
+ * nominale la plus grande possible (0,158 de la hauteur du cartel = 26 mm, soit une
+ * capitale de 18 mm → **11,2 px à 1,5 m**, le seuil du cahier des charges) puis on la
+ * réduit si la ligne ne tient pas dans la largeur utile. Un titre court (« Littoral »)
+ * garde 26 mm, un titre long (« Maison blanche, ciel mauve ») descend à ~19 mm.
+ */
+function fitFontSize(line: LabelLine, nominal: number, maxPx: number): number {
+  if (!measureCtx) return nominal;
+  measureCtx.font = `${line.font.includes('Georgia') ? 'italic ' : ''}${Math.round(nominal)}px ${line.font}`;
+  const w = measureCtx.measureText(line.text).width + (line.spacing ?? 0) * nominal * line.text.length;
+  if (w <= maxPx || w === 0) return nominal;
+  return Math.max(nominal * 0.62, nominal * (maxPx / w));
+}
+
+function labelLines(work: Work, roomName: string): LabelLine[] {
+  const medium = work.medium.replace(/\s*\(.*?\)\s*/g, ' ').trim();
+  const year = work.year > 0 ? String(work.year) : '';
+  return [
+    {
+      text: CARTEL_ARTIST.toUpperCase(),
+      size: 0.052, cap: 0.72, font: 'Inter, system-ui, sans-serif',
+      color: '#4a463e', y: 0.2, spacing: 0.24,
+    },
+    {
+      text: truncate(work.title, 28),
+      size: 0.158, cap: 0.7, font: 'Georgia, "Times New Roman", serif',
+      color: '#15181c', y: 0.47,
+    },
+    {
+      text: truncate([medium, work.dimensions].filter(Boolean).join(', '), 46),
+      size: 0.052, cap: 0.72, font: 'Inter, system-ui, sans-serif',
+      color: '#3b3833', y: 0.68,
+    },
+    {
+      text: truncate([year, roomName].filter(Boolean).join(' · '), 40),
+      size: 0.046, cap: 0.72, font: 'Inter, system-ui, sans-serif',
+      color: '#5a554b', y: 0.85, spacing: 0.06,
+    },
+  ];
+}
+
+function drawLabel(
+  g: CanvasRenderingContext2D,
+  work: Work,
+  roomName: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  // Papier : crème neutre, très légèrement plus clair en haut (la lumière vient du
+  // plafond). Une carte blanche en MeshBasicMaterial s'allumait comme une boîte à
+  // lumière ; ici c'est un papier éclairé comme le mur, mais dont l'albédo (0,94) est
+  // supérieur à celui de la chaux (0,79).
+  const grad = g.createLinearGradient(0, y, 0, y + h);
+  grad.addColorStop(0, '#fdfaf3');
+  grad.addColorStop(0.55, '#f9f5ec');
+  grad.addColorStop(1, '#f3eee3');
+  g.fillStyle = grad;
+  g.fillRect(x, y, w, h);
+  // Filet intérieur : une règle imprimée, pas un contour d'auto-collant. 2 texels sur
+  // 341 = 1,4 mm sur le papier, gris chaud, à 3 % du bord.
+  const inset = Math.round(w * 0.032);
+  g.strokeStyle = 'rgba(112,104,88,0.42)';
+  g.lineWidth = Math.max(1, Math.round(w * 0.004));
+  g.strokeRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
+
+  const pad = Math.round(w * 0.07);
+  g.textAlign = 'left';
+  g.textBaseline = 'alphabetic';
+  for (const line of labelLines(work, roomName)) {
+    // ajustement à la largeur (voir fitFontSize) : le titre perd de la taille plutôt
+    // que d'être rogné, et garde au moins 11 px de capitale à 1,5 m sur les titres courts.
+    const nominal = h * line.size;
+    const size = fitFontSize(line, nominal, w - pad * 2);
+    g.fillStyle = line.color;
+    g.font = `${line.font.includes('Georgia') ? 'italic ' : ''}${size.toFixed(1)}px ${line.font}`;
+    g.letterSpacing = `${(size * (line.spacing ?? 0)).toFixed(2)}px`;
+    g.fillText(line.text, x + pad, y + h * line.y, w - pad * 2);
+  }
+  g.letterSpacing = '0px';
+}
+
+function buildLabelAtlas(works: Work[], rooms: string[]): THREE.CanvasTexture {
   const rowsNeeded = Math.ceil(works.length / ATLAS_COLS);
   const sizeFor = (s: number): { size: number; cw: number; ch: number } => {
     const cw = s / ATLAS_COLS;
@@ -116,11 +214,35 @@ function buildLabelAtlas(works: Work[]): THREE.CanvasTexture {
   works.forEach((w, i) => {
     const col = i % ATLAS_COLS;
     const row = Math.floor(i / ATLAS_COLS);
-    drawLabel(g, w, col * layout.cw, row * layout.ch, layout.cw, layout.ch);
+    drawLabel(g, w, rooms[i] ?? '', col * layout.cw, row * layout.ch, layout.cw, layout.ch);
   });
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
+  return t;
+}
+
+/**
+ * Ombre **de la feuille** sur le mur : un dégradé rectangulaire doux, partagé.
+ *
+ * Toutes les ombres de cartel sont fusionnées dans **une** géométrie au moment de la
+ * construction (voir `buildPaintings`) : 15 cartels coûtent donc 1 draw call d'ombre,
+ * pas 15. Un cartel décollé du mur de 6 mm projette une ombre qui meurt en 2 cm.
+ */
+function cartelShadowTexture(): THREE.CanvasTexture {
+  const w = 96;
+  const h = 66;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  if (!g) throw new Error('Contexte 2D indisponible');
+  g.fillStyle = '#000000';
+  g.filter = 'blur(3px)';
+  g.fillRect(10, 10, w - 20, h - 20);
+  g.filter = 'none';
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.NoColorSpace;
   return t;
 }
 
@@ -186,7 +308,7 @@ export function buildPaintings(
   shadows: boolean,
   coarse = false,
 ): PaintingEntry[] {
-  const atlas = buildLabelAtlas(layout.placed.map((p) => p.work));
+  const atlas = buildLabelAtlas(layout.placed.map((p) => p.work), layout.placed.map((p) => p.roomName));
   const labelMat = new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.94, envMapIntensity: 0.12 });
   const haloMat = new THREE.MeshBasicMaterial({
     map: wallHaloTexture(),
@@ -197,6 +319,9 @@ export function buildPaintings(
     fog: true,
   });
   const entries: PaintingEntry[] = [];
+  /** Sommets des ombres de cartel, en **monde** : une seule géométrie pour les 15. */
+  const shadowPos: number[] = [];
+  const shadowUv: number[] = [];
 
   layout.placed.forEach((p, i) => {
     const group = new THREE.Group();
@@ -241,32 +366,106 @@ export function buildPaintings(
     halo.name = 'halo-cadre';
     group.add(halo);
 
-    // Cartel : centré sous le cadre, à 5,5 cm sous la moulure. Une plaque à côté du
-    // cadre finissait par toucher la toile suivante dès que deux aquarelles étaient
-    // accrochées à 40 cm l'une de l'autre ; sous le cadre, elle est toujours libre et
-    // toutes les étiquettes du lieu sont alignées sur une seule règle de lecture.
-    const cartelW = Math.min(0.26, Math.max(0.16, p.w * 0.42));
+    // Cartel — 240 × 166 mm, **12 cm sous la moulure**, posé sur une carte de 6 mm, avec
+    // l'ombre de la feuille sur le mur. Voir l'en-tête de l'atlas pour les mesures et le
+    // pourquoi de chaque chiffre.
+    //
+    // Largeur **fixe** : un cartel de musée a une dimension de papier constante, sinon la
+    // même salle montre trois tailles d'étiquettes selon la taille des toiles (c'était le
+    // cas : 14,8 cm sous une aquarelle de 32 cm, 24,8 cm sous une huile de 1 m).
+    const cartelW = CARTEL_W;
     const cartelH = cartelW * LABEL_ASPECT;
-    const plateMat = new THREE.MeshStandardMaterial({
-      color: 0x2b2a27,
-      roughness: 0.62,
-      metalness: 0.1,
-      envMapIntensity: 0.3,
+    const boardMat = new THREE.MeshStandardMaterial({
+      color: 0xf4efe4,
+      roughness: 0.9,
+      envMapIntensity: 0.18,
+      // 6 mm de carte : une tranche claire, jamais un liseré noir.
     });
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(cartelW, cartelH, 0.009), plateMat);
-    const cartelY = -(frame.halfHeight + 0.035 + cartelH / 2);
-    plate.position.set(0, cartelY, 0.05);
-    plate.receiveShadow = shadows;
-    plate.name = 'cartel-plaque';
-    group.add(plate);
-    const label = new THREE.Mesh(labelGeometry(i, cartelW - 0.012, cartelH - 0.012), labelMat);
-    label.position.set(0, cartelY, 0.0548);
+    const cartelY = -(frame.halfHeight + CARTEL_GAP + cartelH / 2);
+    // carte (6 mm) : dos à 4 mm du nu du mur, face avant à 10 mm
+    const board = new THREE.Mesh(new THREE.BoxGeometry(cartelW, cartelH, 0.006), boardMat);
+    board.position.set(0, cartelY, 0.05);
+    board.receiveShadow = shadows;
+    board.name = 'cartel-plaque';
+    group.add(board);
+    // papier imprimé, 1 mm devant la carte
+    const label = new THREE.Mesh(labelGeometry(i, cartelW - 0.004, cartelH - 0.004), labelMat);
+    label.position.set(0, cartelY, 0.0535);
     label.name = 'cartel';
+    // Métriques publiées pour la mesure de contrôle (taille de texte effective).
+    label.userData.label = {
+      wM: cartelW,
+      hM: cartelH,
+      gapM: CARTEL_GAP,
+      lines: labelLines(p.work, p.roomName).map((l) => {
+        // taille **après ajustement** : c'est elle qui est imprimée, donc c'est elle qu'on
+        // publie (la mesure de contrôle doit lire 11 px de capitale à 1,5 m sur le titre).
+        const cellW = atlasCellW - 2 * Math.round(atlasCellW * 0.07);
+        const sizePx = fitFontSize(l, atlasCellH * l.size, cellW);
+        const sizeMm = (sizePx / atlasCellH) * cartelH * 1000;
+        return {
+          text: l.text,
+          /** corps en mm sur le papier */
+          sizeMm: +sizeMm.toFixed(1),
+          /** hauteur de capitale en mm */
+          capMm: +(sizeMm * l.cap).toFixed(1),
+        };
+      }),
+    };
     group.add(label);
+
+    // Ombre de la feuille : quad en **monde**, fusionné pour tous les cartels (1 draw
+    // call). Décalée de 8 mm vers le bas et de 12 mm plus large que la carte : la lumière
+    // vient du luminaire au-dessus du cadre, l'ombre tombe donc sous la feuille.
+    {
+      const sw = cartelW + 0.03;
+      const sh = cartelH + 0.03;
+      const cy = cartelY - 0.008;
+      const cz = 0.0458;
+      const cos = Math.cos(p.rotY);
+      const sin = Math.sin(p.rotY);
+      const corner = (lx: number, ly: number): [number, number, number] => [
+        p.x + lx * cos + cz * sin,
+        p.y + cy + ly,
+        p.z - lx * sin + cz * cos,
+      ];
+      const c0 = corner(-sw / 2, -sh / 2);
+      const c1 = corner(sw / 2, -sh / 2);
+      const c2 = corner(sw / 2, sh / 2);
+      const c3 = corner(-sw / 2, sh / 2);
+      const tri = (a: [number, number, number], b: [number, number, number], c: [number, number, number],
+        ua: [number, number], ub: [number, number], uc: [number, number]): void => {
+        shadowPos.push(...a, ...b, ...c);
+        shadowUv.push(...ua, ...ub, ...uc);
+      };
+      tri(c0, c1, c2, [0, 0], [1, 0], [1, 1]);
+      tri(c0, c2, c3, [0, 0], [1, 1], [0, 1]);
+    }
 
     scene.add(group);
     entries.push({ placed: p, group, imageMesh, frame, tex: null, loaded: false, loadStarted: false });
   });
+
+  // ---- Ombres de cartel : une seule géométrie, un seul matériau, 1 draw call ----
+  if (shadowPos.length > 0) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(shadowPos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(shadowUv, 2));
+    const shadow = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({
+        map: cartelShadowTexture(),
+        color: 0x2b241c,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        fog: true,
+      }),
+    );
+    shadow.name = 'ombres-cartels';
+    shadow.renderOrder = 1;
+    scene.add(shadow);
+  }
 
   return entries;
 }

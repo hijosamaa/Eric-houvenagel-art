@@ -8,6 +8,8 @@ import { oakTexture } from './textures';
 
 import { timberGeometry, timberX, timberY, prismY } from './wood';
 
+import { hasExternalProp, resolveProp } from './prop-assets';
+
 /**
  * Mobilier de la galerie — module UNIQUE consommé par `scene.ts` (meshes) et
  * `physics.ts` (colliders) : les positions sont calculées une seule fois ici,
@@ -17,6 +19,11 @@ import { timberGeometry, timberX, timberY, prismY } from './wood';
  * tout le bâtiment, quoi qu'il contienne. Les pièces de bois passent par `wood.ts`
  * (sections chanfreinées, grain le long du fil) : une arête vive donnait des
  * meubles en carton.
+ *
+ * **Point d'injection d'un asset 3D** (arbitrage A2) : le banc peut être remplacé par un
+ * GLTF fourni par le peintre sans toucher à ce fichier ni à `scene.ts` — déclarer l'URL
+ * dans `PROP_SOURCES` (`src/gallery/prop-assets.ts`) et la géométrie procédurale cède la
+ * place aux instances chargées, à la même position, à la même rotation, au même sol.
  */
 
 export interface ColliderBox {
@@ -247,11 +254,23 @@ export function buildFurniture(layout: Layout, mats: FurnitureMaterials, shadows
   // Un banc de galerie doit se lire d'un coup : une ligne horizontale franche, deux
   // appuis fins, une ligne d'ombre au sol. Les joues s'arrêtent à 6 cm du sol sur un
   // patin en retrait — c'est ce détail qui évite l'effet « table de pique-nique ».
+  //
+  // C2 (arbitrage A2) — **assemblages lisibles** : ce banc était « un plateau + quatre
+  // pieds » (constat de la critique). Il reçoit maintenant ce qu'on voit sur un vrai banc
+  // de menuisier à 1 m, en volume et non en texture :
+  //   • une **entretoise** basse entre les joues ;
+  //   • quatre **tenons débouchants** qui traversent les joues de part en part et
+  //     affleurent leur face extérieure (le détail qui dit « assemblage », pas « moulage ») ;
+  //   • quatre **claies** (clavettes) en coin dans les tenons ;
+  //   • un **sabot** de 6 mm sous chaque joue, en retrait, qui pose le banc sur le parquet.
+  // Coût : 0 draw call (tout est fusionné dans la même géométrie de chêne).
   const benchL = BENCH_L;
   const benchD = BENCH_D;
   const benchH = 0.44;
   const topT = 0.045;
+  const joueW = benchD - 0.08;
   for (const spot of benchPlacements(layout)) {
+    if (hasExternalProp('bench')) break;
     const rot = spot.alongX ? Math.PI / 2 : 0;
     // Le banc est construit dans son repère local (longueur selon z) puis tourné :
     // `push` applique la rotation avant la translation, donc l'axe suit le mur du fond.
@@ -273,14 +292,28 @@ export function buildFurniture(layout: Layout, mats: FurnitureMaterials, shadows
         0.07,
         lz,
       );
-      // patin en retrait
+      // sabot : 6 mm, en retrait de 15 mm sur tout le pourtour
       part(
-        timberGeometry({ length: 0.05, width: benchD - 0.12, height: 0.07, chamfer: 0.005, tileV: 1.2 }),
-        0.035,
+        timberY({ length: 0.07, width: joueW - 0.03, height: 0.042, chamfer: 0.004, tileV: 1 }),
+        0,
         lz,
       );
+      // tenons débouchants : ils sortent de 6 mm de la face extérieure de la joue
+      for (const sx of [-1, 1]) {
+        const tenonY = benchH - topT - 0.055;
+        const face = sx * (joueW / 2 + 0.003);
+        // tenon
+        const t = new THREE.BoxGeometry(0.012, 0.05, 0.075);
+        t.translate(face, tenonY, lz);
+        push(t, oak, spot.x, 0, spot.z, rot);
+        // claie (clavette) enfoncée dans le tenon, légèrement de biais
+        const k = new THREE.BoxGeometry(0.014, 0.072, 0.012);
+        k.rotateX(0.06);
+        k.translate(face, tenonY + 0.012, lz);
+        push(k, oak, spot.x, 0, spot.z, rot);
+      }
     }
-    // entretoise basse
+    // traverse basse (entretoise)
     part(
       timberGeometry({ length: benchL - 0.46, width: 0.04, height: 0.055, chamfer: 0.005, tileV: 1.4 }),
       0.19,
@@ -354,6 +387,23 @@ export function buildFurniture(layout: Layout, mats: FurnitureMaterials, shadows
   add(ceramic, mats.ceramic, 'ceramiques');
   add(paper, mats.paper, 'livres');
   add(bronze, mats.bronze, 'bronze');
+
+  // ---- Asset externe (voir l'en-tête et `prop-assets.ts`) ----
+  // Chargé seulement si `PROP_SOURCES.bench.url` est renseigné : une instance par banc,
+  // à la position et à la rotation de la version procédurale. Le reste du mobilier
+  // (socles, console) continue de vivre ici.
+  if (hasExternalProp('bench')) {
+    void resolveProp('bench', shadows).then((prop) => {
+      if (!prop) return;
+      for (const spot of benchPlacements(layout)) {
+        const inst = prop.root.clone(true);
+        inst.position.set(spot.x, 0, spot.z);
+        inst.rotation.y = spot.alongX ? Math.PI / 2 : 0;
+        inst.name = 'banc-asset';
+        group.add(inst);
+      }
+    });
+  }
 
   return group;
 }

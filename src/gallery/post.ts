@@ -96,9 +96,18 @@ export const POST_TUNING = {
   bloom: {
     strength: 0.24,
     radius: 0.55,
-    threshold: 1.02,
+    /**
+     * 1,20 et non 1,02 (C2).
+     *
+     * Depuis que le passe-partout est éclairé par le luminaire de son cadre et atteint
+     * ~250 (0,90 linéaire), le seuil bas faisait « briller » **chaque cadre** comme une
+     * boîte à lumière : halo blanc autour du passe-partout, toile lavée. Au-dessus de
+     * 1,20 il ne reste que ce qui doit déborder : le vitrage de la verrière (1,35-1,55)
+     * et la lentille des luminaires. La hiérarchie papier > mur se lit alors sans halo.
+     */
+    threshold: 1.2,
     strengthLow: 0.18,
-    thresholdLow: 1.2,
+    thresholdLow: 1.35,
   },
   grain: { amount: 0.014, hz: 24 },
   /**
