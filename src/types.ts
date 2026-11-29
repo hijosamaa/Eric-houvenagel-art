@@ -17,6 +17,16 @@ export interface Work {
   id: string;
   title: string;
   year: number;
+  /**
+   * Emplacement « TODO: … » quand l'année réelle n'est pas fournie (`year` vaut alors 0).
+   * C3 : aucune date n'est devinée — la fiche affiche « à préciser ».
+   */
+  yearTodo?: string;
+  /**
+   * Disponibilité fournie par l'artiste (« Œuvre disponible », « Collection particulière »…)
+   * ou emplacement « TODO: … ». Absent = information inconnue, jamais supposée.
+   */
+  availability?: string;
   medium: string;
   dimensions: string;
   /**
@@ -42,4 +52,47 @@ export interface GalleryData {
   tagline: string;
   rooms: RoomDef[];
   works: Work[];
+}
+
+/**
+ * C3 — le portrait de l'artiste. Tous les champs sont des emplacements : tant que la
+ * valeur est vide ou commence par « TODO », l'interface affiche une réserve, jamais une
+ * valeur inventée. Voir `docs/plan/c3-a-remplir.md`.
+ */
+export interface ArtistPortrait {
+  src?: string;
+  alt?: string;
+  caption?: string;
+}
+
+/**
+ * C3 — contenu éditorial de la page « L'artiste », recopié tel quel de `data/site.json`
+ * dans `public/data/artist.json` par `scripts/build-data.mjs`.
+ */
+export interface ArtistPage {
+  /** Ville / atelier. */
+  place?: string;
+  /** Une phrase de démarche. */
+  statement?: string;
+  /** 150–250 mots, un ou deux paragraphes. */
+  bio?: string[];
+  portrait?: ArtistPortrait;
+  /** Une ligne par exposition. */
+  exhibitions?: string[];
+  /** Une ligne par article de presse. */
+  press?: string[];
+  contact?: {
+    /** Adresse e-mail : seule source du lien `mailto:`. */
+    email?: string;
+    /** Mention facultative (« Œuvres disponibles »). */
+    mention?: string;
+  };
+}
+
+/** Document `public/data/artist.json` : identité + page de l'artiste + sommaire des salles. */
+export interface ArtistContent extends ArtistPage {
+  artist: string;
+  tagline: string;
+  rooms?: RoomDef[];
+  workCount?: number;
 }

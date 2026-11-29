@@ -1,4 +1,27 @@
 {
   "artist": "Eric Houvenagel",
-  "tagline": "Huile & aquarelle"
+  "tagline": "Huile & aquarelle",
+  "artistPage": {
+    "place": "TODO: lieu à fournir — ville et atelier du peintre (ex. « Atelier à <ville> »)",
+    "statement": "TODO: démarche à fournir — une seule phrase, 20 à 40 mots, dans les mots du peintre",
+    "bio": [
+      "TODO: biographie à fournir — 150 à 250 mots au total, texte du peintre",
+      "TODO: biographie, suite à fournir — paragraphe facultatif, supprimer la ligne s'il n'y en a qu'un"
+    ],
+    "portrait": {
+      "src": "TODO: portrait à fournir — chemin de l'image (ex. « /data/images/portrait.jpg »)",
+      "alt": "TODO: texte alternatif du portrait à fournir — description pour les lecteurs d'écran",
+      "caption": "TODO: légende du portrait à fournir — lieu, année, crédit photo"
+    },
+    "exhibitions": [
+      "TODO: expositions à fournir — une ligne par exposition : année · intitulé · lieu, ville"
+    ],
+    "press": [
+      "TODO: presse à fournir — une ligne par article : média · titre · date (URL facultative)"
+    ],
+    "contact": {
+      "email": "TODO: adresse e-mail à fournir — c'est ce champ, et lui seul, qui fabrique le lien mailto",
+      "mention": "TODO: mention à fournir — une ligne (ex. « Œuvres disponibles »), affichée seulement si l'artiste le souhaite"
+    }
+  }
 }
