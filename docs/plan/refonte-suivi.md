@@ -27,7 +27,7 @@
 |---|---|---|---|---|
 | C0 | Réparer avant d'embellir (bugs + a11y) | **lancé** | `c0-fiabilite` (port 5201) | 5 % — conditionne la démonstration |
 | C1 | Cadrage et échelle de l'œuvre | **fusionné** (`babc54b`) | `c1-cadrage` | 40 % |
-| C2 | Lumière, matière, cartel | **lancé** | `c2-lumiere` (port 5203) | 25 % |
+| C2 | Lumière, matière, cartel | **fusionné** (`9a4c2ea`), reprise en cours sur le passe-partout | `c2-lumiere` | 25 % |
 | C3 | Contenu et voix de l'artiste | **fusionné** (`fcd1d60`) | `c3-contenu` | 20 % |
 | C4 | Typographie et identité | **fusionné** (`6b0fdd1`) | `c4c5-typo-chrome` | 10 % |
 | C5 | Chrome restant (2 documents, index, mobile) | **fusionné** (`6b0fdd1`) | `c4c5-typo-chrome` | ≤ 5 % |
@@ -142,3 +142,25 @@ Sa consigne inclut un rebase sur `main` avant l'audit final, pour absorber les a
 - **29/11 — état a11y constaté après C3** (à traiter par C0) : deux `h1` subsistent (`#cap-title`,
   `#intro-name`) ; `#panel-title` est un `h2` vide tant que la fiche n'est pas ouverte (acceptable,
   il est sous `aria-hidden`, mais C0 doit vérifier la cohérence).
+
+- **29/11 — C2 fusionné.** Source visible par salle (`daylight.ts`), dynamique de la vue 2,66 → 5,72:1,
+  gradient de mur 9,7 → 47,9, ombres de contact SDF (33 px de transition, 0 décalque), cartel imprimé à
+  170 px et 4 lignes, point d'injection d'asset 3D (`prop-assets.ts`, GLTF en import dynamique), draw
+  calls 54 → 60 et triangles 51 649 → 42 590. `consoleSpec` est resté à x = −2,9 (C2 n'a pas touché
+  cette ligne, la fusion a préservé C1).
+- **29/11 — typographie de la scène raccordée (intégration).** Les cartels peints et la plaque du sas
+  demandaient encore « Inter » et « Georgia » : depuis la sortie d'Inter ils retombaient sur la police
+  du système, donc sur un troisième registre. Ils prennent IBM Plex Mono (faits) et Bodoni Moda
+  (titres), sans italique — aucune italique n'est chargée. `main.ts` attend désormais explicitement
+  `document.fonts.load` des deux familles avant de construire la scène (sinon la mesure du cartel est
+  fausse et le rendu retombe silencieusement sur la police système).
+- **29/11 — papier des surfaces posées sur la scène.** Nouveau token `--paper-scene: #ece5d8`,
+  documenté dans DESIGN.md, employé par la plaque (desktop et mobile) et le plan. Mesure : plaque
+  **L 222,3** au lieu de 238,3, mur L 145. Cela débloque le critère du rapport (passe-partout ≥ plaque
+  + 15 sans clipper) : la cible du passe-partout redescend de 250 à 238–240. Reprise demandée à C2.
+- **29/11 — défaut visuel résiduel, constaté en capture.** À 0,9–2,2 m le passe-partout est à 250 et
+  clippe au blanc : la toile paraît grise à côté de son propre montage et un liseré lumineux épouse le
+  cadre, ce qui lit « caisson lumineux ». C'est l'objet de la reprise en cours (voir ci-dessus).
+- **29/11 — écart d'alignement des deux documents.** La plaque est passée à 420 × 181 (la ligne
+  « L'artiste, le contact » de C3 s'est ajoutée) alors que le plan fait 156 × 127 : les bords bas et la
+  gouttière restent alignés, la hauteur non. À trancher si l'égalité de hauteur comptait.
