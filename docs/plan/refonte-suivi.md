@@ -29,8 +29,8 @@
 | C1 | Cadrage et échelle de l'œuvre | **fusionné** (`babc54b`) | `c1-cadrage` | 40 % |
 | C2 | Lumière, matière, cartel | **lancé** | `c2-lumiere` (port 5203) | 25 % |
 | C3 | Contenu et voix de l'artiste | **lancé** | `c3-contenu` (port 5204) | 20 % |
-| C4 | Typographie et identité | **lancé** | `c4c5-typo-chrome` (port 5205) | 10 % |
-| C5 | Chrome restant (2 documents, index, mobile) | **lancé** | `c4c5-typo-chrome` | ≤ 5 % |
+| C4 | Typographie et identité | **fusionné** (`6b0fdd1`) | `c4c5-typo-chrome` | 10 % |
+| C5 | Chrome restant (2 documents, index, mobile) | **fusionné** (`6b0fdd1`) | `c4c5-typo-chrome` | ≤ 5 % |
 
 C4/C5 a été lancé une fois C1 fusionné, comme le veut le rapport (« une fois le cadrage figé »).
 Sa consigne inclut un rebase sur `main` avant l'audit final, pour absorber les autres fusions.
@@ -96,3 +96,34 @@ Sa consigne inclut un rebase sur `main` avant l'audit final, pour absorber les a
   note de coordination destinée à C2 (conserver `consoleSpec` en x = −2,9 ; refaire l'audit au nouveau
   recul) n'a pas pu être délivrée : deux envois ont expiré, puis l'API de session s'est détachée. À
   relayer au moment de la fusion de C2, et à vérifier dans son diff.
+
+- **29/11 — C4/C5 fusionnés** (`6b0fdd1`), rebasés sur `main` avant audit. Bodoni Moda + IBM Plex Mono ;
+  0 occurrence d'Inter ou de Fraunces dans le CSS et le HTML ; 13 `font-size` en dur → 0 ; 5 tailles à
+  l'écran ; 10 capitales espacées → 2 ; fonts woff2 192,4 → 74,1 Ko (−62 %) ; index à l'échelle réelle
+  (écart des rapports de surface 0,1 % contre 1 394 %), 3 colonnes ; plaque et plan alignés (bord bas
+  876, gouttière 32, papier commun). `tsc` passe. Contrôle visuel : l'entrée est transformée (une œuvre
+  pleine hauteur, le nom en didone sur une ligne, plus de trio de vignettes) et l'index lit enfin comme
+  un catalogue de peintre.
+- **29/11 — défauts constatés au contrôle visuel du nouvel état** (aucun n'est dans le périmètre C4/C5) :
+  1. **Trois chaînes `Inter` restent dans le rendu 3D** (`paintings.ts:89`, `:93`, `scene.ts:264`) : les
+     cartels peints et le nom du mur retombent sur la sans du système, donc sur un troisième registre.
+     Correctif chez C2 (propriétaire de ces fichiers), avec vérification que la fonte est chargée avant
+     la génération des textures de cartel.
+  2. **Le plan recouvre le cartel peint** dès que l'arrêt est en 3/4 (le cartel tombe sous le plan en
+     bas à droite). Arbitrage : décaller le cartel dans la scène (C2) plutôt que déplacer le plan (C5),
+     puisque le plan vient d'être aligné sur la plaque (A4).
+  3. **Le nom peint du mur du sas est coupé en haut** au retour dans le sas (`t≈0.985`) : le cadrage
+     intime de C1 place la caméra trop près pour la bannière de 3,45 m. À recadrer (C2, mur du nom).
+  4. **La plante du bord droit lit « feuillage flottant »** : feuilles sans tige ni pot visibles au ras
+     du cadre (C2, végétal).
+  5. **Un arrêt « en transit » montre une toile tranchée par le bord** (`?dev=1&t=0.25` tombe désormais
+     entre deux arrêts) : c'est la contrepartie du cadrage intime. À arbitrer — acceptable en marche,
+     ou faut-il resserrer les poses intermédiaires ?
+  6. `data/works/littoral-minimal.json` se contredit (`dimensions` 28 × 40, `size` 40 × 28, image
+     portrait) : le cadre est paysage et la texture portrait, donc étirée. **À confirmer par Eric** :
+     l'aquarelle est-elle 28 × 40 (portrait) ou 40 × 28 (paysage) ?
+  7. Sur mobile, le saut direct à une salle a disparu (une seule navigation, comme demandé) : à assumer
+     ou à rétablir si l'index ne suffit pas.
+- **29/11 — le serveur `:5199` retombe à chaque redémarrage de l'app.** Il est relancé à chaque fois
+  (`npx vite --port 5199 --strictPort`). Les captures de contrôle du nouvel état sont dans
+  `.vibe/shots-c45/` (entrée, scène, index, fin, mobile).
