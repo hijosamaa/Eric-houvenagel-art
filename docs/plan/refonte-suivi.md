@@ -28,7 +28,7 @@
 | C0 | Réparer avant d'embellir (bugs + a11y) | **lancé** | `c0-fiabilite` (port 5201) | 5 % — conditionne la démonstration |
 | C1 | Cadrage et échelle de l'œuvre | **fusionné** (`babc54b`) | `c1-cadrage` | 40 % |
 | C2 | Lumière, matière, cartel | **lancé** | `c2-lumiere` (port 5203) | 25 % |
-| C3 | Contenu et voix de l'artiste | **lancé** | `c3-contenu` (port 5204) | 20 % |
+| C3 | Contenu et voix de l'artiste | **fusionné** (`fcd1d60`) | `c3-contenu` | 20 % |
 | C4 | Typographie et identité | **fusionné** (`6b0fdd1`) | `c4c5-typo-chrome` | 10 % |
 | C5 | Chrome restant (2 documents, index, mobile) | **fusionné** (`6b0fdd1`) | `c4c5-typo-chrome` | ≤ 5 % |
 
@@ -55,7 +55,7 @@ Sa consigne inclut un rebase sur `main` avant l'audit final, pour absorber les a
 | Part d'écran, `t=0.1` (huile 100×100 cm) | 270×283 px = 5,9 % | idem |
 | Part d'écran, `t=0.4` (huile 60×73 cm) | 194×236 px = 3,5 % | idem |
 | Distance de pose / fov | `VIEW_DIST = 2.9`, fov 52°, 15 arrêts identiques | `src/gallery/layout.ts:44`, `scene.ts:492` |
-| Catalogue | 15 œuvres, **15 fois « 2026 »**, 4 salles (4/4/4/3) | `data/works/*.json` |
+| Catalogue | 15 œuvres, **15 fois « 2026 »**, 4 salles (Marines 6, Paysages 4, Figures 2, Architectures 3) | `data/works/*.json` |
 
 ## Journal
 
@@ -127,3 +127,18 @@ Sa consigne inclut un rebase sur `main` avant l'audit final, pour absorber les a
 - **29/11 — le serveur `:5199` retombe à chaque redémarrage de l'app.** Il est relancé à chaque fois
   (`npx vite --port 5199 --strictPort`). Les captures de contrôle du nouvel état sont dans
   `.vibe/shots-c45/` (entrée, scène, index, fin, mobile).
+
+- **29/11 — C3 fusionné** (`fcd1d60`). Conflit unique dans `src/ui.ts` (deux blocs de déclarations au
+  même endroit) résolu en gardant les deux : tailles responsives du bandeau d'entrée (C4) et page de
+  l'artiste (C3). Page « L'artiste » pleine écran alimentée par `data/site.json` → `public/data/artist.json` ;
+  contact en vrai `mailto:` dès qu'une adresse existe, réserve explicite sinon ; méta d'œuvre avec
+  disponibilité ; fin de visite à trois issues dont une hors du site ; un interlettrage hors système
+  (0,2em) ramené à 0,22em. `tsc` passe.
+- **29/11 — correction d'intégration après C3.** La page de l'artiste affichait **deux** fois
+  « biographie à fournir » : `data/site.json` porte deux lignes de réserve et le rendu faisait un
+  paragraphe par ligne. Le rendu ne compte plus les réserves comme des paragraphes (une seule réserve
+  tant que rien n'est écrit, tous les paragraphes dès qu'il y a du texte). Mesuré après correctif :
+  `#artist-bio p` = 1, et 7 réserves au total, sans doublon.
+- **29/11 — état a11y constaté après C3** (à traiter par C0) : deux `h1` subsistent (`#cap-title`,
+  `#intro-name`) ; `#panel-title` est un `h2` vide tant que la fiche n'est pas ouverte (acceptable,
+  il est sous `aria-hidden`, mais C0 doit vérifier la cohérence).

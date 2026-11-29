@@ -421,8 +421,13 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
 
     const bio = $('artist-bio');
     bio.textContent = '';
-    const paras = (page.bio ?? []).map((s) => s.trim()).filter((s) => s !== '');
-    for (const text of paras.length > 0 ? paras : ['']) {
+    // Les emplacements à remplir ne comptent pas comme des paragraphes : le document n'en
+    // est pas moins rédigé parce qu'il a trois réserves. Tant que rien n'est écrit, on
+    // affiche **une** réserve, pas une par ligne de `data/site.json`.
+    const raw = (page.bio ?? []).map((s) => s.trim()).filter((s) => s !== '');
+    const written = raw.filter((s) => !needsFill(s));
+    const paras = written.length > 0 ? written : [raw[0] ?? ''];
+    for (const text of paras) {
       const p = document.createElement('p');
       fillText(p, text, 'biographie à fournir');
       bio.appendChild(p);
