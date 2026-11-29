@@ -17,8 +17,12 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Deux familles, aucun italique : Bodoni Moda (didone, variable 400-600, un seul
+         fichier latin) porte les noms propres et les titres ; IBM Plex Mono (400 + 500)
+         porte les faits, les labels et les commandes. Avant : deux familles à six
+         fichiers, dont un italique. -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&family=Inter:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400..600&family=IBM+Plex+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/src/style.css" />
@@ -116,7 +120,10 @@
 
       <div id="index-overlay" class="hidden" role="dialog" aria-modal="true" aria-label="Index des œuvres">
         <div id="index-head">
-          <h2>L'index des œuvres</h2>
+          <div id="index-title">
+            <h2>L'index des œuvres</h2>
+            <p id="index-count"></p>
+          </div>
           <div id="index-head-actions">
             <button id="index-close" class="nav-btn" aria-label="Fermer l'index">
               <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11" /></svg>
@@ -153,15 +160,19 @@
         </div>
       </div>
 
+      <!-- Entrée : une œuvre, pas un gabarit. Le bandeau supérieur est l'image de la
+           première œuvre (pleine largeur, non rognée) ; sous elle, le nom sur une ligne,
+           le fait « huile et aquarelle », le filet de chargement et une seule commande.
+           Ont disparu : le trio de vignettes bordées, le sous-titre en capitales
+           espacées et le paragraphe d'aide (la plaque de la scène et le toast le disent). -->
       <div id="intro">
+        <div id="intro-strip" aria-hidden="true"></div>
         <div id="intro-inner">
           <h1 id="intro-name">Eric Houvenagel</h1>
           <p id="intro-tagline">Huile et aquarelle</p>
-          <div id="intro-strip" aria-hidden="true"></div>
           <div id="loader-bar"><div id="loader-fill"></div></div>
           <p id="loader-text">Chargement de la galerie…</p>
-          <button id="btn-enter" disabled>Entrer dans la galerie</button>
-          <p class="hint">Faites défiler pour avancer. Un clic sur un tableau ouvre sa fiche.</p>
+          <button id="btn-enter" class="btn" disabled>Entrer dans la galerie</button>
         </div>
       </div>
 

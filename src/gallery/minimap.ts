@@ -27,7 +27,11 @@ import { edgeRuns, roomEdges, zoneAt, type Layout, type PlacedWork } from './lay
  * pixels sert à garantir une longueur minimale visible pour les petites toiles.
  */
 
-const PAD = 0.8; // marge autour du bâti (m)
+/* Marge autour du bâti, en mètres. La gouttière du document est le `padding` CSS
+   (12 px) ; ce qui reste ici ne sert qu'à ne pas couper les traits posés sur le nu des
+   murs extérieurs. À 0,8 m il restait un liseré de 3 px entre le mur sud et la ligne de
+   pied commune aux deux documents. */
+const PAD = 0.15;
 
 export class Minimap {
   onPick: ((p: PlacedWork) => void) | null = null;
@@ -41,7 +45,7 @@ export class Minimap {
   private readonly roomGroups: SVGGElement[] = [];
   private readonly stops = new Map<string, SVGElement>();
   /** Trait de chaque œuvre, recalculé au redimensionnement. */
-  private readonly stopGeom: { halo: SVGLineElement; line: SVGLineElement; p: PlacedWork }[] = [];
+  private readonly stopGeom: { line: SVGLineElement; p: PlacedWork }[] = [];
   /** Numéros de salle : leur `font-size` doit être posé en px réels. */
   private readonly nums: SVGTextElement[] = [];
 
@@ -55,7 +59,10 @@ export class Minimap {
     const h = B.z1 - B.z0 + PAD * 2;
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', `${B.x0 - PAD} ${B.z0 - PAD} ${w} ${h}`);
-    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    /* `xMidYMax` : le bâti se pose **sur le bas** de la boîte du document, soit à 144 px
+       du haut du document — exactement sur la dernière rangée de la plaque de légende.
+       Les deux documents ferment ainsi sur la même ligne. */
+    svg.setAttribute('preserveAspectRatio', 'xMidYMax meet');
     svg.setAttribute('class', 'mm-svg');
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', 'Plan de la galerie');
@@ -99,13 +106,8 @@ export class Minimap {
           d += `M${x1.toFixed(2)} ${z1.toFixed(2)}L${x2.toFixed(2)} ${z2.toFixed(2)}`;
         }
       }
-      // halo de papier : un plan se lit même posé sur un parquet. Deux traits
-      // superposés (4 px de papier, puis 1,4 px d'encre) font exactement ce qu'un
-      // liseré blanc fait sur une carte imprimée — sans ajouter de plaque opaque.
-      const halo = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      halo.setAttribute('d', d);
-      halo.setAttribute('class', 'mm-halo');
-      g.appendChild(halo);
+      // Plus de halo de papier : le plan a désormais le papier de la plaque en fond
+      // (0,94). Un halo de la même couleur derrière chaque mur ne dessinait rien.
       const walls = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       walls.setAttribute('d', d);
       walls.setAttribute('class', 'mm-walls');
@@ -130,25 +132,21 @@ export class Minimap {
 
     // ---- toiles : un trait sur le mur qui les porte ----
     for (const p of layout.placed) {
-      const halo = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      halo.setAttribute('class', 'mm-stop-halo');
-      svg.appendChild(halo);
-
       const t = document.createElementNS('http://www.w3.org/2000/svg', 'line');
       t.setAttribute('class', 'mm-stop');
       svg.appendChild(t);
       this.stops.set(p.work.id, t);
-      this.stopGeom.push({ halo, line: t, p });
+      this.stopGeom.push({ line: t, p });
     }
 
     // ---- caméra : flèche + cône de vision ----
     const cam = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     cam.setAttribute('class', 'mm-cam');
     const cone = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    // cône de 28° sur 3,2 m, pointe sur la caméra, ouvert vers -y (le cap est appliqué
-    // par la rotation du groupe)
-    const half = Math.tan((14 * Math.PI) / 180) * 3.2;
-    cone.setAttribute('d', `M0 0L${(-half).toFixed(2)} ${(-3.2).toFixed(2)}A3.25 3.25 0 0 1 ${half.toFixed(2)} ${(-3.2).toFixed(2)}Z`);
+    // cône de 28° sur **2,2 m** (3,2 m débordaient de la salle), pointe sur la caméra,
+    // ouvert vers -y (le cap est appliqué par la rotation du groupe)
+    const half = Math.tan((14 * Math.PI) / 180) * 2.2;
+    cone.setAttribute('d', `M0 0L${(-half).toFixed(2)} ${(-2.2).toFixed(2)}A2.25 2.25 0 0 1 ${half.toFixed(2)} ${(-2.2).toFixed(2)}Z`);
     cone.setAttribute('class', 'mm-cone');
     cam.appendChild(cone);
     const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -178,7 +176,10 @@ export class Minimap {
     const worldH = B.z1 - B.z0 + PAD * 2;
     const scale = Math.min(rect.width / worldW, rect.height / worldH);
     if (scale <= 0) return;
-    const numSize = (10 / scale).toFixed(3);
+    // La taille du numéro est le jeton `--t1` (10 px), pas une constante locale : le plan
+    // dessine dans un viewBox en mètres, on convertit donc **en px réels**.
+    const t1 = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--t1')) || 10;
+    const numSize = (t1 / scale).toFixed(3);
     for (const n of this.nums) n.setAttribute('font-size', numSize);
     // Plancher d'un pixel : une aquarelle de 25 cm fait 0,9 px, un trait de 1 px suffit.
     const minLen = 1 / scale;
@@ -190,12 +191,10 @@ export class Minimap {
       const z1 = g.p.z - (tz * w) / 2;
       const x2 = g.p.x + (tx * w) / 2;
       const z2 = g.p.z + (tz * w) / 2;
-      for (const el of [g.halo, g.line]) {
-        el.setAttribute('x1', String(x1));
-        el.setAttribute('y1', String(z1));
-        el.setAttribute('x2', String(x2));
-        el.setAttribute('y2', String(z2));
-      }
+      g.line.setAttribute('x1', String(x1));
+      g.line.setAttribute('y1', String(z1));
+      g.line.setAttribute('x2', String(x2));
+      g.line.setAttribute('y2', String(z2));
     }
   }
 

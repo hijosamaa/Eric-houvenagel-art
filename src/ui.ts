@@ -156,6 +156,13 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
   /** Élément qui avait le focus avant l'ouverture de la fiche (restitution à la fermeture). */
   let lastFocus: HTMLElement | null = null;
 
+  // Le bandeau d'entrée montre la première œuvre en grand, mais `sizes` a été posé par
+  // main.ts pour l'ancien trio de vignettes (96 px) : une image responsive sans largeur
+  // explicite prend la taille annoncée par `sizes`, donc le navigateur ne téléchargeait
+  // que le candidat 480 px. On rétablit la vérité du bandeau ici, sans toucher main.ts.
+  const poster = document.querySelector<HTMLImageElement>('#intro-strip img');
+  if (poster) poster.sizes = '(max-width: 720px) 100vw, 70vw';
+
   $('btn-prev').addEventListener('click', cb.onPrev);
   $('btn-next').addEventListener('click', cb.onNext);
   $('btn-free').addEventListener('click', cb.onFreeToggle);
@@ -330,6 +337,23 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
     buildIndex(groups, base, onPick) {
       const body = $('index-body');
       body.innerHTML = '';
+      // **Échelle réelle.** Une plaque est large de `--plate` % de sa colonne ; sa hauteur
+      // suit le format du tableau (`aspect-ratio` posé par `setResponsiveImg`). Pour que
+      // la **surface** rendue soit proportionnelle à la surface réelle (cm²) quel que soit
+      // le format, la largeur se déduit de la surface et du format :
+      //     largeur² / format = k² × surface      =>      largeur = k × √(surface × format)
+      // Une huile de 100 × 100 cm pèse donc dix fois une aquarelle de 25 × 36 cm, et
+      // l'écart mesuré des rapports de surface reste sous le pour cent.
+      // C'est ici et non en CSS : les dimensions sont dans la donnée (C3 en est
+      // propriétaire), et une plaque qui mentirait sur l'échelle serait un mensonge de
+      // catalogue.
+      const surface = (p: PlacedWork): number => {
+        const ratio = p.work.ratio > 0 ? p.work.ratio : p.w / Math.max(0.01, p.h);
+        return Math.sqrt(Math.max(0.0001, p.w * p.h) * ratio);
+      };
+      const all = groups.flatMap((g) => g.works);
+      const maxPlate = Math.max(0.0001, ...all.map(surface));
+      let total = 0;
       for (const group of groups) {
         const section = document.createElement('section');
         section.className = 'index-room';
@@ -339,13 +363,15 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
         const grid = document.createElement('div');
         grid.className = 'index-grid';
         for (const p of group.works) {
+          total++;
           const card = document.createElement('button');
           card.className = 'index-card';
           card.type = 'button';
+          card.style.setProperty('--plate', ((surface(p) / maxPlate) * 100).toFixed(2));
           const frame = document.createElement('span');
           frame.className = 'index-card-frame';
           const img = document.createElement('img');
-          setResponsiveImg(img, p.work, base, '(max-width: 640px) 42vw, 260px');
+          setResponsiveImg(img, p.work, base, '(max-width: 720px) 92vw, 30vw');
           img.alt = p.work.title;
           img.loading = 'lazy';
           img.decoding = 'async';
@@ -367,6 +393,13 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
         }
         section.appendChild(grid);
         body.appendChild(section);
+      }
+      // Le compte d'œuvres est un fait de catalogue : il vit sur la ligne de base du
+      // titre, en mono `--t2`, et non dans une quatrième échelle display.
+      const countEl = document.getElementById('index-count');
+      if (countEl) {
+        const rooms = groups.filter((g) => g.works.length > 0).length;
+        countEl.textContent = `${total} œuvres · ${rooms} salles`;
       }
     },
     openIndex() {
@@ -442,9 +475,7 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
     endIsOpen: () => !endOverlay.classList.contains('hidden'),
     setLoader(ratio, done) {
       $('loader-fill').style.width = `${Math.round(ratio * 100)}%`;
-      $('loader-text').textContent = done
-        ? 'Prêt. Bonne visite.'
-        : `Chargement de la galerie… ${Math.round(ratio * 100)} %`;
+      $('loader-text').textContent = done ? 'Prêt. Bonne visite.' : 'Chargement de la galerie…';
       ($('btn-enter') as HTMLButtonElement).disabled = !done;
     },
     veil(during) {
