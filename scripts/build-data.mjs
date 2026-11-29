@@ -8,6 +8,9 @@ const REFS = path.join(ROOT, 'references');
 const OUT_DIR = path.join(ROOT, 'public', 'data');
 const OUT_IMG = path.join(OUT_DIR, 'images');
 const OUT_JSON = path.join(OUT_DIR, 'works.json');
+// Contenu de l'artiste (biographie, démarche, expositions, contact) : un second document,
+// servi séparément pour que le chrome HTML n'attende pas le chargement de la 3D.
+const OUT_ARTIST = path.join(OUT_DIR, 'artist.json');
 
 // Itération D — pipeline images : WebP/AVIF multi-tailles + LQIP, JPEG full/-800 conservés (fallback).
 const TARGET_WIDTHS = [480, 800, 1200, 2000]; // sans upscale : clampées à la largeur source
@@ -139,10 +142,21 @@ for (const f of await listJson(path.join(DATA, 'works'))) {
       console.warn(`[build-data] image introuvable pour "${id}" : references/${base} (${e.message})`);
     }
   }
+  // C3 — l'année n'est plus devinée : un nombre est une date réelle, une chaîne est un
+  // emplacement « TODO: … » à remplir par le peintre (transmise telle quelle à l'UI, qui
+  // affiche « à préciser »). `year` reste numérique pour la plaque peinte (paintings.ts).
+  const yearRaw = w.year;
+  const year = typeof yearRaw === 'number' && Number.isFinite(yearRaw) && yearRaw > 0 ? yearRaw : 0;
+  const yearTodo = typeof yearRaw === 'string' && yearRaw.trim() !== '' ? yearRaw.trim() : '';
   works.push({
     id,
     title: w.title ?? id,
-    year: w.year ?? 0,
+    year,
+    ...(yearTodo ? { yearTodo } : {}),
+    // Disponibilité : fournie par l'artiste, jamais supposée. Absente = information inconnue.
+    ...(typeof w.availability === 'string' && w.availability.trim() !== ''
+      ? { availability: w.availability.trim() }
+      : {}),
     medium: w.medium ?? '',
     dimensions: w.dimensions ?? '',
     // Taille réelle en cm (largeur × hauteur) : le 3D s'en sert pour l'accrochage, et
@@ -174,6 +188,19 @@ const payload = JSON.stringify({ artist: site.artist, tagline: site.tagline, roo
 const tmpJson = `${OUT_JSON}.tmp`;
 await writeFile(tmpJson, payload);
 await rename(tmpJson, OUT_JSON);
+
+// artist.json — la page « L'artiste » et son contact, à part de works.json : le chrome
+// n'a pas à attendre les 15 images pour afficher une biographie. Aucun champ n'est créé
+// ici : le document recopie `artistPage` de data/site.json (y compris ses « TODO: … »).
+const artistPayload =
+  JSON.stringify(
+    { artist: site.artist, tagline: site.tagline ?? '', rooms, workCount: works.length, ...(site.artistPage ?? {}) },
+    null,
+    2,
+  ) + '\n';
+const tmpArtist = `${OUT_ARTIST}.tmp`;
+await writeFile(tmpArtist, artistPayload);
+await rename(tmpArtist, OUT_ARTIST);
 
 // Poids après
 const afterImg = await dirSize(OUT_IMG);

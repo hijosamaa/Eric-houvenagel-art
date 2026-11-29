@@ -46,6 +46,8 @@
             <p id="cap-room"></p>
             <h1 id="cap-title">Galerie</h1>
             <p id="cap-meta"></p>
+            <!-- C3 : depuis la scène, la page de l'artiste et son contact, en un clic. -->
+            <button id="btn-artist" class="c3-cartel-link" type="button">L'artiste, le contact</button>
           </div>
 
           <div id="nav">
@@ -103,9 +105,16 @@
             <div><dt>Technique</dt><dd id="m-medium"></dd></div>
             <div><dt>Dimensions</dt><dd id="m-dims"></dd></div>
             <div><dt>Salle</dt><dd id="m-room"></dd></div>
+            <!-- C3 : la fiche permet de décider — disponibilité si l'artiste la fournit. -->
+            <div class="c3-wide"><dt>Disponibilité</dt><dd id="m-availability"></dd></div>
           </dl>
 
           <p id="panel-desc"></p>
+
+          <!-- C3 : depuis la fiche, la page de l'artiste. -->
+          <button id="panel-artist" class="c3-more" type="button">
+            L'artiste, la démarche et le contact
+          </button>
 
           <div id="panel-actions">
             <button id="panel-zoom" class="btn btn-primary">Voir en grand</button>
@@ -118,6 +127,8 @@
         <div id="index-head">
           <h2>L'index des œuvres</h2>
           <div id="index-head-actions">
+            <!-- C3 : depuis l'index, la page de l'artiste (visible aussi en mobile). -->
+            <button id="index-artist" class="nav-link c3-keep" type="button">L'artiste</button>
             <button id="index-close" class="nav-btn" aria-label="Fermer l'index">
               <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11" /></svg>
             </button>
@@ -142,13 +153,23 @@
         </button>
       </div>
 
-      <div id="end" class="hidden" role="status">
+      <!-- C3 — fin de visite : un titre, trois issues dont une hors du site.
+           Rôle « region » et non « dialog » : la bande ne s'ouvre pas sur action, ne prend
+           pas le focus et laisse la scène vivante (pointer-events:none) — elle est une
+           section nommée de la page, pas une fenêtre modale. Le titre porte ce nom.
+           La vignette arbitraire (dernière œuvre du parcours) est remplacée par le plan
+           des salles, construit depuis les données dans src/ui.ts. -->
+      <div id="end" class="hidden" role="region" aria-labelledby="end-title">
         <div id="end-inner">
           <p id="end-note">Fin de la visite</p>
-          <img id="end-thumb" alt="" sizes="(max-width: 640px) 128px, 168px" decoding="async" />
+          <h2 id="end-title" tabindex="-1">Merci de votre visite</h2>
+          <p id="end-plan"></p>
           <div id="end-actions">
+            <!-- Troisième issue, hors du site : remplacée par un lien mailto dès qu'une
+                 adresse est fournie dans data/site.json (voir renderEndContact, ui.ts). -->
+            <button id="end-contact" class="btn btn-primary" type="button">Écrire à l'artiste</button>
             <button id="end-index" class="btn">Voir l'index des œuvres</button>
-            <button id="end-restart" class="btn btn-primary">Revoir depuis le début</button>
+            <button id="end-restart" class="btn">Revoir depuis le début</button>
           </div>
         </div>
       </div>
@@ -167,6 +188,59 @@
 
       <div id="nogl" class="hidden">
         Votre navigateur ne supporte pas WebGL : la galerie 3D n'est pas disponible sur cet appareil.
+      </div>
+
+      <!--
+        C3 — L'artiste : biographie, démarche, repères factuels, contact.
+        Aucun texte n'est écrit ici : tout vient de `data/site.json` (champ `artistPage`),
+        servi par `public/data/artist.json` et rendu par `src/ui.ts`. Tant qu'un champ vaut
+        « TODO: … », l'interface affiche une réserve explicite.
+        TODO C3 : portrait, expositions, presse, adresse e-mail — liste des champs à
+        fournir dans docs/plan/c3-a-remplir.md
+      -->
+      <div
+        id="artist-overlay"
+        class="hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="artist-title"
+      >
+        <div id="artist-head">
+          <div id="artist-head-text">
+            <p id="artist-kicker">L'artiste</p>
+            <h2 id="artist-title"></h2>
+            <p id="artist-place"></p>
+          </div>
+          <button
+            id="artist-close"
+            class="nav-btn"
+            type="button"
+            aria-label="Fermer la page de l'artiste"
+          >
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11" /></svg>
+          </button>
+        </div>
+
+        <!-- Le contact est au-dessus de la ligne de flottaison, sur les deux formats. -->
+        <p id="artist-contact"></p>
+
+        <div id="artist-body">
+          <figure id="artist-portrait"></figure>
+          <div id="artist-text">
+            <p id="artist-statement"></p>
+            <div id="artist-bio"></div>
+            <section id="artist-exhibitions">
+              <h3>Expositions</h3>
+              <ul></ul>
+            </section>
+            <section id="artist-press">
+              <h3>Presse</h3>
+              <ul></ul>
+            </section>
+          </div>
+        </div>
+
+        <p id="artist-note" hidden></p>
       </div>
 
       <div class="grain" aria-hidden="true"></div>

@@ -1,5 +1,5 @@
 import type { PlacedWork } from './gallery/layout';
-import type { Work } from './types';
+import type { ArtistContent, Work } from './types';
 
 // ---------- Itération D : images responsives (WebP/AVIF + srcset + LQIP) ----------
 
@@ -129,11 +129,27 @@ export interface UI {
   setFreeLabel(active: boolean): void;
 }
 
-/** Une ligne de méta factuelle : « 2026, Acrylique sur bois, 80 x 80 cm ». */
+/** Une ligne de méta factuelle : « <année>, Acrylique sur bois, 80 × 80 cm ». */
 export function metaLine(w: Work): string {
   return [w.year > 0 ? String(w.year) : null, w.medium || null, w.dimensions || null]
     .filter(Boolean)
     .join(', ');
+}
+
+// ---------- C3 : les emplacements de contenu (« TODO: … ») ----------
+// Le peintre n'a pas encore fourni sa biographie, ses dates ni son adresse. Rien n'est
+// inventé : un champ vide ou qui commence par « TODO » est un **emplacement**, rendu comme
+// une réserve explicite (« à fournir »), jamais comme une valeur plausible.
+
+/** Vrai si le champ est vide ou reste un emplacement « TODO: … » à remplir. */
+export function needsFill(value: string | null | undefined): boolean {
+  const v = (value ?? '').trim();
+  return v === '' || /^TODO\b/i.test(v);
+}
+
+/** Texte complet d'un emplacement, sans le préfixe : « TODO: portrait — chemin » → « portrait — chemin ». */
+export function todoText(value: string | null | undefined): string {
+  return (value ?? '').trim().replace(/^TODO\s*:?\s*/i, '');
 }
 
 const $ = <T extends HTMLElement>(id: string): T => {
@@ -155,6 +171,17 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
   let zoom = 1;
   /** Élément qui avait le focus avant l'ouverture de la fiche (restitution à la fermeture). */
   let lastFocus: HTMLElement | null = null;
+
+  // ---- C3 : page de l'artiste, méta d'œuvre, fin de visite ----
+  const artistOverlay = $('artist-overlay');
+  const artistTitle = $('artist-title');
+  /** Document `data/artist.json` (structure + emplacements à remplir). */
+  let artistContent: ArtistContent | null = null;
+  /** Adresse réelle fournie dans les données : seule source du lien `mailto:`. */
+  let artistEmail = '';
+  /** Sommaire des salles (index), réutilisé par le plan de l'écran de fin. */
+  let endRooms: { name: string; count: number }[] = [];
+  let artistReturnFocus: HTMLElement | null = null;
 
   $('btn-prev').addEventListener('click', cb.onPrev);
   $('btn-next').addEventListener('click', cb.onNext);
@@ -201,6 +228,24 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
   lightbox.addEventListener('click', () => lightbox.classList.add('hidden'));
   $('end-restart').addEventListener('click', cb.onEndRestart);
   $('end-index').addEventListener('click', cb.onEndIndex);
+
+  // C3 : la page de l'artiste s'ouvre depuis la scène, la fiche, l'index et la fin de visite.
+  $('btn-artist').addEventListener('click', () => openArtist($('btn-artist')));
+  $('index-artist').addEventListener('click', () => openArtist($('index-artist')));
+  $('panel-artist').addEventListener('click', () => openArtist($('panel-artist')));
+  $('artist-close').addEventListener('click', () => closeArtist());
+  // Capture : la page de l'artiste recouvre l'index et la fiche ; Échap ne doit fermer
+  // qu'elle (controls.ts écoute aussi Échap, pour les surfaces du dessous).
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Escape' || artistOverlay.classList.contains('hidden')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeArtist();
+    },
+    { capture: true },
+  );
 
   lightbox.addEventListener(
     'wheel',
@@ -260,6 +305,226 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
     lightbox.classList.remove('hidden');
     ($('lb-close') as HTMLButtonElement).focus();
   }
+
+  // ---------- C3 : rendu des blocs de contenu ----------
+
+  /**
+   * Écrit une valeur dans un élément. Un emplacement « TODO: … » devient une réserve
+   * explicite (`todoLabel`), et l'instruction complète reste accessible en infobulle —
+   * c'est la fiche de travail du peintre, pas une valeur. Aucun texte n'est inventé.
+   */
+  function fillText(el: HTMLElement, value: string | null | undefined, todoLabel = 'à fournir'): void {
+    const v = (value ?? '').trim();
+    if (needsFill(v)) {
+      el.textContent = todoLabel;
+      el.classList.add('c3-todo');
+      el.dataset.todo = '1';
+      if (v !== '') el.title = todoText(v);
+      else el.removeAttribute('title');
+      return;
+    }
+    el.textContent = v;
+    el.classList.remove('c3-todo');
+    delete el.dataset.todo;
+    el.removeAttribute('title');
+  }
+
+  /** Une liste de repères : une ligne par entrée, ou une réserve si le peintre n'a rien fourni. */
+  function fillList(section: HTMLElement, items: string[] | undefined, todoLabel: string): void {
+    const ul = section.querySelector('ul');
+    if (!ul) return;
+    ul.textContent = '';
+    const entries = (items ?? []).map((s) => s.trim()).filter((s) => s !== '');
+    const list = entries.length > 0 ? entries : [''];
+    for (const entry of list) {
+      const li = document.createElement('li');
+      fillText(li, entry, todoLabel);
+      ul.appendChild(li);
+    }
+  }
+
+  function renderPortrait(page: ArtistContent): void {
+    const fig = $('artist-portrait');
+    fig.textContent = '';
+    const portrait = page.portrait ?? {};
+    if (needsFill(portrait.src)) {
+      // Réserve : un cadre vide, à la même place que le portrait à venir.
+      const slot = document.createElement('div');
+      slot.className = 'c3-todo c3-portrait-slot';
+      slot.dataset.todo = '1';
+      slot.textContent = 'portrait à fournir';
+      if (portrait.src) slot.title = todoText(portrait.src);
+      fig.appendChild(slot);
+      return;
+    }
+    const img = document.createElement('img');
+    img.src = (portrait.src ?? '').trim();
+    img.alt = needsFill(portrait.alt) ? page.artist : (portrait.alt ?? '').trim();
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    fig.appendChild(img);
+    if (!needsFill(portrait.caption)) {
+      const cap = document.createElement('figcaption');
+      cap.textContent = (portrait.caption ?? '').trim();
+      fig.appendChild(cap);
+    }
+  }
+
+  /** Ligne de contact : le lien mailto n'existe que si une adresse réelle est fournie. */
+  function renderContact(): void {
+    const el = $('artist-contact');
+    el.textContent = '';
+    const label = document.createElement('span');
+    label.className = 'c3-contact-label';
+    label.textContent = "Écrire à l'artiste";
+    el.appendChild(label);
+
+    const email = artistContent?.contact?.email;
+    artistEmail = needsFill(email) ? '' : (email ?? '').trim();
+    if (artistEmail !== '') {
+      const a = document.createElement('a');
+      a.className = 'c3-contact-mail';
+      a.href = `mailto:${artistEmail}`;
+      a.textContent = artistEmail;
+      el.appendChild(a);
+    } else {
+      const slot = document.createElement('span');
+      slot.className = 'c3-todo';
+      slot.dataset.todo = '1';
+      slot.textContent = 'adresse e-mail à fournir';
+      if (email) slot.title = todoText(email);
+      el.appendChild(slot);
+    }
+
+    // « Œuvres disponibles » n'apparaît que si l'artiste l'a demandé (champ rempli).
+    const mention = artistContent?.contact?.mention;
+    if (!needsFill(mention)) {
+      const m = document.createElement('span');
+      m.className = 'c3-mention';
+      m.textContent = (mention ?? '').trim();
+      el.appendChild(m);
+    }
+  }
+
+  function renderArtist(page: ArtistContent): void {
+    artistContent = page;
+    artistTitle.textContent = page.artist || "L'artiste";
+    fillText($('artist-place'), page.place, 'lieu à fournir');
+    fillText($('artist-statement'), page.statement, 'démarche à fournir');
+
+    const bio = $('artist-bio');
+    bio.textContent = '';
+    const paras = (page.bio ?? []).map((s) => s.trim()).filter((s) => s !== '');
+    for (const text of paras.length > 0 ? paras : ['']) {
+      const p = document.createElement('p');
+      fillText(p, text, 'biographie à fournir');
+      bio.appendChild(p);
+    }
+
+    renderPortrait(page);
+    renderContact();
+    fillList($('artist-exhibitions'), page.exhibitions, 'expositions à fournir');
+    fillList($('artist-press'), page.press, 'presse à fournir');
+    const note = $('artist-note');
+    note.hidden = true;
+    note.textContent = '';
+    renderEndContact();
+  }
+
+  async function loadArtist(): Promise<void> {
+    try {
+      const res = await fetch(`${baseUrl}data/artist.json`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      renderArtist((await res.json()) as ArtistContent);
+    } catch {
+      // Aucune valeur de repli inventée : on dit que le document manque, un point c'est tout.
+      const note = $('artist-note');
+      note.hidden = false;
+      note.textContent = "Le contenu de l'artiste n'a pas pu être chargé.";
+      if (!artistTitle.textContent) artistTitle.textContent = "L'artiste";
+      renderContact();
+      renderEndContact();
+    }
+  }
+
+  /** Le fond (scène, fiche, index) devient inerte tant que la page de l'artiste est ouverte. */
+  function lockBackground(on: boolean): void {
+    const app = document.getElementById('app');
+    if (!app) return;
+    for (const child of Array.from(app.children)) {
+      if (child === artistOverlay) continue;
+      if (on) child.setAttribute('inert', '');
+      else child.removeAttribute('inert');
+    }
+  }
+
+  function openArtist(from: HTMLElement | null): void {
+    artistReturnFocus = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    artistOverlay.classList.remove('hidden');
+    artistOverlay.scrollTop = 0;
+    lockBackground(true);
+    if (!artistTitle.textContent) artistTitle.textContent = "L'artiste";
+    ($('artist-close') as HTMLButtonElement).focus({ preventScroll: true });
+  }
+
+  function closeArtist(): void {
+    artistOverlay.classList.add('hidden');
+    lockBackground(false);
+    // Le point de retour peut avoir disparu entre-temps (l'index refermé, la fiche
+    // refermée par le parcours) : on ne rend jamais le focus à un contrôle invisible.
+    const target = artistReturnFocus;
+    const usable =
+      target?.isConnected === true &&
+      target.getClientRects().length > 0 &&
+      target.closest('[aria-hidden="true"]') === null;
+    const fallback = document.getElementById('btn-artist');
+    (usable ? target : fallback)?.focus({ preventScroll: true });
+    artistReturnFocus = null;
+  }
+
+  /**
+   * Troisième issue de la fin de visite. Avec une adresse, c'est un vrai lien `mailto:`
+   * (on quitte le site) ; sans adresse, c'est un bouton qui ouvre le contact de l'artiste —
+   * jamais un lien `mailto:` fabriqué à partir d'un emplacement vide.
+   */
+  function renderEndContact(): void {
+    const old = document.getElementById('end-contact');
+    if (!old) return;
+    let el: HTMLElement;
+    if (artistEmail !== '') {
+      const a = document.createElement('a');
+      a.href = `mailto:${artistEmail}`;
+      a.textContent = "Écrire à l'artiste";
+      el = a;
+    } else {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = "Écrire à l'artiste";
+      b.title = 'Adresse e-mail à fournir';
+      b.addEventListener('click', () => openArtist(b));
+      el = b;
+    }
+    el.id = 'end-contact';
+    el.className = 'btn btn-primary';
+    old.replaceWith(el);
+  }
+
+  /** Le plan de l'écran de fin : les salles et leur compte, dits depuis les données. */
+  function renderEndPlan(): void {
+    const el = $('end-plan');
+    el.textContent = '';
+    const count = document.createElement('span');
+    count.className = 'c3-end-count';
+    count.textContent = `${endRooms.length} salles · ${works.length} œuvres`;
+    const names = document.createElement('span');
+    names.className = 'c3-end-rooms';
+    names.textContent = endRooms.map((r) => `${r.name} (${r.count})`).join(' · ');
+    el.appendChild(count);
+    if (names.textContent) el.appendChild(names);
+  }
+
+  // C3 : le document de l'artiste arrive après le premier rendu (il ne bloque pas la 3D).
+  void loadArtist();
 
   return {
     setCaption(title, meta) {
@@ -328,6 +593,7 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
       works = w;
     },
     buildIndex(groups, base, onPick) {
+      endRooms = groups.map((g) => ({ name: g.name, count: g.works.length }));
       const body = $('index-body');
       body.innerHTML = '';
       for (const group of groups) {
@@ -381,10 +647,13 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
       setResponsiveImg(img, p.work, baseUrl, '(max-width: 720px) 88vw, 380px');
       img.alt = p.work.title;
       $('panel-title').textContent = p.work.title;
-      $('m-year').textContent = p.work.year > 0 ? String(p.work.year) : '—';
+      // C3 — la fiche permet de décider : date réelle ou emplacement « à fournir »,
+      // disponibilité fournie par l'artiste (jamais supposée).
+      fillText($('m-year'), p.work.year > 0 ? String(p.work.year) : p.work.yearTodo, 'à fournir');
       $('m-medium').textContent = p.work.medium || '—';
       $('m-dims').textContent = p.work.dimensions || '—';
       $('m-room').textContent = p.roomName;
+      fillText($('m-availability'), p.work.availability, 'à fournir');
       $('panel-desc').textContent = p.work.description;
       $('cap-title').textContent = p.work.title;
       $('cap-meta').textContent = metaLine(p.work);
@@ -429,15 +698,9 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
     lightboxIsOpen: () => !lightbox.classList.contains('hidden'),
     showEnd(v) {
       endOverlay.classList.toggle('hidden', !v);
-      const thumb = $('end-thumb') as HTMLImageElement;
-      if (v && works.length > 0) {
-        const last = works[works.length - 1].work;
-        if (thumb.dataset.workId !== last.id) {
-          thumb.dataset.workId = last.id;
-          setResponsiveImg(thumb, last, baseUrl, '(max-width: 640px) 128px, 168px');
-          thumb.alt = last.title;
-        }
-      }
+      // C3 : la vignette arbitraire (dernière œuvre du parcours) est remplacée par le plan
+      // des salles ; les trois issues sont déjà dans le document.
+      if (v) renderEndPlan();
     },
     endIsOpen: () => !endOverlay.classList.contains('hidden'),
     setLoader(ratio, done) {

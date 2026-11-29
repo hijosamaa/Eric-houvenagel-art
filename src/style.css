@@ -1419,3 +1419,338 @@ body.cursor-view #scene:active {
     scroll-behavior: auto !important;
   }
 }
+
+/* === C3 contenu (à ne pas réordonner) ===
+   Page « L'artiste », contact, disponibilité dans la fiche, fin de visite.
+   Aucune règle existante n'est réécrite : ce bloc ne fait qu'ajouter. Toutes les
+   valeurs viennent des tokens de :root (aucune couleur, aucune taille nouvelle).
+   Les éléments remplis depuis data/site.json portent `.c3-todo` tant que le peintre
+   n'a pas fourni le contenu : une réserve, jamais une valeur inventée. */
+
+/* --- La page de l'artiste : un document plein écran, comme l'index --- */
+#artist-overlay {
+  position: absolute;
+  inset: 0;
+  /* au-dessus de l'index (45) et de la fiche (20), sous l'intro (50) */
+  z-index: 46;
+  background: var(--bg);
+  overflow-y: auto;
+  padding: 0 var(--s7) var(--s8);
+  overscroll-behavior: contain;
+}
+#artist-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s5);
+  padding: var(--s5) 0 var(--s4);
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+#artist-kicker {
+  margin-bottom: var(--s2);
+  font-size: var(--t1);
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+#artist-title {
+  font-family: var(--serif);
+  font-size: var(--t4);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1.1;
+}
+#artist-place {
+  margin-top: var(--s2);
+  font-size: var(--t2);
+  color: var(--muted);
+}
+#artist-close {
+  flex: none;
+}
+
+/* --- L'entrée depuis la scène : un lien de la légende, pas une commande de plus ---
+   Posé dans la plaque sous la ligne de méta : la rangée des commandes (flèches, index,
+   mode libre) débordait dès qu'on y ajoutait un quatrième libellé. */
+.c3-cartel-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin-top: var(--s1);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: var(--t1);
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color var(--d-fast), color var(--d-fast);
+}
+.c3-cartel-link:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+/* --- Le contact : au-dessus de la ligne de flottaison, sur les deux formats --- */
+#artist-contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--t2);
+}
+.c3-contact-label {
+  font-size: var(--t1);
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+/* Le seul vrai lien hors du site : un mailto, jamais un bouton déguisé. */
+.c3-contact-mail {
+  padding-bottom: 1px;
+  border-bottom: 1px solid currentColor;
+  color: var(--accent);
+  text-decoration: none;
+  transition: color var(--d-fast);
+}
+.c3-contact-mail:hover {
+  color: var(--ink);
+}
+.c3-mention {
+  font-size: var(--t1);
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* --- Le corps : portrait + texte, une colonne en dessous de 960 px --- */
+#artist-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s6);
+  padding-top: var(--s5);
+}
+#artist-portrait {
+  max-width: 232px;
+}
+#artist-portrait img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--r);
+  background: var(--paper);
+}
+#artist-portrait figcaption {
+  margin-top: var(--s2);
+  font-size: var(--t1);
+  line-height: 1.45;
+  color: var(--muted);
+}
+/* L'emplacement du portrait : un cadre vide, à la place exacte de l'image à venir. */
+.c3-portrait-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 5;
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  text-align: center;
+  font-size: var(--t1);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+#artist-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+  max-width: 62ch;
+}
+/* La démarche : la voix du peintre, en corps de texte, tenue par un filet. */
+#artist-statement {
+  padding-left: var(--s4);
+  border-left: 1px solid var(--line);
+  font-size: var(--t3);
+  line-height: 1.62;
+}
+#artist-bio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+}
+#artist-bio p {
+  font-size: var(--t3);
+  line-height: 1.62;
+}
+#artist-exhibitions,
+#artist-press {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+#artist-exhibitions h3,
+#artist-press h3 {
+  font-size: var(--t1);
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+#artist-exhibitions ul,
+#artist-press ul {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+}
+#artist-exhibitions li,
+#artist-press li {
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--line-soft);
+  font-size: var(--t2);
+  line-height: 1.45;
+}
+#artist-note {
+  padding-top: var(--s5);
+  font-size: var(--t2);
+  color: var(--muted);
+}
+
+/* --- Une réserve n'est pas une valeur : elle se voit comme un emplacement --- */
+.c3-todo {
+  color: var(--muted);
+  text-decoration: underline dashed var(--line);
+  text-underline-offset: 3px;
+}
+.c3-portrait-slot.c3-todo {
+  text-decoration: none;
+}
+
+/* --- La fiche : disponibilité pleine largeur, puis l'accès à l'artiste --- */
+#panel-meta .c3-wide {
+  grid-column: 1 / -1;
+}
+#panel-meta .c3-wide:nth-child(odd) {
+  padding-right: 0;
+}
+#panel-meta .c3-wide:nth-child(even) {
+  padding-left: 0;
+  border-left: 0;
+}
+.c3-more {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--t1);
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color var(--d-fast), color var(--d-fast);
+}
+.c3-more:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* --- La fin de visite : un titre, le plan des salles, trois issues --- */
+#end-title {
+  margin-bottom: var(--s3);
+  font-family: var(--serif);
+  font-size: var(--t5);
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.005em;
+}
+#end-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin-bottom: var(--s5);
+}
+.c3-end-count {
+  font-size: var(--t1);
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.c3-end-rooms {
+  font-size: var(--t2);
+  line-height: 1.45;
+  color: var(--muted);
+}
+/* #end est en pointer-events:none ; les boutons s'en exonèrent, le lien aussi. */
+#end a.btn {
+  pointer-events: auto;
+}
+#end-actions {
+  align-items: center;
+}
+
+@media (min-width: 960px) {
+  #artist-body {
+    grid-template-columns: 232px minmax(0, 1fr);
+    gap: var(--s7);
+  }
+  #artist-portrait {
+    max-width: none;
+  }
+}
+
+@media (max-width: 720px) {
+  #artist-overlay {
+    padding: 0 var(--s4) var(--s7);
+  }
+  #artist-head {
+    padding-top: var(--s4);
+  }
+  #artist-title {
+    font-size: var(--t4);
+  }
+  #artist-body {
+    gap: var(--s5);
+  }
+  #artist-portrait {
+    max-width: 160px;
+  }
+  /* Le titre de fin quitte la marche --t5 : à 390 px, une phrase en 38 px prendrait
+     trois lignes et la bande mangerait la scène qu'elle est censée clore. */
+  #end-title {
+    font-size: var(--t4);
+  }
+  .c3-cartel-link {
+    min-height: 44px;
+  }
+  #end-plan {
+    margin-bottom: var(--s4);
+  }
+  #end-inner {
+    padding: var(--s4) var(--s2);
+  }
+  /* L'accès à l'artiste reste visible dans l'index mobile (la règle générale masque
+     `.nav-link` dans l'en-tête sous 720 px : c'était vrai pour un lien secondaire). */
+  #index-head .c3-keep {
+    display: inline-flex;
+  }
+}
