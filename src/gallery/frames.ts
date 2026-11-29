@@ -218,23 +218,33 @@ function materials(): NonNullable<typeof matCache> {
     side: THREE.DoubleSide,
   });
   /**
-   * Passe-partout : papier 100 % coton, albédo 0,94 — la surface la plus réfléchissante
-   * du bâtiment, avec la plinthe.
+   * Passe-partout : papier 100 % coton.
    *
-   * C2 lui ajoute une **faible émission** (0,30). Ce n'est pas un truc de triche : un
-   * passe-partout est éclairé par le luminaire du tableau, situé 30 cm au-dessus de lui,
-   * donc il reçoit un flux qu'aucune autre surface du mur ne reçoit. Sans ce terme, dès
-   * que l'ambiance est descendue (0,30 d'hémisphérique) le papier tombait à L 160, soit
-   * **81 niveaux sous la plaque de l'interface** — l'inverse du principe n° 1 de
-   * DESIGN.md. L'émission rétablit le rapport réel : papier > mur > sol, et
-   * papier > chrome.
+   * C2 lui ajoute une **émission**. Ce n'est pas un truc de triche : un passe-partout est
+   * éclairé par le luminaire du tableau, situé 30 cm au-dessus de lui, donc il reçoit un flux
+   * qu'aucune autre surface du mur ne reçoit. Sans ce terme, dès que l'ambiance est descendue
+   * (0,26 d'hémisphérique) le papier tombe à L 160, soit 75 niveaux sous la plaque de
+   * l'interface — l'inverse du principe n° 1 de DESIGN.md.
+   *
+   * **Papier calibré, pas éclairé** (C2, suite). La cible est 234 ≤ L ≤ 240 — jamais au-delà,
+   * parce qu'à 250 il clippait au blanc et dépassait le papier de l'aquarelle (L 232), et parce
+   * que son énergie de bloom posait un liseré de +15 à +32 niveaux sur le mur au contact de la
+   * moulure (mesuré). Avec l'albédo d'origine (0,94) l'unique luminaire de tableau faisait varier
+   * le montage de L 239,6 (arrêt 2,17 m, spot faible) à 250,3 (arrêt 0,58 m, spot à bout portant) :
+   * 10 niveaux d'écart pour une fenêtre de 3. L'albédo descend donc à **0,05 du blanc linéaire**
+   * (le luminaire ne peut plus dessiner de point chaud : il ne réfléchit qu'un vingtième) et la
+   * luminance vient de l'émission (0,83), constante quelle que soit la pose.
+   *
+   * Mesuré sur les 15 arrêts de C1 : L(p85) 237,8 → 240,0 ; p99 ≤ 244,1 (marge de clipping) ;
+   * plaque d'interface 222,3 → écart **+15,7 à +16,7**. Contrepartie assumée : le montage ne
+   * réagit plus à la lumière. C'est le prix d'une fenêtre de 3 niveaux.
    */
   const mat = new THREE.MeshStandardMaterial({
-    color: 0xfffdfa,
+    color: new THREE.Color(0.05, 0.0491, 0.0478),
     roughness: 0.96,
     envMapIntensity: 0.2,
     emissive: 0xfffdf6,
-    emissiveIntensity: 1.1,
+    emissiveIntensity: 0.83,
   });
   // Laiton patiné du tube : « plus clair que le cadre » et 22 mm de diamètre, il ne peut
   // plus lire comme une barre noire plus large que la toile (P0-2).
