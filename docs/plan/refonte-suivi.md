@@ -25,7 +25,7 @@
 
 | ID | Chantier | État | Sous-session | Gain attendu |
 |---|---|---|---|---|
-| C0 | Réparer avant d'embellir (bugs + a11y) | **lancé** | `c0-fiabilite` (port 5201) | 5 % — conditionne la démonstration |
+| C0 | Réparer avant d'embellir (bugs + a11y) | **fusionné** (`e90c064`) | `c0-fiabilite` | 5 % — conditionne la démonstration |
 | C1 | Cadrage et échelle de l'œuvre | **fusionné** (`babc54b`) | `c1-cadrage` | 40 % |
 | C2 | Lumière, matière, cartel | **fusionné** (`23bd06e`), reprise en cours sur le passe-partout | `c2-lumiere` | 25 % |
 | C3 | Contenu et voix de l'artiste | **fusionné** (`fcd1d60`) | `c3-contenu` | 20 % |
@@ -164,3 +164,18 @@ Sa consigne inclut un rebase sur `main` avant l'audit final, pour absorber les a
 - **29/11 — écart d'alignement des deux documents.** La plaque est passée à 420 × 181 (la ligne
   « L'artiste, le contact » de C3 s'est ajoutée) alors que le plan fait 156 × 127 : les bords bas et la
   gouttière restent alignés, la hauteur non. À trancher si l'égalité de hauteur comptait.
+
+- **29/11 — C0 fusionné** (`e90c064`). Trois conflits résolus : placement des boutons de salle de C0
+  avec la taille de numéro au jeton de C4/C5 (`minimap.ts`) ; commentaire de grille + cibles 44 px
+  (`style.css`) ; blocs de contenu de C3 et dialogues de C0 conservés ensemble dans `ui.ts`, avec un
+  `showEnd` qui prend le mécanisme de dialogue de C0 **et** le plan des salles de C3 (la vignette
+  arbitraire n'existe plus dans le document, son code ne pouvait pas survivre).
+- **29/11 — C0 re-vérifié sur l'état fusionné** (mes propres scripts, pas ceux du chantier) :
+  fiche toujours ouverte après 11 s sur 1440×900 et 390×844 ; `h1` = 1 (`#intro-name`) ; 0 cible sous
+  le plancher aux deux formats ; un nœud `inert` présent quand un dialogue est ouvert ; permalien
+  `?w=marina-bleue` → fiche ouverte, Retour → `?dev=1&t=0`, fiche fermée, toujours sur le site ;
+  les 5 boutons du plan existent, fond transparent, 36 × 36 à 48 × 48 ; `og:image` servi (HTTP 200,
+  122 Ko) ; `res.ok` et `catch` en place autour de `works.json` ; `tsc` passe.
+- **29/11 — incident de session.** C0 a lancé un `taskkill /F /IM node.exe` qui a arrêté tous les Node
+  de la machine, dont le serveur `:5199` ; il l'a relancé. À ne pas refaire : tuer par nom de processus
+  atteint les sessions voisines.
