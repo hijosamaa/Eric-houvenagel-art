@@ -96,7 +96,7 @@ interface LabelLine {
   text: string;
   /** Corps en fraction de la hauteur du cartel. */
   size: number;
-  /** Hauteur de capitale rapportée au corps (Georgia ≈ 0,70 ; Inter ≈ 0,72). */
+  /** Hauteur de capitale rapportée au corps (Bodoni Moda ≈ 0,70 ; IBM Plex Mono ≈ 0,70). */
   cap: number;
   font: string;
   color: string;
@@ -119,7 +119,7 @@ const measureCtx = document.createElement('canvas').getContext('2d');
  */
 function fitFontSize(line: LabelLine, nominal: number, maxPx: number): number {
   if (!measureCtx) return nominal;
-  measureCtx.font = `${line.font.includes('Georgia') ? 'italic ' : ''}${Math.round(nominal)}px ${line.font}`;
+  measureCtx.font = `${Math.round(nominal)}px ${line.font}`;
   const w = measureCtx.measureText(line.text).width + (line.spacing ?? 0) * nominal * line.text.length;
   if (w <= maxPx || w === 0) return nominal;
   return Math.max(nominal * 0.62, nominal * (maxPx / w));
@@ -131,22 +131,22 @@ function labelLines(work: Work, roomName: string): LabelLine[] {
   return [
     {
       text: CARTEL_ARTIST.toUpperCase(),
-      size: 0.052, cap: 0.72, font: 'Inter, system-ui, sans-serif',
+      size: 0.052, cap: 0.7, font: '"IBM Plex Mono", ui-monospace, monospace',
       color: '#4a463e', y: 0.2, spacing: 0.24,
     },
     {
       text: truncate(work.title, 28),
-      size: 0.158, cap: 0.7, font: 'Georgia, "Times New Roman", serif',
+      size: 0.158, cap: 0.7, font: '"Bodoni Moda", Georgia, serif',
       color: '#15181c', y: 0.47,
     },
     {
       text: truncate([medium, work.dimensions].filter(Boolean).join(', '), 46),
-      size: 0.052, cap: 0.72, font: 'Inter, system-ui, sans-serif',
+      size: 0.052, cap: 0.7, font: '"IBM Plex Mono", ui-monospace, monospace',
       color: '#3b3833', y: 0.68,
     },
     {
       text: truncate([year, roomName].filter(Boolean).join(' · '), 40),
-      size: 0.046, cap: 0.72, font: 'Inter, system-ui, sans-serif',
+      size: 0.046, cap: 0.7, font: '"IBM Plex Mono", ui-monospace, monospace',
       color: '#5a554b', y: 0.85, spacing: 0.06,
     },
   ];
@@ -187,7 +187,7 @@ function drawLabel(
     const nominal = h * line.size;
     const size = fitFontSize(line, nominal, w - pad * 2);
     g.fillStyle = line.color;
-    g.font = `${line.font.includes('Georgia') ? 'italic ' : ''}${size.toFixed(1)}px ${line.font}`;
+    g.font = `${size.toFixed(1)}px ${line.font}`;
     g.letterSpacing = `${(size * (line.spacing ?? 0)).toFixed(2)}px`;
     g.fillText(line.text, x + pad, y + h * line.y, w - pad * 2);
   }

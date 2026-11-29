@@ -283,10 +283,10 @@ function plaqueTexture(text: string): THREE.CanvasTexture {
   g.textAlign = 'left';
   g.textBaseline = 'alphabetic';
   // numéro de salle au-dessus, nom en dessous
-  g.font = '500 68px Inter, system-ui, sans-serif';
+  g.font = '500 68px "IBM Plex Mono", ui-monospace, monospace';
   g.letterSpacing = '24px';
   g.fillText('SALLE', 12, 96);
-  g.font = 'italic 400 168px Georgia, serif';
+  g.font = '400 168px "Bodoni Moda", Georgia, serif';
   g.letterSpacing = '0px';
   g.fillText(text, 8, 292, w - 32);
   g.fillStyle = 'rgba(46,44,40,0.3)';

@@ -133,6 +133,16 @@ async function boot(): Promise<void> {
   // droites (cadres, cimaise) quand on se rapproche d'une œuvre.
   const pixelRatio = Math.min(window.devicePixelRatio, 2);
   const shadows = !coarse;
+  // Les cartels imprimés et la plaque peinte du sas sont dessinés dans un canevas 2D, avec
+  // les **deux familles de l'interface** (IBM Plex Mono pour les faits, Bodoni Moda pour les
+  // titres). Une fonte non chargée à cet instant retombe silencieusement sur la police du
+  // système : le cartel peint afficherait alors un troisième registre typographique. On
+  // attend donc explicitement les deux familles avant de construire la scène.
+  await Promise.all([
+    document.fonts.load('500 16px "IBM Plex Mono"'),
+    document.fonts.load('400 16px "IBM Plex Mono"'),
+    document.fonts.load('400 16px "Bodoni Moda"'),
+  ]).catch(() => undefined);
   const { renderer, scene, camera, sun, skyFill, plants, lighting } = createScene(canvas, layout, pixelRatio, {
     shadows,
     coarse,
