@@ -92,6 +92,18 @@ h2 {
   outline-offset: 3px;
 }
 
+/* `#panel-close` et `#lb-close` reçoivent le focus par script : `:focus-visible` ne
+   s'applique alors pas (la dernière interaction était un clic) et l'anneau manquait. */
+#panel-close:focus,
+#lb-close:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+/* Fond sombre de la visionneuse : l'encre du bouton porte l'anneau, pas l'accent. */
+#lb-close:focus {
+  outline-color: currentColor;
+}
+
 * {
   scrollbar-color: var(--line) transparent;
   scrollbar-width: thin;
@@ -415,6 +427,24 @@ body.cursor-view #scene:active {
   overflow: visible;
 }
 
+/* Zones clavier du plan : le SVG est un dessin (`aria-hidden`), ces boutons transparents
+   sont les cibles réelles — un par salle, positionné en px par `relayout()`. */
+.mm-zones {
+  position: absolute;
+  inset: 6px;
+}
+.mm-zone {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.mm-zone:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
 /* ----------------------------------------------------------------------------
    Le plan : murs coupés aux baies, salle courante à l'accent, toiles sur leur mur,
    caméra fléchée avec un cône de vision. Tout est en px (`non-scaling-stroke`) :
@@ -665,8 +695,13 @@ body.cursor-view #scene:active {
 #panel-close {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  /* Cibles 36 x 36 (plancher desktop, DESIGN.md §4) : 12 x 25 et 16 x 24 ne se visaient
+     pas. Le centrage garde le glyphe au même endroit dans une boîte transparente. */
+  min-width: 36px;
+  min-height: 36px;
   gap: var(--s2);
-  padding: 6px 2px;
+  padding: 0 2px;
   border: 0;
   background: none;
   color: var(--muted);
@@ -813,6 +848,49 @@ body.cursor-view #scene:active {
   display: none !important;
 }
 
+/* Entrée et sortie des trois overlays plein écran : un fondu de 240 ms (--d-ui) et le
+   contenu qui monte de 8 px, jamais une bascule `display:none` sèche. La fermeture passe
+   par `is-closing` (ui.ts) puis le masquage, une fois la transition finie. */
+#index-overlay,
+#lightbox,
+#end {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--d-ui) var(--e-out),
+    visibility 0s linear var(--d-ui);
+}
+#index-overlay.is-open,
+#lightbox.is-open,
+#end.is-open {
+  visibility: visible;
+  opacity: 1;
+  transition:
+    opacity var(--d-ui) var(--e-out),
+    visibility 0s;
+}
+#index-overlay.is-closing,
+#lightbox.is-closing,
+#end.is-closing {
+  visibility: visible;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--d-ui) var(--e-out),
+    visibility 0s linear var(--d-ui);
+}
+#index-overlay #index-body,
+#lightbox figure,
+#end #end-inner {
+  transform: translateY(8px);
+  transition: transform var(--d-ui) var(--e-out);
+}
+#index-overlay.is-open #index-body,
+#lightbox.is-open figure,
+#end.is-open #end-inner {
+  transform: none;
+}
+
 #index-overlay {
   position: absolute;
   inset: 0;
@@ -850,8 +928,8 @@ body.cursor-view #scene:active {
   margin-left: 0;
 }
 #index-head .nav-btn {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
 }
 
 /* Une seule grille pour tout l'index : les salles sont des titres de pleine
@@ -1197,11 +1275,12 @@ body.cursor-view #scene:active {
   background: var(--bg);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 340ms var(--e-inout);
+  transition: opacity var(--d-ui) var(--e-inout);
 }
+/* 0,8 et jamais plus (DESIGN.md §2) : à 1, le changement de salle était un flash de
+   papier plein écran. 240 ms à l'aller comme au retour. */
 #veil.on {
-  opacity: 1;
-  transition-duration: 170ms;
+  opacity: 0.8;
 }
 
 #toast {
@@ -1289,7 +1368,10 @@ body.cursor-view #scene:active {
     letter-spacing: 0.22em;
   }
   .nav-link {
+    /* Plancher mobile 44 x 44 : « Index » mesurait 41,5 px de large. */
+    min-width: 44px;
     min-height: 44px;
+    justify-content: center;
   }
 
   #cartel {
@@ -1377,6 +1459,10 @@ body.cursor-view #scene:active {
   }
   #index-head .nav-link {
     display: none;
+  }
+  #index-head .nav-btn {
+    width: 44px;
+    height: 44px;
   }
   #index-body {
     grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));

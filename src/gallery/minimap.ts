@@ -18,6 +18,9 @@ import { edgeRuns, roomEdges, zoneAt, type Layout, type PlacedWork } from './lay
  *  - la caméra est une **flèche avec son cône de vision** (28°, 3,2 m), orientée au degré ;
  *  - les numéros de salle font **10 px réels** à toutes les échelles (`relayout`), et non
  *    2,6 unités de viewBox qui valaient 8,6 px ici et 5,2 px en tablette ;
+ *  - le dessin est `aria-hidden` : **quatre boutons HTML transparents** (un par salle,
+ *    superposés aux surfaces) portent le clavier, le survol et les lecteurs d'écran — le
+ *    SVG n'était qu'un `<path>` cliquable au pointeur, 0 élément focalisable ;
  *  - les toiles **ne sont pas cliquables** : à cette échelle deux arrêts voisins sont à
  *    3,5 px l'un de l'autre, aucune cible ne peut y tenir. On clique une œuvre dans la
  *    scène, dans l'index ou avec les flèches ; le plan, lui, *agit* par salle.
@@ -44,6 +47,8 @@ export class Minimap {
   private readonly stopGeom: { halo: SVGLineElement; line: SVGLineElement; p: PlacedWork }[] = [];
   /** Numéros de salle : leur `font-size` doit être posé en px réels. */
   private readonly nums: SVGTextElement[] = [];
+  /** Boutons HTML des salles : la seule surface focalisable du plan. */
+  private readonly zones: { btn: HTMLButtonElement; zi: number }[] = [];
 
   constructor(root: HTMLElement, layout: Layout) {
     this.layout = layout;
@@ -57,8 +62,9 @@ export class Minimap {
     svg.setAttribute('viewBox', `${B.x0 - PAD} ${B.z0 - PAD} ${w} ${h}`);
     svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     svg.setAttribute('class', 'mm-svg');
-    svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', 'Plan de la galerie');
+    // Le dessin n'est pas la cible : les boutons ci-dessous portent le nom et l'action.
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
     this.svg = svg;
 
     // ---- remplissages : une salle = une surface, cliquable ----
@@ -161,6 +167,21 @@ export class Minimap {
     this.camMark = cam;
 
     root.appendChild(svg);
+
+    // ---- zones clavier : un vrai bouton par salle, par-dessus le dessin ----
+    const zones = document.createElement('div');
+    zones.className = 'mm-zones';
+    layout.rooms.forEach((room, zi) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mm-zone';
+      btn.dataset.zi = String(zi);
+      btn.setAttribute('aria-label', room.lobby ? 'Revenir à l’entrée' : `Aller à « ${room.name} »`);
+      btn.addEventListener('click', () => this.onZonePick?.(zi));
+      zones.appendChild(btn);
+      this.zones.push({ btn, zi });
+    });
+    root.appendChild(zones);
   }
 
   /**
@@ -178,6 +199,23 @@ export class Minimap {
     const worldH = B.z1 - B.z0 + PAD * 2;
     const scale = Math.min(rect.width / worldW, rect.height / worldH);
     if (scale <= 0) return;
+    // Boutons de salle : mêmes rectangles que les surfaces du SVG, jamais sous 36 px.
+    const offX = (rect.width - worldW * scale) / 2;
+    const offY = (rect.height - worldH * scale) / 2;
+    for (const { btn, zi } of this.zones) {
+      const room = this.layout.rooms[zi];
+      if (!room) continue;
+      const w = (room.rect.x1 - room.rect.x0) * scale;
+      const h = (room.rect.z1 - room.rect.z0) * scale;
+      const growW = Math.max(0, 36 - w) / 2;
+      const growH = Math.max(0, 36 - h) / 2;
+      const x = offX + (room.rect.x0 - (B.x0 - PAD)) * scale - growW;
+      const y = offY + (room.rect.z0 - (B.z0 - PAD)) * scale - growH;
+      btn.style.left = `${x.toFixed(1)}px`;
+      btn.style.top = `${y.toFixed(1)}px`;
+      btn.style.width = `${(w + growW * 2).toFixed(1)}px`;
+      btn.style.height = `${(h + growH * 2).toFixed(1)}px`;
+    }
     const numSize = (10 / scale).toFixed(3);
     for (const n of this.nums) n.setAttribute('font-size', numSize);
     // Plancher d'un pixel : une aquarelle de 25 cm fait 0,9 px, un trait de 1 px suffit.
@@ -207,6 +245,7 @@ export class Minimap {
     for (const [id, el] of this.stops) el.classList.toggle('active', id === currentId);
     const zi = zoneAt(this.layout, pos.x, pos.z);
     this.roomRects.forEach((r, i) => r.classList.toggle('active', i === zi));
+    for (const { btn, zi: i } of this.zones) btn.classList.toggle('active', i === zi);
     this.roomGroups.forEach((g, i) => g.classList.toggle('active', i === zi));
     this.svg.dataset.room = String(zi);
   }
