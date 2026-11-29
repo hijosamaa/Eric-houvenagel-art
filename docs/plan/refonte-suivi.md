@@ -27,7 +27,7 @@
 |---|---|---|---|---|
 | C0 | Réparer avant d'embellir (bugs + a11y) | **lancé** | `c0-fiabilite` (port 5201) | 5 % — conditionne la démonstration |
 | C1 | Cadrage et échelle de l'œuvre | **fusionné** (`babc54b`) | `c1-cadrage` | 40 % |
-| C2 | Lumière, matière, cartel | **fusionné** (`9a4c2ea`), reprise en cours sur le passe-partout | `c2-lumiere` | 25 % |
+| C2 | Lumière, matière, cartel | **fusionné** (`23bd06e`), reprise en cours sur le passe-partout | `c2-lumiere` | 25 % |
 | C3 | Contenu et voix de l'artiste | **fusionné** (`fcd1d60`) | `c3-contenu` | 20 % |
 | C4 | Typographie et identité | **fusionné** (`6b0fdd1`) | `c4c5-typo-chrome` | 10 % |
 | C5 | Chrome restant (2 documents, index, mobile) | **fusionné** (`6b0fdd1`) | `c4c5-typo-chrome` | ≤ 5 % |
