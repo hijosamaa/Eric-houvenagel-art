@@ -81,3 +81,18 @@ Sa consigne inclut un rebase sur `main` avant l'audit final, pour absorber les a
 - **29/11 — C4/C5 lancé** (session `32e99867`, port 5205) : deux familles maximum, sortie d'Inter
   pour les labels, huit tailles hors échelle ramenées aux cinq marches, alignement des deux documents
   sans les fusionner, grille d'index à l'échelle réelle. Consigne de rebase sur `main` avant audit.
+
+- **29/11 — C1 vérifié après fusion.** Contrôle visuel des captures de C1 (petite aquarelle 28×35 cm,
+  huile de 100×100 cm, arrêts en 3/4, mobile) : l'œuvre domine réellement, le cadre n'est pas tranché
+  en desktop, la perspective est oblique, le cartel peint est enfin lisible dans le champ. `npx tsc
+  --noEmit` passe. Deux réserves consignées : (a) en mobile, pour l'huile de 1 m, le **cadre** est
+  tangent au bord droit (la toile, elle, n'est pas coupée) — à rogner d'un centimètre par la formule
+  si on veut de l'air ; (b) le sweep programmatique des 15 arrêts a été interrompu deux fois (une
+  rotation de l'app, un blocage de `controls.scrollToWork` en headless) : la vérification chiffrée
+  repose donc sur le banc de C1 et sur le contrôle visuel, pas sur une re-mesure indépendante
+  complète. Le banc `verify-c1c.mjs` reste dans `.vibe/shotkit/` pour la reprendre.
+- **29/11 — incidents d'environnement.** Un redémarrage de l'application a tué le serveur de dev de
+  l'utilisateur sur `:5199` ; il a été relancé (`npx vite --port 5199 --strictPort`) et répond 200. La
+  note de coordination destinée à C2 (conserver `consoleSpec` en x = −2,9 ; refaire l'audit au nouveau
+  recul) n'a pas pu être délivrée : deux envois ont expiré, puis l'API de session s'est détachée. À
+  relayer au moment de la fusion de C2, et à vérifier dans son diff.
