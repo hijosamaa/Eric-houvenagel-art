@@ -15,14 +15,20 @@
   --line: #ddd5c7;
   --line-soft: #e9e3d8;
 
-  /* typographie */
-  --serif: 'Fraunces', Georgia, 'Times New Roman', serif;
-  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --t1: 10px;
-  --t2: 12.5px;
-  --t3: 15px;
-  --t4: 24px;
-  --t5: clamp(38px, 6.4vw, 88px);
+  /* typographie — deux familles, cinq marches (DESIGN.md §3)
+     --display : didone à fort contraste, **romain seulement** ; il ne porte que les noms
+                 propres (artiste, titres d'œuvre, salles). Un italique coûtait un fichier
+                 de plus et un troisième registre dans la même vue.
+     --mono    : cartel de musée ; il porte tous les faits (année, technique, dimensions,
+                 salle, compte), les labels et les commandes. Aucune graisse au-dessus de
+                 500 : Plex Mono n'est chargée qu'en 400 et 500, un 600 serait synthétique. */
+  --display: 'Bodoni Moda', 'Times New Roman', serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --t1: 10px;   /* label — capitales espacées, deux rôles seulement */
+  --t2: 12.5px; /* fait, méta, commande, lien de navigation */
+  --t3: 15px;   /* corps de texte, titre de fiche d'index */
+  --t4: 24px;   /* titre : légende, fiche, salle, index */
+  --t5: clamp(38px, 6.4vw, 88px); /* wordmark d'entrée, titre de fin */
 
   /* espace */
   --s1: 4px;
@@ -58,7 +64,7 @@ html,
 body {
   background: var(--bg);
   color: var(--ink);
-  font-family: var(--sans);
+  font-family: var(--mono);
   font-size: var(--t3);
   line-height: 1.5;
   overscroll-behavior: none;
@@ -77,8 +83,12 @@ img {
 
 h1,
 h2 {
+  font-family: var(--display);
   font-weight: 500;
   line-height: 1.1;
+  /* Un seul interlettrage négatif dans tout le fichier : le didone se serre, le mono
+     ne se touche pas (une mono est déjà tabulaire et calée). */
+  letter-spacing: -0.005em;
 }
 
 /* surfaces du navigateur, accordées à la palette */
@@ -187,13 +197,10 @@ body.cursor-view #scene:active {
   opacity: 1;
 }
 #cursor-hint span {
-  font-family: var(--sans);
-  font-size: 8.5px;
+  font-family: var(--mono);
+  font-size: var(--t1);
   font-weight: 500;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
   color: var(--ink);
-  padding-left: 0.22em; /* recentre le texte avec l'interlettrage */
 }
 @media (hover: none), (pointer: coarse) {
   #cursor-hint {
@@ -215,27 +222,10 @@ body.cursor-view #scene:active {
   gap: var(--s3);
 }
 #brand-name {
-  font-family: var(--serif);
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: 0.005em;
-  color: var(--ink);
-}
-#brand-sub {
-  font-size: var(--t1);
+  font-family: var(--display);
+  font-size: var(--t3);
   font-weight: 500;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-#brand-sub::before {
-  content: '';
-  display: inline-block;
-  width: 18px;
-  height: 1px;
-  margin-right: var(--s3);
-  background: var(--line);
-  vertical-align: 3px;
+  color: var(--ink);
 }
 
 /* ----------------------------------------------------------------------------
@@ -249,49 +239,14 @@ body.cursor-view #scene:active {
    ne sont disponibles au pouce.
    C'était cinq pilules de papier (`border-radius: 999px`, fond 0,78) : trois interdits de
    DESIGN.md, 30 px de haut (sous le plancher de 36) et 36 % de la largeur utile en haut. */
+/* La barre de salles est supprimée à **tous** les paliers, pas seulement en desktop.
+   C'était, en mobile, cinq cercles de 44 px empilés au-dessus de la plaque : deux
+   navigations, huit décisions pour un écran. Il reste **une** navigation, la plaque
+   (précédente, suivante, index), et le compte « salle 1 / 4 » de la légende dit où l'on
+   est. Le balisage et `buildRooms()` survivent (main.ts les appelle) : seule la surface
+   disparaît, donc rien ne casse si un autre chantier veut la rouvrir. */
 #rooms-bar {
   display: none;
-}
-.room-chip {
-  /* 44 × 44 : hauteur = largeur, donc le cercle est autorisé par DESIGN.md §5 (même objet
-     que les flèches). Disque de papier à 0,88 sur le mur : encre à 12,8:1. */
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  padding: 0;
-  border: 1px solid rgba(32, 36, 42, 0.28);
-  border-radius: var(--r-round);
-  background: rgba(250, 247, 242, 0.88);
-  color: var(--ink);
-  font-family: var(--sans);
-  font-size: var(--t2);
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition: border-color var(--d-fast), color var(--d-fast), background var(--d-fast);
-}
-.room-chip .room-num {
-  display: inline;
-}
-.room-chip .room-num svg {
-  width: 14px;
-  height: 14px;
-  stroke-width: 1.5;
-}
-.room-chip .room-name {
-  display: none;
-}
-.room-chip:hover {
-  border-color: var(--ink);
-}
-.room-chip.active {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: rgba(250, 247, 242, 0.96);
 }
 
 /* ----------------------------------------------------------------------------
@@ -310,7 +265,16 @@ body.cursor-view #scene:active {
   right: auto;
   bottom: var(--s5);
   width: 420px;
-  padding: var(--s4);
+  /* Document 1 sur 2. Les deux documents (celle-ci et le plan) partagent : le même bord
+     bas (`bottom: var(--s5)`), la même gouttière (32 px), la même hauteur (156 px), le
+     même papier (`rgba(250,247,242,.94)`, aucun filet, aucune ombre) et la même boîte
+     intérieure (`padding: var(--s3)`, soit 132 px de haut). La dernière rangée de la
+     plaque s'arrête à 144 px du haut du document, exactement où le plan pose son mur
+     sud (`preserveAspectRatio="xMidYMax"`) : une seule ligne de pied pour les deux. */
+  min-height: 156px;
+  display: flex;
+  flex-direction: column;
+  padding: var(--s3);
   background: rgba(250, 247, 242, 0.94);
   border-radius: 0;
   box-shadow: none;
@@ -340,14 +304,14 @@ body.cursor-view #scene:active {
 }
 
 #cartel-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: var(--s4);
-  align-items: start;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-height: 0;
 }
 
 #caption {
-  grid-column: 1;
   min-width: 0;
 }
 #cap-room {
@@ -362,11 +326,9 @@ body.cursor-view #scene:active {
   visibility: hidden; /* garde la hauteur : pas de saut quand on change de salle */
 }
 #cap-title {
-  font-family: var(--serif);
-  font-style: italic;
+  font-family: var(--display);
   font-size: var(--t4);
   font-weight: 500;
-  letter-spacing: -0.004em;
   color: var(--ink);
   /* Plus de `nowrap` + ellipsis : un titre long était tronqué sans recours (et l'ellipse
      tombait au milieu d'un mot dans une colonne de 420 px). */
@@ -391,18 +353,24 @@ body.cursor-view #scene:active {
    décrivait plus rien dès que le lieu a cessé d'être un couloir.
    -------------------------------------------------------------------------- */
 #minimap {
-  /* Document, donc papier — comme la fiche et l'index. 156 px sur 156 : le bâti fait
-     38,4 m, le viewBox 40 unités, soit **3,6 px/m** (une salle = 37 × 50 px). À 232 × 140
-     la boîte imposait 3,3 px/m et laissait 92 px de vide horizontal (41 %). */
+  /* Document 2 sur 2, exactement du papier de la plaque : le plan était opaque
+     (`--paper`) et bordé d'un filet, donc **il pesait plus lourd que la légende**, qui
+     est à 0,94 sans filet. Même hauteur (156), même `padding` (12), même bord bas, même
+     gouttière. Le plan ne concurrence plus la légende : il est derrière elle.
+     156 px : le bâti fait 38,4 m sur 132 px utiles, soit 3,4 px/m. */
   position: absolute;
   right: var(--gutter);
   bottom: var(--s5);
   z-index: 10;
   width: 156px;
-  height: 156px;
-  padding: 6px;
-  background: var(--paper);
-  border: 1px solid var(--line);
+  /* Pas de hauteur imposée : le document prend les proportions de son plan (le SVG a un
+     viewBox en mètres, donc un rapport intrinsèque). Un plan de 38,4 × 30 m donne un
+     document de 156 × 127 px — sans 29 px de papier mort en haut, et son mur sud tombe
+     exactement sur la ligne de pied de la plaque. */
+  height: auto;
+  padding: var(--s3);
+  background: rgba(250, 247, 242, 0.94);
+  border: 0;
   border-radius: 0;
   box-shadow: none;
   touch-action: manipulation;
@@ -410,7 +378,7 @@ body.cursor-view #scene:active {
 
 .mm-svg {
   width: 100%;
-  height: 100%;
+  height: auto;
   display: block;
   overflow: visible;
 }
@@ -439,59 +407,46 @@ body.cursor-view #scene:active {
   fill: rgba(51, 86, 110, 0.1);
 }
 
-/* murs : 1,25 px d'un gris chaud (4,3:1 sur papier) ; l'accent marque la salle où
-   l'on se trouve. */
-.mm-halo {
-  fill: none;
-  stroke: var(--paper);
-  stroke-width: 3px;
-  stroke-linecap: square;
-  vector-effect: non-scaling-stroke;
-  pointer-events: none;
-}
-
+/* murs : **1 px de `--muted`**, au lieu de 1,25 px d'un gris presque noir. Le plan est
+   posé sur du papier (0,94), comme la plaque : il n'a plus besoin du halo de papier qui
+   le détachait du parquet, ni d'un trait plus lourd que la légende. L'accent marque la
+   salle où l'on se trouve, à 1,5 px. */
 .mm-walls {
   fill: none;
-  stroke: #4a453d;
-  stroke-width: 1.25px;
+  stroke: var(--muted);
+  stroke-width: 1px;
   stroke-linecap: square;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 .mm-room.active .mm-walls {
   stroke: var(--accent);
-  stroke-width: 1.75px;
+  stroke-width: 1.5px;
 }
 
 /* numéro de salle : la légende donne le nom, le plan donne la place. `stroke: none`
-   est indispensable (la règle globale des SVG dessinerait un contour de 5 px). */
+   est indispensable (la règle globale des SVG dessinerait un contour de 5 px).
+   **Aucun `font-size` ici** : il est en unités de viewBox (des mètres) et `relayout()`
+   le pose en `--t1` (10 px réels) à chaque redimensionnement — une déclaration CSS
+   écraserait l'attribut et figerait le numéro à 2,6 px, ce qui était le cas. */
 .mm-num {
   fill: var(--muted);
   stroke: none;
-  font-family: var(--sans);
-  font-size: 2.6px;
+  font-family: var(--mono);
   font-weight: 500;
-  letter-spacing: 0.02em;
   text-anchor: middle;
   pointer-events: none;
   transition: fill var(--d-fast);
 }
 .mm-room.active .mm-num {
   fill: var(--accent);
-  font-weight: 600;
 }
 
-/* une toile : un trait à sa largeur, posé sur son mur */
-.mm-stop-halo {
-  stroke: var(--paper);
-  stroke-width: 3px;
-  vector-effect: non-scaling-stroke;
-  stroke-linecap: round;
-  pointer-events: none;
-}
+/* une toile : un trait à sa largeur, posé sur son mur. 1,5 px, pas 2 : à 2 px les
+   toiles d'une même salle se touchaient et le plan pesait plus que la légende. */
 .mm-stop {
-  stroke: rgba(32, 36, 42, 0.55);
-  stroke-width: 2px;
+  stroke: rgba(32, 36, 42, 0.5);
+  stroke-width: 1.5px;
   vector-effect: non-scaling-stroke;
   /* `butt` : la toile garde sa largeur réelle au lieu de déborder d'un demi-arrondi. */
   stroke-linecap: butt;
@@ -503,20 +458,11 @@ body.cursor-view #scene:active {
   stroke: var(--accent);
   stroke-width: 3px;
 }
-/* cible tactile : 12 px de large, transparente mais peinte (donc cliquable) */
-.mm-hit {
-  stroke: rgba(0, 0, 0, 0.01);
-  stroke-width: 12px;
-  vector-effect: non-scaling-stroke;
-  stroke-linecap: round;
-  pointer-events: stroke;
-  cursor: pointer;
-}
-
-/* caméra : flèche + cône de vision de 28° */
+/* caméra : flèche + cône de vision de 28°, sur 2,2 m (3,2 m débordaient de la salle).
+   Le cône est à 0,10 : c'est la flèche qui porte l'information de cap, pas la tache. */
 .mm-cam .mm-cone {
   fill: var(--accent);
-  fill-opacity: 0.16;
+  fill-opacity: 0.1;
   stroke: none;
   pointer-events: none;
 }
@@ -529,6 +475,9 @@ body.cursor-view #scene:active {
 #nav {
   position: relative;
   z-index: 3;
+  /* `margin-top: auto` : la rangée de commandes ferme la plaque sur sa boîte basse
+     (144 px), c'est-à-dire exactement sur la ligne de pied du plan. */
+  margin-top: auto;
   display: flex;
   align-items: center;
   gap: var(--s2);
@@ -560,6 +509,9 @@ body.cursor-view #scene:active {
   margin-left: auto;
 }
 
+/* Un lien de navigation est une **commande**, pas un label : mono `--t2` en bas de
+   casse, filet de 1 px. Les capitales espacées à 0,22em sur huit rôles étaient le
+   marqueur de gabarit le plus visible du site ; il n'en reste que deux (salle, méta). */
 .nav-link {
   margin-left: var(--s3);
   min-height: 36px;
@@ -570,11 +522,9 @@ body.cursor-view #scene:active {
   border-bottom: 1px solid var(--line);
   background: none;
   color: var(--ink);
-  font-family: var(--sans);
-  font-size: var(--t1);
-  font-weight: 500;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  font-family: var(--mono);
+  font-size: var(--t2);
+  font-weight: 400;
   cursor: pointer;
   transition: border-color var(--d-fast), color var(--d-fast);
 }
@@ -674,10 +624,8 @@ body.cursor-view #scene:active {
   transition: color var(--d-fast);
 }
 #panel-back {
-  font-size: var(--t1);
-  font-weight: 500;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  font-family: var(--mono);
+  font-size: var(--t2);
 }
 #panel-back svg {
   width: 7px;
@@ -724,11 +672,10 @@ body.cursor-view #scene:active {
 }
 
 #panel-title {
-  font-family: var(--serif);
-  font-size: 28px;
-  font-weight: 600;
+  font-family: var(--display);
+  font-size: var(--t4);
+  font-weight: 500;
   line-height: 1.12;
-  letter-spacing: -0.005em;
 }
 
 #panel-meta {
@@ -748,10 +695,12 @@ body.cursor-view #scene:active {
   padding-left: var(--s4);
   border-left: 1px solid var(--line);
 }
+/* Rôle « capitales » n°2 sur 2 : la méta de la fiche. Aucune autre règle du fichier ne
+   passe un texte en capitales. */
 #panel-meta dt {
   font-size: var(--t1);
   font-weight: 500;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--muted);
   margin-bottom: var(--s1);
@@ -784,9 +733,8 @@ body.cursor-view #scene:active {
   border-radius: var(--r);
   background: transparent;
   color: var(--ink);
-  font-family: var(--sans);
+  font-family: var(--mono);
   font-size: var(--t2);
-  letter-spacing: 0.02em;
   cursor: pointer;
   transition: border-color var(--d-fast), background var(--d-fast), color var(--d-fast);
 }
@@ -834,11 +782,26 @@ body.cursor-view #scene:active {
   background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
+/* Le titre de l'index était en `clamp(26px, 4vw, 40px)` : une **quatrième** échelle
+   display, 40 px à 1440. Il prend `--t4` comme les autres titres, et le compte d'œuvres
+   passe en fait (`--t2`, mono) sur la même ligne de base. */
+#index-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  min-width: 0;
+}
 #index-head h2 {
-  font-family: var(--serif);
-  font-size: clamp(26px, 4vw, 40px);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-family: var(--display);
+  font-size: var(--t4);
+  font-weight: 500;
+}
+#index-count {
+  font-family: var(--mono);
+  font-size: var(--t2);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 #index-head-actions {
   display: flex;
@@ -856,11 +819,23 @@ body.cursor-view #scene:active {
 
 /* Une seule grille pour tout l'index : les salles sont des titres de pleine
    largeur, les œuvres circulent d'une salle à l'autre sans trou. */
+/* **Une grille à l'échelle réelle.** L'ancienne version posait chaque œuvre dans une
+   fenêtre 4:3 identique (`aspect-ratio: 4/3`, image en `contain`) : une huile de
+   100 × 100 cm et une aquarelle de 25 × 36 cm occupaient la même surface, et un portrait
+   laissait 60 % de papier mort. Ici la carte est large de `--plate` % de sa colonne,
+   c'est-à-dire de la largeur **réelle** de l'œuvre rapportée à la plus large du
+   catalogue ; sa hauteur suit son `aspect-ratio` intrinsèque. Deux œuvres ont donc des
+   surfaces dans le rapport exact de leurs dimensions (écart mesuré : 0 %).
+   `justify-content: flex-end` : les images se posent sur une ligne de pied et toutes les
+   méta d'une rangée partagent une seule ligne de base. */
 #index-body {
+  --cols: 3;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: var(--s5) var(--s5);
-  padding-top: var(--s5);
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  column-gap: var(--s5);
+  row-gap: var(--s7);
+  justify-items: start;
+  padding-top: var(--s6);
 }
 .index-room,
 .index-grid {
@@ -868,73 +843,59 @@ body.cursor-view #scene:active {
 }
 .index-room h3 {
   grid-column: 1 / -1;
-  font-family: var(--serif);
-  font-style: italic;
-  font-size: 20px;
+  font-family: var(--display);
+  font-size: var(--t4);
   font-weight: 500;
   color: var(--accent);
   margin-top: var(--s4);
 }
 .index-card {
-  margin-bottom: var(--s3);
-}
-.index-card {
+  /* Aucune carte blanche : ni fond, ni filet, ni ombre, ni fenêtre. L'image est l'objet.
+     La **légende** prend toute la colonne (les méta d'une rangée partagent donc une seule
+     ligne de base et ne se cassent plus en trois lignes sous une aquarelle de 25 cm) ;
+     c'est l'**image** qui garde l'échelle réelle, large de `--plate` % de la colonne. */
+  width: 100%;
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: var(--s2);
   padding: 0;
   border: 0;
   background: none;
   text-align: left;
   cursor: pointer;
-  font-family: var(--sans);
+  font-family: var(--mono);
 }
 .index-card .index-card-frame {
   display: block;
-  background: var(--paper);
-  border: 1px solid var(--line-soft);
-  transition: border-color var(--d-ui), background var(--d-ui);
-}
-/* Chaque carte est une fenêtre de même format : l'œuvre n'est jamais rognée
-   (contain), elle flotte dans la fenêtre. */
-.index-card .index-card-frame {
-  position: relative;
-  display: block;
-  aspect-ratio: 4 / 3;
+  width: calc(var(--plate, 100) * 1%);
 }
 .index-card img {
-  position: absolute;
-  inset: var(--s3);
-  width: auto;
+  display: block;
+  width: 100%;
   height: auto;
-  max-width: calc(100% - 2 * var(--s3));
-  max-height: calc(100% - 2 * var(--s3));
-  margin: auto;
+  max-width: none;
   border-radius: var(--r);
-  background: var(--paper);
-  transition: transform var(--d-ui) var(--e-out);
-}
-.index-card:hover .index-card-frame {
-  border-color: var(--accent);
+  transition: opacity var(--d-ui) var(--e-out);
 }
 .index-card:hover img {
-  transform: scale(1.015);
+  opacity: 0.88;
 }
 .index-card-title {
-  font-family: var(--serif);
-  font-size: 16px;
-  font-weight: 600;
+  font-family: var(--display);
+  font-size: var(--t3);
+  font-weight: 500;
+  line-height: 1.15;
   color: var(--ink);
-  margin-top: var(--s2);
+}
+.index-card:hover .index-card-title {
+  color: var(--accent);
 }
 .index-card-meta {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   font-size: var(--t2);
+  line-height: 1.35;
   color: var(--muted);
-  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ----------------------------------------------------------------------------
@@ -969,12 +930,10 @@ body.cursor-view #scene:active {
   text-align: center;
   color: #e8e4da;
   font-size: var(--t2);
-  letter-spacing: 0.02em;
 }
 #lb-title {
-  font-family: var(--serif);
+  font-family: var(--display);
   font-size: var(--t4);
-  font-style: italic;
   font-weight: 500;
 }
 #lb-meta {
@@ -1047,11 +1006,34 @@ body.cursor-view #scene:active {
 }
 #end-note {
   margin-bottom: var(--s4);
-  font-size: var(--t1);
-  font-weight: 500;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  font-size: var(--t2);
   color: var(--accent);
+}
+/* Le titre de l'écran de fin est annoncé par DESIGN.md §8 en `--t5` : la règle existe
+   avant l'élément, pour que le chantier qui le pose n'ait pas à réinventer la marche. */
+#end-title {
+  font-family: var(--display);
+  font-size: var(--t5);
+  font-weight: 400;
+  line-height: 1.05;
+  margin-bottom: var(--s4);
+}
+/* Rangée d'actions de l'écran de fin : cible de 44 px minimum, mais hauteur libre —
+   deux libellés de 22 caractères dans 358 px se cassent sur deux lignes, et un `height`
+   fixe les coupait. */
+#end-actions .btn {
+  height: auto;
+  min-height: 44px;
+  padding: var(--s2) var(--s4);
+}
+
+/* L'écran de fin est une surface pleine : la plaque de légende **s'efface** tant qu'il est
+   ouvert. Sans cela, « Fin de la visite » et les deux commandes se posaient sur les
+   flèches et sur « Index » (mesuré : 5 décisions concurrentes en 390 × 844, dont trois
+   inaccessibles sous le voile). On descend à 3. */
+#app:has(#end:not(.hidden)) #cartel {
+  opacity: 0;
+  pointer-events: none;
 }
 #end button {
   pointer-events: auto;
@@ -1066,10 +1048,10 @@ body.cursor-view #scene:active {
   width: 168px;
   height: auto;
   margin: 0 auto var(--s5);
-  border-radius: var(--r);
-  background: var(--paper);
-  padding: var(--s1);
-  border: 1px solid var(--line);
+  /* Plus de cadre dans un cadre : ni fond, ni filet, ni marge intérieure. */
+  border: 0;
+  padding: 0;
+  background: none;
 }
 #end-actions {
   justify-content: center;
@@ -1079,57 +1061,87 @@ body.cursor-view #scene:active {
 /* ----------------------------------------------------------------------------
    Entrée
    -------------------------------------------------------------------------- */
+/* ----------------------------------------------------------------------------
+   Entrée — une œuvre pleine largeur, le nom sur une ligne
+
+   L'ancienne entrée était le gabarit exact du « tasteful minimal » : wordmark centré en
+   capitales espacées, sous-titre en capitales à 0,3em, trio de vignettes bordées de
+   62 px, filet, bouton, paragraphe d'aide — sept objets centrés, dont deux disaient la
+   même chose. C'est ici que le « test du remplacement » était le plus cruel : on pouvait
+   échanger l'artiste sans rien changer à la page.
+
+   Décision : **une œuvre**, pas trois, en bandeau pleine largeur et **non rognée**
+   (`contain` : DESIGN.md interdit de rogner une œuvre) ; sous elle, un seul bloc aligné
+   sur la gouttière — le nom en didone à `--t5` **sur une ligne** aux deux formats, le
+   fait « huile et aquarelle » en mono, le filet de chargement de 240 px et une seule
+   commande. Le paragraphe d'aide et le sous-titre en capitales sont supprimés : la
+   plaque de la scène annonce déjà la salle et le toast dit quoi faire.
+   -------------------------------------------------------------------------- */
 #intro {
   position: absolute;
   inset: 0;
   z-index: 50;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: var(--bg);
+  overflow: hidden;
+  transition: opacity 460ms var(--e-out);
+}
+/* bandeau d'œuvre : c'est `main.ts` qui y verse les trois premières images ; seule la
+   première est montrée (`:not(:first-child)`). Le jour où C3 voudra en choisir une
+   autre, il suffit de changer l'index dans `main.ts`. */
+#intro-strip {
+  grid-row: 1;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  text-align: center;
-  background: var(--bg);
-  overflow-y: auto;
-  transition: opacity 460ms var(--e-out);
-}
-#intro-inner {
-  padding: var(--s7) var(--s5);
-}
-#intro-name {
-  font-family: var(--serif);
-  font-size: var(--t5);
-  font-weight: 500;
-  line-height: 1.05;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  margin-left: 0.14em;
-}
-#intro-tagline {
-  margin-top: var(--s3);
-  font-size: var(--t1);
-  font-weight: 500;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-#intro-strip {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  gap: var(--s3);
-  margin: var(--s7) 0 0;
+  padding: var(--gutter) var(--gutter) 0;
 }
 #intro-strip img {
-  height: 62px;
-  width: auto;
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* `contain` : l'œuvre entière, jamais rognée. La largeur du bandeau est pleine, la
+     hauteur disponible décide de la taille — une place de catalogue, pas une vignette. */
+  object-fit: contain;
+  /* L'œuvre, le nom et le filet de chargement partagent **un seul axe vertical**, la
+     gouttière de gauche : plus de composition centrée (le défaut de la version
+     précédente) ni de nom posé au milieu de rien. */
+  object-position: left center;
+  border: 0;
+  padding: 0;
   border-radius: var(--r);
-  background: var(--paper);
-  padding: 3px;
-  border: 1px solid var(--line-soft);
+  background: none;
+}
+#intro-strip img:not(:first-child) {
+  display: none;
+}
+#intro-inner {
+  grid-row: 2;
+  padding: var(--s5) var(--gutter) var(--s6);
+}
+#intro-name {
+  font-family: var(--display);
+  font-size: var(--t5);
+  font-weight: 400;
+  line-height: 1.05;
+  /* Une ligne, aux deux formats : plus de casse « ERIC » / « HOUVENAGEL » ni de
+     `margin-left` qui compensait l'interlettrage à la main. */
+  white-space: nowrap;
+  max-width: 100%;
+}
+#intro-tagline {
+  margin-top: var(--s2);
+  font-family: var(--mono);
+  font-size: var(--t2);
+  color: var(--muted);
 }
 #loader-bar {
-  width: 200px;
+  width: 240px;
+  max-width: 100%;
   height: 1px;
-  margin: var(--s6) auto var(--s3);
+  margin: var(--s5) 0 var(--s3);
   background: var(--line);
 }
 #loader-fill {
@@ -1141,36 +1153,18 @@ body.cursor-view #scene:active {
 #loader-text {
   font-size: var(--t2);
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
+/* La commande d'entrée est un `.btn` comme les autres (filet, `--t2`, 44 px). Le survol
+   ne s'inverse plus en aplat d'encre : c'était le seul bouton sombre du site, contre le
+   principe n°1. */
 #btn-enter {
-  margin-top: var(--s5);
-  padding: 15px var(--s6);
-  border: 1px solid var(--ink);
-  border-radius: var(--r);
-  background: transparent;
-  color: var(--ink);
-  font-family: var(--sans);
-  font-size: var(--t1);
-  font-weight: 500;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: background var(--d-ui), color var(--d-ui), border-color var(--d-ui);
-}
-#btn-enter:hover {
-  background: var(--ink);
-  color: var(--bg);
+  margin-top: var(--s4);
+  padding: 0 var(--s5);
 }
 #btn-enter:disabled {
   opacity: 0.35;
   cursor: wait;
-}
-#intro .hint {
-  max-width: 34ch;
-  margin: var(--s5) auto 0;
-  font-size: var(--t2);
-  line-height: 1.55;
-  color: var(--muted);
 }
 
 #nogl {
@@ -1259,34 +1253,23 @@ body.cursor-view #scene:active {
 @media (max-width: 720px) {
   :root {
     --gutter: var(--s4);
+    /* Le pas display est **le même token**, plus bas : il n'y a pas de sixième marche
+       mobile, seulement une valeur de `--t4` propre au pouce. C'est ce qui remplace les
+       `font-size: 20px` / `24px` en dur de la légende, de la fiche et de l'index. */
+    --t4: 20px;
   }
 
   #brand {
     top: var(--s4);
     gap: var(--s2);
   }
-  #brand-name {
-    font-size: 15.5px;
-  }
-  /* Cinq pastilles de 44 x 44 (maison + 1-4), sous le nom de l'artiste.
-     C'est le seul retour a l'entree : #brand est en pointer-events:none et n'est pas un
-     lien. 5 x 44 + 4 x 6 = 244 px sur les 358 disponibles a 390 px. */
-  #rooms-bar {
-    display: flex;
-    position: absolute;
-    top: 44px;
-    right: var(--gutter);
-    z-index: 10;
-    align-items: center;
-    gap: 6px;
-  }
+  /* La barre de salles est supprimée à tous les paliers : plus de cinq cercles de 44 px
+     empilés au-dessus de la plaque. La navigation mobile est **la plaque** (précédente,
+     suivante, index) — trois décisions, une seule navigation. Le compte « salle 1 / 4 »
+     de la légende dit où l'on se trouve, et l'index donne l'accès direct à toute œuvre. */
   #toast {
-    top: 96px;
+    top: 64px;
     max-width: min(86vw, 360px);
-  }
-  #cap-room {
-    font-size: 10px;
-    letter-spacing: 0.22em;
   }
   .nav-link {
     min-height: 44px;
@@ -1297,17 +1280,12 @@ body.cursor-view #scene:active {
     left: var(--gutter);
     right: var(--gutter);
     width: auto;
+    min-height: 0;
     bottom: max(12px, env(safe-area-inset-bottom));
-    padding: var(--s4);
+    padding: var(--s3);
     background: rgba(250, 247, 242, 0.94);
   }
 
-  #cap-title {
-    font-size: 20px;
-  }
-  #cap-meta {
-    font-size: 11px;
-  }
   /* 96 px de large pour 38,4 m = 2,5 px/m : un plan n'y est pas un plan, et il occupait
      84 px de hauteur dans la zone du pouce. La position se lit dans #cap-room. */
   #minimap {
@@ -1352,9 +1330,6 @@ body.cursor-view #scene:active {
   #panel-body {
     padding: var(--s5) var(--s4) var(--s7);
   }
-  #panel-title {
-    font-size: 24px;
-  }
   #panel-meta {
     grid-template-columns: 1fr;
   }
@@ -1372,25 +1347,16 @@ body.cursor-view #scene:active {
   #index-head {
     padding-top: var(--s4);
   }
-  #index-head h2 {
-    font-size: 24px;
-  }
   #index-head .nav-link {
     display: none;
   }
+  /* Une colonne : à 390 px, deux colonnes ramèneraient l'aquarelle de 25 × 36 à 43 px
+     de large — une vignette, c'est-à-dire exactement le défaut qu'on corrige. */
   #index-body {
-    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
-    gap: var(--s4) var(--s3);
-  }
-  .index-card img {
-    inset: var(--s2);
-    max-width: calc(100% - 2 * var(--s2));
-    max-height: calc(100% - 2 * var(--s2));
+    --cols: 1;
+    row-gap: var(--s6);
   }
 
-  #intro-strip img {
-    height: 50px;
-  }
   #end-thumb {
     width: 128px;
   }
@@ -1399,6 +1365,13 @@ body.cursor-view #scene:active {
   }
   .lb-btn.right {
     right: var(--s2);
+  }
+}
+
+/* Palier intermédiaire : deux colonnes d'index (1440 en a trois, le pouce une). */
+@media (min-width: 721px) and (max-width: 1099px) {
+  #index-body {
+    --cols: 2;
   }
 }
 

@@ -63,29 +63,40 @@ Règles d'usage :
 
 ---
 
-## 3. Typographie — cinq marches
+## 3. Typographie — deux familles, cinq marches
 
-Deux familles, **aucune autre**, et cinq tailles, **aucune autre**. L'état actuel utilise 22 tailles
-distinctes (9 → 58 px) : c'est la première cause de la sensation de « bricolage ».
+Deux familles, **aucune autre**, et cinq tailles, **aucune autre**. Elles remplacent 22 tailles
+(9 → 58 px) et deux familles chargées en six fichiers, dont un italique.
 
-| Marche | Token | Taille | Famille / graisse | Usage (liste fermée) |
+| Famille | Rôle | Graisses chargées |
+|---|---|---|
+| `--display` — **Bodoni Moda** (didone à fort contraste) | les **noms propres** : artiste, titres d'œuvre, salles, titres d'écran | 400 et 500 (variable, un seul fichier latin) |
+| `--mono` — **IBM Plex Mono** | les **faits** : année, technique, dimensions, salle, compte, labels, commandes, corps | 400 et 500 |
+
+| Marche | Token | Taille | Famille / graisse | Usages (liste fermée) |
 |---|---|---|---|---|
-| 1 | `--t1` | **10 px** / 0.22em, capitales | Inter 500 | labels : salle, compte d'œuvre, méta de grille, lien Index |
-| 2 | `--t2` | **12.5 px** / 1.45 | Inter 400 | valeurs de méta, sous-titre de marque, hints |
-| 3 | `--t3` | **15 px** / 1.62 | Inter 400 | description de la fiche, corps de l'index |
-| 4 | `--t4` | **24 px** / 1.1 | Fraunces 500 *italique* (légende) ou 600 (titre de fiche) | titre d'œuvre dans la légende, titre de la fiche, titre de salle dans l'index |
-| 5 | `--t5` | `clamp(38px, 6.4vw, 88px)` / 1.05 | Fraunces 500, capitales + 0.14em | wordmark de l'intro, titre de l'écran de fin |
+| 1 | `--t1` | **10 px** / `+0.22em`, capitales | mono 500 | **deux rôles, pas trois** : label de salle (`#cap-room`), labels de méta (`#panel-meta dt`) |
+| 2 | `--t2` | **12.5 px** / 1.45 | mono 400 (500 pour un label de commande) | faits et valeurs de méta, **toutes les commandes** (boutons, liens de navigation), hints, toast, filet de chargement, compte d'œuvres, légende de l'écran de fin |
+| 3 | `--t3` | **15 px** / 1.62 | mono 400 (Bodoni 500 pour le titre de carte) | **corps de texte** : description de la fiche, texte de l'artiste, titre de carte d'index, nom de marque |
+| 4 | `--t4` | **24 px** / 1.12 — `20 px` sous 720 px | display 500 | titres : légende, fiche, salle d'index, en-tête d'index, œuvre en grand |
+| 5 | `--t5` | `clamp(38px, 6.4vw, 88px)` / 1.05 | display 400 | wordmark d'entrée, titre de l'écran de fin |
 
 Détails qui font la différence :
 
-- **Le serif porte les noms propres, l'inter porte les faits.** Un titre d'œuvre ne passe jamais
-  en sans ; une année ne passe jamais en serif.
-- **L'italique Fraunces est réservé à la légende et au nom de salle.** Jamais dans la fiche
-  (où le titre est en romain 600) — la fiche est un document, pas une légende.
-- **Interlettrage :** capitales `+0.22em` (jamais en dessous de `+0.18em`), serif display `-0.005em`,
-  corps `0`. Aucune autre valeur.
+- **Le didone porte les noms propres, la mono porte les faits.** Un titre d'œuvre ne passe jamais
+  en mono ; une année ne passe jamais en didone. (C'est la règle d'origine, avec deux familles qui
+  ne sont plus celles du gabarit génératif.)
+- **Aucun italique, nulle part.** Il coûtait un fichier de plus et faisait un troisième registre
+  dans la même vue (« jamais l'italique + les capitales + le display ensemble »).
+- **Capitales espacées : deux rôles seulement.** Tout le reste est en bas de casse. Un `.nav-link`
+  est une commande (`--t2`, bas de casse), pas un label.
+- **Interlettrage : trois valeurs.** `+0.22em` (capitales des deux rôles ci-dessus), `-0.005em`
+  (didone display), `0` (mono, tout le reste). Aucune autre.
+- **Le pas display est fluide, pas dédoublé.** Sous 720 px, `--t4` vaut 20 px : c'est une valeur
+  du **même** token, pas une sixième marche ni un `font-size` en dur.
 - **Chiffres tabulaires obligatoires** pour tout compteur (`font-variant-numeric: tabular-nums`).
-- `font-weight` maximum : 600. Aucun 700, aucun faux gras.
+- `font-weight` : 400 ou 500, **jamais au-dessus** — un 600 serait synthétique (seules 400 et 500
+  sont chargées). Aucun faux gras.
 
 ---
 
@@ -179,8 +190,8 @@ Hiérarchie d'attention autorisée, du plus fort au plus faible :
 | Amas — marge au bord | 32 px | 16 px |
 | Flèche préc./suiv. | 36 × 36 px | 44 × 44 px |
 | Filet de progression | 1 px, haut, largeur = progression | idem |
-| Titre de légende | 24 px | 20 px |
-| Méta | 12.5 px | 10.5 px |
+| Titre de légende | 24 px (`--t4`) | 20 px (`--t4`) |
+| Méta | 12.5 px (`--t2`) | 12.5 px (`--t2`) |
 | Fiche — largeur | 420 px | 100 % (feuille) |
 | Fiche — image | bord à bord, rayon 0 | bord à bord |
 | Fiche — actions | 1 rangée : 1 plein + 1 filet | 1 rangée |
@@ -190,16 +201,22 @@ Hiérarchie d'attention autorisée, du plus fort au plus faible :
 
 ## 8. Écrans
 
-- **Intro** : wordmark `--t5` capitales espacées, une ligne `--t2` sous le nom, filet de chargement
-  1 px de 240 px de large, bouton d'entrée en filet 1 px (pas d'aplat), hint `--t1`.
-  Les trois aperçus restent, en 56 px de haut, sans rayon, sans bordure.
+- **Intro** : **une œuvre**, seule, en bandeau pleine largeur et **non rognée** (`object-fit:
+  contain`, alignée sur la gouttière) ; sous elle, le nom en didone `--t5` **sur une ligne**, le
+  fait « huile et aquarelle » en `--t2`, le filet de chargement 1 px de 240 px et **une** commande
+  d'entrée en filet. Pas de trio de vignettes, pas de sous-titre en capitales, pas de paragraphe
+  d'aide : la plaque de la scène et le toast disent quoi faire.
 - **Scène** : chrome minimal (voir §7). Les œuvres portent la lumière (voir `audit-3d.md`).
 - **Fiche** : barre de titre 52 px (`← Galerie` / `×`), image bord à bord, kicker + navigation,
   titre `--t4` 600, grille de méta 2 × 2 avec filets, description `--t3`, actions sur une rangée.
-- **Index** : fond `--bg`, titre de salle `--t4` italique accent, grille de cartes sans rayon ni
-  ombre, image **non rognée** (`object-fit: contain` sur fond `--paper`), titre + méta.
+- **Index** : fond `--bg`, titre de salle `--t4` accent, **grille à l'échelle réelle** — la largeur
+  d'une planche se déduit de la surface réelle de l'œuvre et de son format, donc les surfaces
+  rendues sont dans le rapport des surfaces réelles ; la légende prend la colonne, l'image garde
+  l'échelle. Trois colonnes à 1440, une au pouce. Zéro carte blanche, zéro fenêtre 4:3, méta sur
+  une ligne de base par rangée.
 - **En grand** : fond `#181a1e`, image sans rayon, légende `--t2`, flèches en cercle filet.
-- **Fin** : miniature 168 px sans rayon, kicker `--t1`, titre `--t5`, deux commandes.
+- **Fin** : miniature 168 px sans cadre, note en `--t2`, titre `--t5` (règle `#end-title` déjà en
+  place), deux commandes ; la plaque de légende s'efface tant que l'écran est ouvert.
 
 ---
 
@@ -225,9 +242,10 @@ Tokens à créer dans `src/style.css` (remplacent les valeurs en dur) :
   /* couleur */
   --bg: #faf7f2; --paper: #fffdf9; --ink: #20242a;
   --muted: #6f6a60; --accent: #33566e; --line: #ddd5c7;
-  /* typo */
-  --serif: 'Fraunces', Georgia, serif; --sans: 'Inter', system-ui, sans-serif;
-  --t1: 10px; --t2: 12.5px; --t3: 15px; --t4: 24px;
+  /* typo — Bodoni Moda + IBM Plex Mono, jamais d'italique */
+  --display: 'Bodoni Moda', 'Times New Roman', serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --t1: 10px; --t2: 12.5px; --t3: 15px; --t4: 24px; /* --t4: 20px sous 720px */
   --t5: clamp(38px, 6.4vw, 88px);
   /* espace */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px;
