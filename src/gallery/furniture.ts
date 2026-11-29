@@ -98,9 +98,20 @@ export function pedestalPlacements(layout: Layout): PedestalSpot[] {
   return out;
 }
 
-/** Console du mur du nom (sas) : plateau, pieds fuselés, livres, coupe. */
+/**
+ * Console du mur du nom (sas) : plateau, pieds fuselés, livres, coupe.
+ *
+ * **Décalée de 2,9 m sur la gauche (C1).** Depuis que la quatrième salle est rétablie
+ * (bd7af80), le mur sud du sas porte la **baie des Architectures** : centrée en x = 0, la
+ * console bouchait le passage. Mesuré au banc de C1 (`c1-sweep.mjs`) : la caméra du
+ * parcours guidé passait *dans* le collider (distance 0,00 m) en t = 0,74 — entre la
+ * dernière toile des Figures et la première des Architectures — et de nouveau en
+ * t = 0,96 sur le retour au centre du sas. La baie fait 2,60 m, la console 1,80 m : elle
+ * laisse désormais 0,70 m entre son bord et le montant, et le bandeau du nom
+ * (2,90 m de large, à 3,45 m de haut) reste au-dessus du passage.
+ */
 export function consoleSpec(_layout: Layout): { x: number; z: number } {
-  return { x: 0, z: SAS_HALF - WALL_T / 2 - 0.32 };
+  return { x: -2.9, z: SAS_HALF - WALL_T / 2 - 0.32 };
 }
 
 /** Tous les colliders du mobilier, dans le repère monde (pour Rapier). */
