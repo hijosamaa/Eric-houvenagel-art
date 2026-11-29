@@ -26,14 +26,14 @@
 | ID | Chantier | État | Sous-session | Gain attendu |
 |---|---|---|---|---|
 | C0 | Réparer avant d'embellir (bugs + a11y) | **lancé** | `c0-fiabilite` (port 5201) | 5 % — conditionne la démonstration |
-| C1 | Cadrage et échelle de l'œuvre | **lancé** | `c1-cadrage` (port 5202) | 40 % |
+| C1 | Cadrage et échelle de l'œuvre | **fusionné** (`babc54b`) | `c1-cadrage` | 40 % |
 | C2 | Lumière, matière, cartel | **lancé** | `c2-lumiere` (port 5203) | 25 % |
 | C3 | Contenu et voix de l'artiste | **lancé** | `c3-contenu` (port 5204) | 20 % |
-| C4 | Typographie et identité | **à lancer après C1** | `c4c5-typo-chrome` (port 5205) | 10 % |
-| C5 | Chrome restant (2 documents, index, mobile) | **à lancer après C1** | `c4c5-typo-chrome` | ≤ 5 % |
+| C4 | Typographie et identité | **lancé** | `c4c5-typo-chrome` (port 5205) | 10 % |
+| C5 | Chrome restant (2 documents, index, mobile) | **lancé** | `c4c5-typo-chrome` | ≤ 5 % |
 
-C4/C5 est volontairement tenu après C1 : le rapport exige que la typographie soit faite « une fois le
-cadrage figé », pour ne pas retoucher deux fois l'intro et l'index.
+C4/C5 a été lancé une fois C1 fusionné, comme le veut le rapport (« une fois le cadrage figé »).
+Sa consigne inclut un rebase sur `main` avant l'audit final, pour absorber les autres fusions.
 
 ## Arbitrages
 
@@ -69,3 +69,15 @@ cadrage figé », pour ne pas retoucher deux fois l'intro et l'index.
   C4/C5 `c4c5-typo-chrome` reste à lancer après la fusion de C1, comme le prévoit l'ordre.
   Aucune sous-session ne merge : les fusions dans `main` sont faites par la session principale,
   dans l'ordre C0 → C1 → C2 → C3 → C4/C5, avec re-mesure avant chaque fusion.
+
+- **29/11 — C1 fusionné** (`babc54b`). Recul par œuvre : 0,62 à 2,23 m en desktop, 1,03 à 2,44 m en
+  mobile ; arrêt en 3/4 (11/15/17°) ; focale portrait 64° au lieu de 78° ; aucun cadre tranché aux
+  deux formats. Effet mesuré sur l'aquarelle de 32×40 cm : 104×130 px (1,0 %) → 329×427 px (10,9 %)
+  à 0,89 m. Points laissés ouverts par C1, à traiter plus tard : franchissement de baie à 0,17 m d'un
+  montant (préexistant), banc frôlé à 0,37 m dans la salle Figures (préexistant), jour entre cadres
+  élargi (0,40 → 0,55 m) par la règle « aucun voisin tranché ». La console du sas a été décalée en
+  `x = −2,9` (`furniture.ts`) : elle bouchait la baie des Architectures et le parcours passait dans
+  son collider — **à conserver en fusionnant C2**, qui possède ce fichier.
+- **29/11 — C4/C5 lancé** (session `32e99867`, port 5205) : deux familles maximum, sortie d'Inter
+  pour les labels, huit tailles hors échelle ramenées aux cinq marches, alignement des deux documents
+  sans les fusionner, grille d'index à l'échelle réelle. Consigne de rebase sur `main` avant audit.
