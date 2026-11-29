@@ -11,7 +11,12 @@
     <meta property="og:title" content="Eric Houvenagel — Galerie virtuelle" />
     <meta property="og:description" content="Galerie 3D des tableaux d'Eric Houvenagel (huile &amp; aquarelle)." />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="" />
+    <meta property="og:image" content="https://eric-houvenagel.vercel.app/og/eric-houvenagel-1200x630.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Marina bleue, huile sur lin, Eric Houvenagel" />
+    <meta property="og:url" content="https://eric-houvenagel.vercel.app/" />
+    <meta property="og:locale" content="fr_FR" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#faf7f2" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -46,9 +51,9 @@
         <div id="cartel-progress" aria-hidden="true"><div id="progress-fill"></div></div>
 
         <div id="cartel-grid">
-          <div id="caption">
+          <div id="caption" aria-live="polite">
             <p id="cap-room"></p>
-            <h1 id="cap-title">Galerie</h1>
+            <p id="cap-title">Galerie</p>
             <p id="cap-meta"></p>
             <!-- C3 : depuis la scène, la page de l'artiste et son contact, en un clic. -->
             <button id="btn-artist" class="c3-cartel-link" type="button">L'artiste, le contact</button>
@@ -79,6 +84,7 @@
         role="dialog"
         aria-modal="false"
         aria-hidden="true"
+        inert
         aria-label="Fiche de l’œuvre"
       >
         <div id="panel-bar">
@@ -127,7 +133,14 @@
         </div>
       </aside>
 
-      <div id="index-overlay" class="hidden" role="dialog" aria-modal="true" aria-label="Index des œuvres">
+      <div
+        id="index-overlay"
+        class="hidden"
+        role="dialog"
+        aria-modal="false"
+        aria-hidden="true"
+        aria-label="Index des œuvres"
+      >
         <div id="index-head">
           <div id="index-title">
             <h2>L'index des œuvres</h2>
@@ -144,7 +157,14 @@
         <div id="index-body"></div>
       </div>
 
-      <div id="lightbox" class="hidden" role="dialog" aria-modal="true" aria-label="Œuvre en grand">
+      <div
+        id="lightbox"
+        class="hidden"
+        role="dialog"
+        aria-modal="false"
+        aria-hidden="true"
+        aria-label="Œuvre en grand"
+      >
         <figure>
           <img id="lightbox-img" alt="" sizes="92vw" decoding="async" />
           <figcaption><strong id="lb-title"></strong><span id="lb-meta"></span></figcaption>

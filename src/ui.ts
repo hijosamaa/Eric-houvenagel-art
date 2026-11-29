@@ -165,12 +165,154 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
   const intro = $('intro');
   const indexOverlay = $('index-overlay');
   const endOverlay = $('end');
+  const appEl = document.getElementById('app');
   let toastTimer: number | undefined;
   let works: PlacedWork[] = [];
   let lbId: string | null = null;
   let zoom = 1;
-  /** Élément qui avait le focus avant l'ouverture de la fiche (restitution à la fermeture). */
-  let lastFocus: HTMLElement | null = null;
+  /**
+   * Focus rendu à la fermeture, par dialogue. La fiche, l'index et la visionneuse
+   * s'ouvrent depuis des points différents : un seul `lastFocus` partagé rendait le
+   * focus au mauvais endroit quand deux dialogues s'enchaînaient.
+   */
+  const focusOrigin = new Map<HTMLElement, HTMLElement | null>();
+  /** Durée du fondu des overlays (--d-ui) : le masquage attend la fin de la transition. */
+  const FADE_MS = 240;
+  /** Jeton de fermeture : une réouverture pendant le fondu annule le masquage. */
+  const fadeSeq = new WeakMap<HTMLElement, number>();
+
+  function restoreFocus(dialog: HTMLElement): void {
+    const origin = focusOrigin.get(dialog) ?? null;
+    focusOrigin.delete(dialog);
+    if (origin && document.contains(origin) && !origin.closest('[inert]')) {
+      origin.focus({ preventScroll: true });
+    }
+  }
+
+  /**
+   * Dialogue au premier plan : lui seul est modal, lui seul reçoit le focus. Un overlay en
+   * cours de fermeture (`is-closing`) ne l'est plus : sinon le fond restait inerte 240 ms
+   * de trop et `aria-modal` mentait pendant tout le fondu.
+   */
+  function isForeground(el: HTMLElement): boolean {
+    return !el.classList.contains('hidden') && !el.classList.contains('is-closing');
+  }
+
+  function topDialog(): HTMLElement | null {
+    if (isForeground(lightbox)) return lightbox;
+    if (isForeground(indexOverlay)) return indexOverlay;
+    if (panel.classList.contains('open')) return panel;
+    return null;
+  }
+
+  /**
+   * Un dialogue ouvert rend le reste inerte : les six contrôles de la fiche restaient
+   * atteignables au clavier derrière `aria-hidden`, et `#index-overlay` annonçait un
+   * piège de focus qui n'existait pas. `inert` retire le fond de l'ordre de tabulation
+   * **et** de l'arbre d'accessibilité ; `aria-modal` suit l'état réel (jamais retiré,
+   * sinon l'attribut ment au balisage).
+   */
+  function syncModality(): void {
+    const top = topDialog();
+    if (appEl) {
+      for (const child of Array.from(appEl.children)) {
+        if (child === top) child.removeAttribute('inert');
+        else if (top) child.setAttribute('inert', '');
+        else child.removeAttribute('inert');
+      }
+    }
+    document.getElementById('scroll-spacer')?.toggleAttribute('inert', top !== null);
+    for (const dialog of [panel, indexOverlay, lightbox]) {
+      const isTop = dialog === top;
+      dialog.setAttribute('aria-modal', isTop ? 'true' : 'false');
+      if (isTop) dialog.removeAttribute('aria-hidden');
+      else dialog.setAttribute('aria-hidden', 'true');
+      if (dialog === panel) {
+        // fiche fermée : ses contrôles ne doivent plus être tabulables du tout
+        if (isTop) dialog.removeAttribute('inert');
+        else dialog.setAttribute('inert', '');
+      }
+    }
+  }
+
+  /** Ferme le piège : Tab ne sort pas du dialogue ouvert. */
+  function trapTab(e: KeyboardEvent): void {
+    if (e.key !== 'Tab') return;
+    const dialog = topDialog();
+    if (!dialog) return;
+    const focusables = [
+      ...dialog.querySelectorAll<HTMLElement>(
+        'a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden');
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !dialog.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !dialog.contains(active))) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+  window.addEventListener('keydown', trapTab);
+
+  /** Apparition d'un overlay : fondu de 240 ms, contenu de 8 px vers le haut. */
+  function showOverlay(el: HTMLElement): void {
+    // `showEnd` est appelé à chaque image : sans ce garde, chaque frame relançait le fondu.
+    if (el.classList.contains('is-open') && !el.classList.contains('is-closing')) return;
+    fadeSeq.set(el, (fadeSeq.get(el) ?? 0) + 1);
+    el.classList.remove('hidden', 'is-closing');
+    void el.offsetWidth; // force le reflow, sinon la transition ne part pas
+    el.classList.add('is-open');
+  }
+
+  /** Disparition : la classe de fermeture joue le fondu, le masquage attend la fin. */
+  function hideOverlay(el: HTMLElement): void {
+    if (el.classList.contains('hidden') || el.classList.contains('is-closing')) return;
+    const seq = (fadeSeq.get(el) ?? 0) + 1;
+    fadeSeq.set(el, seq);
+    el.classList.remove('is-open');
+    el.classList.add('is-closing');
+    window.setTimeout(() => {
+      if (fadeSeq.get(el) !== seq) return;
+      el.classList.add('hidden');
+      el.classList.remove('is-closing');
+    }, FADE_MS);
+  }
+
+  /** Ouvre l'index : focus sur la fermeture, fond inerte, `aria-modal` à jour. */
+  function openIndexOverlay(): void {
+    const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // La fiche passe au second plan : son origine de focus n'est plus joignable.
+    closePanelOverlay();
+    showOverlay(indexOverlay);
+    syncModality();
+    const target = $('index-close');
+    const usable = origin && document.contains(origin) && !origin.closest('[inert]') ? origin : null;
+    focusOrigin.set(indexOverlay, usable ?? $('btn-index'));
+    target.focus({ preventScroll: true });
+  }
+
+  function closeIndexOverlay(): void {
+    if (indexOverlay.classList.contains('hidden')) return;
+    hideOverlay(indexOverlay);
+    syncModality();
+    restoreFocus(indexOverlay);
+  }
+
+  function closePanelOverlay(): void {
+    if (!panel.classList.contains('open')) return;
+    panel.classList.remove('open');
+    document.getElementById('app')?.classList.remove('panel-open');
+    syncModality();
+    restoreFocus(panel);
+    // main.ts doit le savoir : c'est lui qui retire `?w=` de l'URL (et `closePanel()`
+    // est idempotent, donc l'appel en retour ne boucle pas).
+    cb.onClosePanel();
+  }
 
   // Le bandeau d'entrée montre la première œuvre en grand, mais `sizes` a été posé par
   // main.ts pour l'ancien trio de vignettes (96 px) : une image responsive sans largeur
@@ -195,34 +337,24 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
   $('btn-free').addEventListener('click', cb.onFreeToggle);
   $('btn-enter').addEventListener('click', cb.onEnter);
   $('btn-index').addEventListener('click', () => {
-    if (indexOverlay.classList.contains('hidden')) {
-      indexOverlay.classList.remove('hidden');
-      panel.classList.remove('open');
-    } else {
-      indexOverlay.classList.add('hidden');
-    }
+    if (indexOverlay.classList.contains('hidden')) openIndexOverlay();
+    else closeIndexOverlay();
   });
-  $('index-close').addEventListener('click', () => indexOverlay.classList.add('hidden'));
-  $('panel-close').addEventListener('click', () => {
-    panel.classList.remove('open');
-    cb.onClosePanel();
-  });
+  $('index-close').addEventListener('click', closeIndexOverlay);
+  $('panel-close').addEventListener('click', closePanelOverlay);
   $('panel-prev').addEventListener('click', cb.onPrev);
   $('panel-next').addEventListener('click', cb.onNext);
   $('panel-zoom').addEventListener('click', cb.onZoom);
   $('panel-index').addEventListener('click', () => {
-    panel.classList.remove('open');
+    // La fiche se ferme : main.ts retire `?w=` de l'URL avant que l'index s'ouvre.
     cb.onClosePanel();
-    indexOverlay.classList.remove('hidden');
+    openIndexOverlay();
   });
-  $('panel-back').addEventListener('click', () => {
-    panel.classList.remove('open');
-    cb.onClosePanel();
-  });
+  $('panel-back').addEventListener('click', closePanelOverlay);
   ($('panel-img') as HTMLImageElement).addEventListener('click', cb.onZoom);
   $('lb-close').addEventListener('click', (e) => {
     e.stopPropagation();
-    lightbox.classList.add('hidden');
+    closeLightboxOverlay();
   });
   $('lb-prev').addEventListener('click', (e) => {
     e.stopPropagation();
@@ -232,7 +364,7 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
     e.stopPropagation();
     cb.onNext();
   });
-  lightbox.addEventListener('click', () => lightbox.classList.add('hidden'));
+  lightbox.addEventListener('click', () => closeLightboxOverlay());
   $('end-restart').addEventListener('click', cb.onEndRestart);
   $('end-index').addEventListener('click', cb.onEndIndex);
 
@@ -309,8 +441,16 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
     lbImg.alt = p.work.title;
     $('lb-title').textContent = p.work.title;
     $('lb-meta').textContent = metaLine(p.work);
-    lightbox.classList.remove('hidden');
-    ($('lb-close') as HTMLButtonElement).focus();
+    if (!isForeground(lightbox)) {
+      // origine du focus : c'est « Voir en grand » de la fiche (focus rendu à la fermeture)
+      focusOrigin.set(
+        lightbox,
+        document.activeElement instanceof HTMLElement ? document.activeElement : null,
+      );
+    }
+    showOverlay(lightbox);
+    syncModality();
+    ($('lb-close') as HTMLButtonElement).focus({ preventScroll: true });
   }
 
   // ---------- C3 : rendu des blocs de contenu ----------
@@ -538,6 +678,16 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
   // C3 : le document de l'artiste arrive après le premier rendu (il ne bloque pas la 3D).
   void loadArtist();
 
+  function closeLightboxOverlay(): void {
+    if (lightbox.classList.contains('hidden')) return;
+    hideOverlay(lightbox);
+    lbId = null;
+    syncModality();
+    restoreFocus(lightbox);
+  }
+
+  syncModality();
+
   return {
     setCaption(title, meta) {
       const t = $('cap-title');
@@ -590,12 +740,14 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
     setProgressBar(t) {
       $('progress-fill').style.width = `${Math.round(t * 100)}%`;
     },
-    toast(msg, ms = 6000) {
+    toast(msg, ms = 4000) {
       const t = $('toast');
       t.textContent = msg;
       t.classList.add('show');
       window.clearTimeout(toastTimer);
-      toastTimer = window.setTimeout(() => t.classList.remove('show'), ms);
+      // 4 s au maximum : un message qui reste 8 ou 9 s encombre le haut de l'écran au
+      // moment précis où l'on découvre la navigation.
+      toastTimer = window.setTimeout(() => t.classList.remove('show'), Math.min(ms, 4000));
     },
     hideToast() {
       window.clearTimeout(toastTimer);
@@ -657,7 +809,9 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
           card.appendChild(t);
           card.appendChild(m);
           card.addEventListener('click', () => {
-            indexOverlay.classList.add('hidden');
+            // Fermeture par le même chemin que les autres : sinon le fond restait inerte
+            // et le focus ne revenait nulle part.
+            closeIndexOverlay();
             onPick(p);
           });
           grid.appendChild(card);
@@ -674,10 +828,10 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
       }
     },
     openIndex() {
-      indexOverlay.classList.remove('hidden');
+      openIndexOverlay();
     },
     closeIndex() {
-      indexOverlay.classList.add('hidden');
+      closeIndexOverlay();
     },
     indexIsOpen: () => !indexOverlay.classList.contains('hidden'),
     openPanel(p) {
@@ -696,22 +850,24 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
       $('cap-title').textContent = p.work.title;
       $('cap-meta').textContent = metaLine(p.work);
       panel.scrollTop = 0;
-      lastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      // focus rendu : seulement si le panneau n'était pas déjà ouvert (prev/next le garde)
+      const alreadyOpen = panel.classList.contains('open');
+      if (!alreadyOpen) {
+        focusOrigin.set(
+          panel,
+          document.activeElement instanceof HTMLElement ? document.activeElement : null,
+        );
+      }
       panel.classList.add('open');
-      panel.removeAttribute('aria-hidden');
-      panel.setAttribute('aria-modal', 'true');
       document.getElementById('app')?.classList.add('panel-open');
+      syncModality();
       // Le focus entre dans la fiche : au clavier, elle restait un panneau fantôme qu'on
       // tabulait sans jamais y être (les 6 contrôles étaient atteignables fiche fermée).
       ($('panel-close') as HTMLButtonElement).focus({ preventScroll: true });
     },
     closePanel() {
-      panel.classList.remove('open');
-      panel.setAttribute('aria-hidden', 'true');
-      panel.removeAttribute('aria-modal');
-      document.getElementById('app')?.classList.remove('panel-open');
-      if (lastFocus && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
-      lastFocus = null;
+      if (panel.classList.contains('open')) closePanelOverlay();
+      else syncModality();
     },
     panelIsOpen: () => panel.classList.contains('open'),
     openLightbox(p) {
@@ -730,14 +886,15 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
       applyZoom();
     },
     closeLightbox() {
-      lightbox.classList.add('hidden');
-      lbId = null;
+      closeLightboxOverlay();
     },
     lightboxIsOpen: () => !lightbox.classList.contains('hidden'),
     showEnd(v) {
-      endOverlay.classList.toggle('hidden', !v);
-      // C3 : la vignette arbitraire (dernière œuvre du parcours) est remplacée par le plan
-      // des salles ; les trois issues sont déjà dans le document.
+      // C0 : la fin passe par le même mécanisme de dialogue que la fiche et l'index
+      // (fondu, fond inerte, focus rendu). C3 en a retiré la vignette arbitraire : elle
+      // est remplacée par le plan des salles, et les trois issues sont dans le document.
+      if (v) showOverlay(endOverlay);
+      else hideOverlay(endOverlay);
       if (v) renderEndPlan();
     },
     endIsOpen: () => !endOverlay.classList.contains('hidden'),
@@ -747,12 +904,14 @@ export function initUI(cb: UICallbacks, baseUrl: string): UI {
       ($('btn-enter') as HTMLButtonElement).disabled = !done;
     },
     veil(during) {
+      // 240 ms à l'aller comme au retour (--d-ui) : le voile monte à 0,8, on bascule
+      // dessous, puis il redescend — plus de flash de papier plein écran.
       const v = $('veil');
       v.classList.add('on');
       window.setTimeout(() => {
         during();
-        window.setTimeout(() => v.classList.remove('on'), 140);
-      }, 180);
+        window.setTimeout(() => v.classList.remove('on'), FADE_MS);
+      }, FADE_MS);
     },
     setEmpty(message) {
       // Base sans œuvre publiée : sans ce garde-fou, la barre restait à « Chargement de la

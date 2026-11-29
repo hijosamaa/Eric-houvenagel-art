@@ -18,6 +18,46 @@ import { createPost, type PostPipeline } from './gallery/post';
 
 import { initUI, metaLine, type IndexGroup, setResponsiveImg, pickUrl, webpSupported } from './ui';
 
+/**
+ * État du boot. Le bouton d'entrée de l'intro sert aussi de « Réessayer » après un échec
+ * de `works.json` : sans cela, un 404 ou un JSON invalide laissait « Chargement de la
+ * galerie… » et un bouton grisé pour toujours.
+ */
+let bootState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
+/** Le boot peut être rejoué par « Réessayer » : les analytics ne s'injectent qu'une fois. */
+let analyticsInjected = false;
+
+/** Message d'échec + action de relance, dans l'écran d'entrée déjà en place. */
+function showLoadError(message: string): void {
+  const fill = document.getElementById('loader-fill');
+  const text = document.getElementById('loader-text');
+  const enter = document.getElementById('btn-enter') as HTMLButtonElement | null;
+  if (fill) fill.style.width = '100%';
+  if (text) {
+    text.textContent = message;
+    text.setAttribute('role', 'alert');
+  }
+  if (enter) {
+    enter.disabled = false;
+    enter.textContent = 'Réessayer';
+  }
+}
+
+function clearLoadError(): void {
+  document.getElementById('loader-text')?.removeAttribute('role');
+}
+
+/** `works.json` : 404, JSON invalide ou forme inattendue lèvent — jamais une promesse nue. */
+async function loadWorks(base: string): Promise<GalleryData> {
+  const res = await fetch(`${base}data/works.json`);
+  if (!res.ok) throw new Error(`works.json — HTTP ${res.status} ${res.statusText}`);
+  const data = (await res.json()) as GalleryData;
+  if (!data || !Array.isArray(data.works) || !Array.isArray(data.rooms)) {
+    throw new Error('works.json — structure inattendue');
+  }
+  return data;
+}
+
 async function boot(): Promise<void> {
   const base = import.meta.env.BASE_URL;
   const canvasEl = document.getElementById('scene');
@@ -35,16 +75,30 @@ async function boot(): Promise<void> {
   }
 
   // Analytics Vercel uniquement en prod (dynamic import : le serveur dev ne charge
-  // ni ne sert aucun script analytics).
-  if (import.meta.env.PROD) {
+  // ni ne sert aucun script analytics). Une seule fois : le boot est rejouable.
+  if (import.meta.env.PROD && !analyticsInjected) {
+    analyticsInjected = true;
     const { inject } = await import('@vercel/analytics');
     inject();
     const { injectSpeedInsights } = await import('@vercel/speed-insights');
     injectSpeedInsights();
   }
 
-  const res = await fetch(`${base}data/works.json`);
-  const data = (await res.json()) as GalleryData;
+  bootState = 'loading';
+  let data: GalleryData;
+  try {
+    data = await loadWorks(base);
+  } catch (err) {
+    // Aucun loader infini : un message explicite et une action de relance.
+    console.error('[galerie] chargement des œuvres impossible', err);
+    bootState = 'error';
+    showLoadError(
+      'Le catalogue des œuvres n’a pas pu être chargé. Vérifiez votre connexion, puis réessayez.',
+    );
+    return;
+  }
+  clearLoadError();
+  bootState = 'ready';
   // `?dup=N` : outil de mise en scène (jamais en prod) pour préfigurer une trentaine
   // d'œuvres. Les copies sont **réparties en tourniquet** sur les salles, sinon elles
   // s'empilent dans la première et l'on juge une salle de 50 m au lieu d'une suite
@@ -175,7 +229,7 @@ async function boot(): Promise<void> {
   const minimap = new Minimap(document.getElementById('minimap') as HTMLElement, layout);
 
   let panelWork: PlacedWork | null = null;
-  let panelTravelUntil = 0; // F1 : le panneau reste ouvert pendant le trajet caméra programmatique
+  const panelEl = document.getElementById('panel');
   let loaded = 0;
   let entered = false;
   let toastDismissed = false;
@@ -233,10 +287,7 @@ async function boot(): Promise<void> {
     const idx = navTarget ?? focusedIdx ?? (beforeFirst ? -1 : currentIndex());
     if (dir === 1 && idx >= ps.length - 1) {
       navTarget = null;
-      if (ui.panelIsOpen()) {
-        ui.closePanel();
-        panelWork = null;
-      }
+      if (ui.panelIsOpen()) closePanel();
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior: controls.reduced ? 'auto' : 'smooth' });
       return;
     }
@@ -266,17 +317,59 @@ async function boot(): Promise<void> {
     step(dir);
   }
 
-  function focusWork(p: PlacedWork): void {
+  function focusWork(p: PlacedWork, snap = false): void {
     panelWork = p;
     focusedIdx = layout.placed.indexOf(p);
-    if (controls.mode === 'guided' && Math.abs(controls.currentT() - p.scrollT) > 0.012) {
-      panelTravelUntil = performance.now() + 5000; // le panneau reste ouvert pendant le trajet
-    } else {
-      panelTravelUntil = 0;
-    }
     ui.openPanel(p);
+    updateWorkUrl(p.work.id);
+    if (snap) {
+      // Lien profond : on se pose devant l'œuvre, sans traverser la galerie en accéléré.
+      if (controls.mode === 'guided') controls.snapToT(p.scrollT);
+      else controls.focusOn(p);
+      return;
+    }
     if (controls.mode === 'guided') controls.scrollToWork(p);
     else controls.focusOn(p);
+  }
+
+  /**
+   * L'URL porte l'œuvre ouverte (`?w=<id>`, l'id de `data/works/`). C'est un paramètre de
+   * requête ordinaire : aucune réécriture serveur n'est nécessaire.
+   */
+  function workUrl(id: string | null): string {
+    const u = new URL(location.href);
+    if (id) u.searchParams.set('w', id);
+    else u.searchParams.delete('w');
+    return u.pathname + u.search + u.hash;
+  }
+
+  function hasWorkParam(): boolean {
+    return new URLSearchParams(location.search).has('w');
+  }
+
+  /**
+   * Ouverture d'une fiche : la **première** pousse une entrée d'historique (pour que
+   * « Retour » revienne à la salle sans quitter le site), les suivantes — flèches, index,
+   * clic sur une autre toile — remplacent la même entrée au lieu d'empiler dix états.
+   */
+  function updateWorkUrl(id: string): void {
+    if (new URLSearchParams(location.search).get('w') === id) return;
+    const state = { w: id };
+    if (hasWorkParam()) history.replaceState(state, '', workUrl(id));
+    else history.pushState(state, '', workUrl(id));
+  }
+
+  /** Fermeture : le paramètre disparaît, l'entrée courante redevient celle de la salle. */
+  function clearWorkUrl(): void {
+    if (!hasWorkParam()) return;
+    history.replaceState({ w: null }, '', workUrl(null));
+  }
+
+  /** Un seul chemin de fermeture, sinon l'URL se désynchronise de la fiche. */
+  function closePanel(): void {
+    ui.closePanel();
+    panelWork = null;
+    clearWorkUrl();
   }
 
   /**
@@ -302,10 +395,7 @@ async function boot(): Promise<void> {
     focusedIdx = layout.placed.indexOf(first);
     if (ui.lightboxIsOpen()) ui.closeLightbox();
     if (ui.indexIsOpen()) ui.closeIndex();
-    if (ui.panelIsOpen()) {
-      ui.closePanel();
-      panelWork = null;
-    }
+    if (ui.panelIsOpen()) closePanel();
     // Changement de salle : **fondu** plutôt que trajet. Faire défiler 20 m de parcours en
     // 400 ms traversait les murs et donnait le tournis ; le fondu pose la caméra devant la
     // première toile de la salle, sans mouvement.
@@ -337,7 +427,7 @@ async function boot(): Promise<void> {
         // se passer et l'on ne devine pas les touches.
         if (!free) {
           if (ui.indexIsOpen()) ui.closeIndex();
-          if (ui.panelIsOpen()) ui.closePanel();
+          if (ui.panelIsOpen()) closePanel();
           ui.toast('Visite libre : ZQSD ou glisser pour se déplacer · Échap pour revenir au parcours', 9000);
         } else {
           ui.toast('Retour au parcours guidé.', 4000);
@@ -354,7 +444,7 @@ async function boot(): Promise<void> {
         ui.toast('Faites défiler pour avancer. Cliquez sur un tableau pour l’observer.', 8000);
       },
       onClosePanel: () => {
-        panelWork = null;
+        closePanel();
       },
       onZoom: () => {
         if (panelWork) ui.openLightbox(panelWork);
@@ -365,8 +455,7 @@ async function boot(): Promise<void> {
       },
       onEndIndex: () => {
         ui.showEnd(false);
-        ui.closePanel();
-        panelWork = null;
+        closePanel();
         ui.openIndex();
       },
     },
@@ -400,10 +489,7 @@ async function boot(): Promise<void> {
   // Clic « à côté » d'un tableau (desktop uniquement) → désélectionne la fiche ouverte.
   controls.onMiss = () => {
     if (!fine) return;
-    if (ui.panelIsOpen()) {
-      ui.closePanel();
-      panelWork = null;
-    }
+    if (ui.panelIsOpen()) closePanel();
   };
 
   controls.onEscape = () => {
@@ -416,8 +502,7 @@ async function boot(): Promise<void> {
       return;
     }
     if (ui.panelIsOpen()) {
-      ui.closePanel();
-      panelWork = null;
+      closePanel();
       return;
     }
     if (controls.mode === 'free') {
@@ -455,6 +540,41 @@ async function boot(): Promise<void> {
     },
     { passive: true },
   );
+
+  // « Clic à côté » (desktop) : le fond étant inerte quand la fiche est ouverte, les
+  // pointeurs n'atteignent plus la scène — le geste se lit donc au niveau du document, au
+  // `pointerdown` (avant que le clic sur une toile n'ouvre la fiche).
+  document.addEventListener('pointerdown', (e) => {
+    if (!fine || !ui.panelIsOpen()) return;
+    if (panelEl && e.target instanceof Node && panelEl.contains(e.target)) return;
+    closePanel();
+  });
+
+  // Défilement volontaire : un coup de molette hors de la fiche la referme. C'est un
+  // geste, pas une horloge — le temps qui passe ne ferme plus rien.
+  window.addEventListener(
+    'wheel',
+    (e) => {
+      if (!ui.panelIsOpen()) return;
+      if (panelEl && e.target instanceof Node && panelEl.contains(e.target)) return;
+      closePanel();
+    },
+    { passive: true },
+  );
+
+  // Bouton « Retour » : on suit l'historique au lieu de quitter le site.
+  window.addEventListener('popstate', () => {
+    const id = new URLSearchParams(location.search).get('w');
+    if (id) {
+      const p = layout.placed.find((q) => q.work.id === id);
+      if (p && (!ui.panelIsOpen() || panelWork?.work.id !== id)) focusWork(p);
+      return;
+    }
+    if (ui.panelIsOpen()) {
+      ui.closePanel();
+      panelWork = null;
+    }
+  });
 
   let mouseNdc: THREE.Vector2 | null = null;
   let hoverDirty = false;
@@ -543,6 +663,22 @@ async function boot(): Promise<void> {
     }
   }
 
+  // Lien profond `?w=<id>` : la fiche s'ouvre sur l'œuvre, dans sa salle, sans passer par
+  // l'intro. Aucune réécriture serveur (voir workUrl).
+  const deepId = new URLSearchParams(location.search).get('w');
+  const deepWork = deepId ? layout.placed.find((p) => p.work.id === deepId) : undefined;
+  if (deepWork) {
+    entered = true;
+    controls.scrollEnabled = true;
+    ui.hideIntro();
+    document.getElementById('app')?.classList.add('ready');
+    focusWork(deepWork, true);
+  } else if (deepId) {
+    // slug inconnu : on n'ouvre rien et on retire le paramètre, sans casser la visite
+    console.warn(`[galerie] œuvre « ${deepId} » inconnue`);
+    clearWorkUrl();
+  }
+
   let captionIdx = -1;
   let activeZoneIdx = -2;
   const clock = new THREE.Clock();
@@ -618,24 +754,12 @@ async function boot(): Promise<void> {
     const showEndNow =
       controls.mode === 'guided' ? t > 0.985 : Math.hypot(cam.x - end.x, cam.z - end.z) < 2.6;
     if (entered) {
-      if (showEndNow && ui.panelIsOpen()) {
-        ui.closePanel();
-        panelWork = null;
-      }
+      // Écran de fin : geste explicite, la fiche se retire devant lui.
+      if (showEndNow && ui.panelIsOpen()) closePanel();
       ui.showEnd(showEndNow);
     }
-    // auto-fermeture du panneau seulement quand la caméra est arrivée (ou après le trajet)
-    if (
-      ui.panelIsOpen() &&
-      panelWork &&
-      controls.mode === 'guided' &&
-      Math.abs(controls.currentT() - panelWork.scrollT) > 0.012 &&
-      performance.now() > panelTravelUntil
-    ) {
-      ui.closePanel();
-      panelWork = null;
-    }
-    if (panelWork && Math.abs(controls.currentT() - panelWork.scrollT) <= 0.012) panelTravelUntil = 0;
+    // **Aucune** fermeture liée au temps qui passe : la fiche ne se referme que sur un
+    // geste (Échap, clic à côté, bouton, changement de salle, défilement, écran de fin).
     minimap.update(cam, pose.yaw, cur?.work.id ?? null);
     // indicateur de salle (cartel + chip actif) — même logique de zone que minimap.update
     const zi = zoneAt(layout, cam.x, cam.z);
@@ -674,4 +798,15 @@ async function boot(): Promise<void> {
   };
 }
 
-boot();
+// Le bouton d'entrée sert de « Réessayer » quand le catalogue n'a pas pu être chargé :
+// initUI ne l'a alors jamais câblé (il n'y a pas de galerie).
+document.getElementById('btn-enter')?.addEventListener('click', () => {
+  if (bootState === 'error') void boot();
+});
+
+// Aucune exception non capturée : un échec de démarrage se dit dans l'écran d'entrée.
+void boot().catch((err: unknown) => {
+  console.error('[galerie] démarrage impossible', err);
+  bootState = 'error';
+  showLoadError('La galerie n’a pas pu démarrer. Réessayez.');
+});
