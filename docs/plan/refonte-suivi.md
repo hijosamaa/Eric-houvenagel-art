@@ -27,7 +27,7 @@
 |---|---|---|---|---|
 | C0 | Réparer avant d'embellir (bugs + a11y) | **fusionné** (`e90c064`) | `c0-fiabilite` | 5 % — conditionne la démonstration |
 | C1 | Cadrage et échelle de l'œuvre | **fusionné** (`babc54b`) | `c1-cadrage` | 40 % |
-| C2 | Lumière, matière, cartel | **fusionné** (`23bd06e`), reprise en cours sur le passe-partout | `c2-lumiere` | 25 % |
+| C2 | Lumière, matière, cartel | **fusionné** (`23bd06e`) + reprise (`c015ec6`) | `c2-lumiere` | 25 % |
 | C3 | Contenu et voix de l'artiste | **fusionné** (`fcd1d60`) | `c3-contenu` | 20 % |
 | C4 | Typographie et identité | **fusionné** (`6b0fdd1`) | `c4c5-typo-chrome` | 10 % |
 | C5 | Chrome restant (2 documents, index, mobile) | **fusionné** (`6b0fdd1`) | `c4c5-typo-chrome` | ≤ 5 % |
@@ -179,3 +179,26 @@ Sa consigne inclut un rebase sur `main` avant l'audit final, pour absorber les a
 - **29/11 — incident de session.** C0 a lancé un `taskkill /F /IM node.exe` qui a arrêté tous les Node
   de la machine, dont le serveur `:5199` ; il l'a relancé. À ne pas refaire : tuer par nom de processus
   atteint les sessions voisines.
+
+- **29/11 — C2bis fusionné** (`c015ec6`). Le passe-partout était poussé à 250 pour tenir l'écart avec
+  une plaque à 238 : il clippait au blanc et le cadre lisait comme un caisson lumineux. Devenu **papier
+  calibré plutôt qu'éclairé** (albédo 0,98 → 0,05 du blanc linéaire, émission 1,10 → 0,83) :
+  L(passe-partout) 249,3–250,9 → **237,8–240,0** sur les 15 arrêts, écart au papier de scène (+15,5 à
+  +16,7), surélévation du mur contre la moulure +14,6/+32 → −9,1/+4,6, liseré lumineux 20–45 px → **2 px**.
+  Preuve par mutation à chaud que le halo venait du papier et non de la source. Contrepartie assumée : le
+  montage ne réagit plus à la lumière. Conséquence à surveiller : le papier de l'œuvre monte à 232–240,
+  donc l'écart montage/œuvre n'est plus que de quelques niveaux, et il n'y a plus de marge pour remonter
+  le papier de l'œuvre sans toucher à `POST_TUNING.grade`.
+- **29/11 — passe finale.** `npm run build` passe (449 ms) : `index` 1 169 Ko (375,6 Ko gzip), CSS 22,4 Ko
+  (5,2 Ko gzip), Rapier **en import dynamique** (2 049 Ko, chargé seulement au premier passage en mode
+  libre), GLTFLoader 45 Ko (point d'injection A2). `tsc` passe. Le serveur `:5199` répond.
+- **29/11 — état visuel final constaté** (captures `.vibe/shots-c45/`) : entrée à une œuvre pleine hauteur
+  et nom en didone ; arrêt à 2,17 m sur *Marina bleue* — montage dans la fenêtre 238–240, dorure à profil,
+  cartel imprimé lisible, plaque et plan alignés sur un papier plus sombre que les toiles ; sas sombre
+  ouvrant sur une salle éclairée par une verrière, ombres de contact réelles, tache de soleil au sol.
+  Restent faibles : la dorure du cadre, la plante au ras du cadre, et les poses **entre deux arrêts**, qui
+  montrent une toile tranchée par le bord (arbitrage en attente).
+- **29/11 — reste à faire** : remplir `docs/plan/c3-a-remplir.md` (démarche, biographie, lieu, portrait,
+  expositions, presse, adresse, disponibilité, années réelles) ; trancher les dimensions de
+  `littoral-minimal` ; trancher le sort des poses en transit ; décider si la plaque (420 × 181 depuis C3)
+  et le plan (156 × 127) doivent retrouver la même hauteur.
