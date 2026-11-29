@@ -9,6 +9,13 @@
   /* couleur */
   --bg: #faf7f2;
   --paper: #fffdf9;
+  /* Papier des **surfaces posées sur la scène** (plaque de légende, plan). Volontairement
+     plus sombre que `--bg` : le principe n° 1 de DESIGN.md dit que l'œuvre est le seul objet
+     lumineux, donc le papier de l'interface doit rester **sous** le passe-partout des toiles.
+     Mesuré : à `#faf7f2` la plaque rendait au-dessus du passe-partout, ce qui forçait la
+     scène à pousser le passe-partout à 250/255 (clipping, cadre en caisson lumineux). Un
+     papier à 0,94 de cette valeur laisse 15 niveaux d'écart au passe-partout sans clipper. */
+  --paper-scene: #ece5d8;
   --ink: #20242a;
   --muted: #6f6a60;
   --accent: #33566e;
@@ -267,7 +274,7 @@ body.cursor-view #scene:active {
   width: 420px;
   /* Document 1 sur 2. Les deux documents (celle-ci et le plan) partagent : le même bord
      bas (`bottom: var(--s5)`), la même gouttière (32 px), la même hauteur (156 px), le
-     même papier (`rgba(250,247,242,.94)`, aucun filet, aucune ombre) et la même boîte
+     même papier (`rgba(236,229,216,.94)`, aucun filet, aucune ombre) et la même boîte
      intérieure (`padding: var(--s3)`, soit 132 px de haut). La dernière rangée de la
      plaque s'arrête à 144 px du haut du document, exactement où le plan pose son mur
      sud (`preserveAspectRatio="xMidYMax"`) : une seule ligne de pied pour les deux. */
@@ -275,7 +282,7 @@ body.cursor-view #scene:active {
   display: flex;
   flex-direction: column;
   padding: var(--s3);
-  background: rgba(250, 247, 242, 0.94);
+  background: rgba(236, 229, 216, 0.94);
   border-radius: 0;
   box-shadow: none;
 }
@@ -369,7 +376,7 @@ body.cursor-view #scene:active {
      exactement sur la ligne de pied de la plaque. */
   height: auto;
   padding: var(--s3);
-  background: rgba(250, 247, 242, 0.94);
+  background: rgba(236, 229, 216, 0.94);
   border: 0;
   border-radius: 0;
   box-shadow: none;
@@ -1283,7 +1290,7 @@ body.cursor-view #scene:active {
     min-height: 0;
     bottom: max(12px, env(safe-area-inset-bottom));
     padding: var(--s3);
-    background: rgba(250, 247, 242, 0.94);
+    background: rgba(236, 229, 216, 0.94);
   }
 
   /* 96 px de large pour 38,4 m = 2,5 px/m : un plan n'y est pas un plan, et il occupait

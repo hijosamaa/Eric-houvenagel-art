@@ -46,6 +46,7 @@ tirée des tableaux et fonctionne. Ce qui change est son **usage**.
 |---|---|---|---|
 | `--bg` | `#faf7f2` | fond de page, papier | jamais `#fff` pur |
 | `--paper` | `#fffdf9` | surface de la fiche d'œuvre, index | jamais sur le fond de page |
+| `--paper-scene` | `#ece5d8` | plaque de légende, plan — les seules surfaces posées **sur la scène** | à 0,94 : rend L 222, donc toujours **sous** le passe-partout des toiles (≥ 237), qui est le seul objet lumineux |
 | `--ink` | `#20242a` | titre, valeur, glyphe de commande | jamais en aplat de plus de 44 px |
 | `--muted` | `#6f6a60` | méta, labels, hints | jamais pour un texte < 11 px sur le sol |
 | `--accent` | `#33566e` | **une seule** intention par vue : la position | jamais en fond de bouton large |
@@ -240,7 +241,7 @@ Tokens à créer dans `src/style.css` (remplacent les valeurs en dur) :
 ```css
 :root {
   /* couleur */
-  --bg: #faf7f2; --paper: #fffdf9; --ink: #20242a;
+  --bg: #faf7f2; --paper: #fffdf9; --paper-scene: #ece5d8; --ink: #20242a;
   --muted: #6f6a60; --accent: #33566e; --line: #ddd5c7;
   /* typo — Bodoni Moda + IBM Plex Mono, jamais d'italique */
   --display: 'Bodoni Moda', 'Times New Roman', serif;
