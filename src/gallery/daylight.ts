@@ -44,8 +44,15 @@ export const SHAFT = {
   spread: 1.06,
   /** Fondu du faisceau au ras du sol (0 = pas de fondu). */
   floorFade: 0.22,
-  /** Valeur du ciel vu à travers la verrière (linéaire ; > 1 = bloom). */
-  sky: 1.4,
+  /**
+   * Valeur du ciel vu à travers la verrière (linéaire ; > 1 = au-dessus du seuil de bloom).
+   *
+   * 2,6 et non 1,4 (C2, 2ᵉ passe) : la force du bloom est descendue à 0,12 parce qu'elle
+   * encadrait chaque toile d'un voile (voir `POST_TUNING.bloom`). C'est donc la **source**
+   * qui doit porter son propre halo, pas le post-traitement : à 2,6 elle garde son
+   * débordement de 20-30 px alors que le passe-partout (1,6) n'en a presque plus.
+   */
+  sky: 2.6,
   /** Valeur de la tache de soleil au sol. */
   pool: 0.16,
 } as const;

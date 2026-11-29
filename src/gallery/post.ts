@@ -94,19 +94,30 @@ export const POST_TUNING = {
     denoise: { rings: 3, samples: 16, radius: 6 },
   },
   bloom: {
-    strength: 0.24,
-    radius: 0.55,
+    /**
+     * 0,12 / 0,30 et non 0,24 / 0,55 (C2, 2ᵉ passe).
+     *
+     * Le passe-partout est désormais la surface la plus lumineuse de la scène (L 250,
+     * ~1,6 en linéaire HDR, au-dessus du seuil) et il **occupe une grande surface** : à
+     * 0,24 / 0,55, son énergie de bloom débordait de 30 px et recouvrait la moulure, qui
+     * relisait alors en gris clair (mesuré : moulure 201 au lieu de 121, mur à 40 px du
+     * cadre relevé de 35 à 40 niveaux). Chaque tableau redevenait une **boîte à
+     * lumière**. À 0,12 / 0,30 la moulure retrouve sa valeur (121) et le passe-partout
+     * garde sa luminance : il n'y a plus de voile, seulement le halo des sources.
+     */
+    strength: 0.12,
+    radius: 0.30,
     /**
      * 1,20 et non 1,02 (C2).
      *
-     * Depuis que le passe-partout est éclairé par le luminaire de son cadre et atteint
-     * ~250 (0,90 linéaire), le seuil bas faisait « briller » **chaque cadre** comme une
-     * boîte à lumière : halo blanc autour du passe-partout, toile lavée. Au-dessus de
-     * 1,20 il ne reste que ce qui doit déborder : le vitrage de la verrière (1,35-1,55)
-     * et la lentille des luminaires. La hiérarchie papier > mur se lit alors sans halo.
+     * Depuis que le passe-partout monte à ~250, le seuil bas faisait « briller »
+     * **chaque cadre** : halo blanc autour du passe-partout, toile lavée. Au-dessus de
+     * 1,20 il ne reste que ce qui doit déborder : l'ouverture du jour (`SHAFT.sky`,
+     * relevé à 2,6 — c'est lui qui porte le halo depuis que la force est descendue) et
+     * la lentille des luminaires. La hiérarchie papier > mur se lit alors sans voile.
      */
     threshold: 1.2,
-    strengthLow: 0.18,
+    strengthLow: 0.10,
     thresholdLow: 1.35,
   },
   grain: { amount: 0.014, hz: 24 },
