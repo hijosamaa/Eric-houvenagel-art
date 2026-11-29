@@ -40,8 +40,16 @@ export const WALL_T = 0.24;
 export const EYE_Y = 1.6;
 /** Ordonnée du centre des toiles (m). */
 export const WALL_Y = 1.55;
-/** Distance œil → toile, en mode guidé (m). */
-export const VIEW_DIST = 2.9;
+/**
+ * Recul de **mise en page** (m) — il ne régit plus l'arrêt du visiteur.
+ *
+ * Sert encore à trois choses, toutes géométriques : la garde de 1,25 m qui empêche une
+ * toile de tomber dans le congé, le jour latéral du mur du fond (`limV`) et la position
+ * des congés du parcours. On le garde **constant, quel que soit le viewport**, pour que
+ * l'accrochage soit le même au mur sur un téléphone et sur un écran large ; le recul
+ * d'arrêt, lui, se calcule par œuvre (`standDistance`).
+ */
+export const VIEW_DIST = 2.85;
 /**
  * Demi-côté du sas : **10,4 m de côté** (il faisait 12).
  *
@@ -65,6 +73,113 @@ export const DOOR_W = 2.6;
 export const DOOR_H = 2.9;
 /** Hauteur du sas (m) — plus haut que deux salles, plus bas que la grande. */
 export const LOBBY_H = 4.0;
+
+/* ----------------------------- cadrage de l'arrêt ------------------------- */
+
+/**
+ * **Le cadrage est calculé par œuvre**, à partir de ses dimensions réelles en cm.
+ *
+ * Constat de départ (mesuré, `check-framing-c1.mjs`) : toutes les toiles étaient vues à
+ * la même distance, donc une aquarelle de 32 cm occupait 1 % de l'écran et une huile de
+ * 1 m 6 % — l'échelle du lieu ne se lisait pas, et les petits formats étaient illisibles.
+ *
+ * La règle est une formule à deux contraintes, sans table de valeurs :
+ *
+ *  1. **Lisibilité** : la toile occupe {@link FRAME_TARGET_H} (46 %) de la hauteur du
+ *     viewport — au milieu de la bande 35–55 % arbitrée en A1.
+ *  2. **Tenue dans le cadre** : le cadre (toile + moulure) ne dépasse pas
+ *     {@link FRAME_FIT} de la hauteur ni de la largeur, y compris du côté rapproché par
+ *     le 3/4. Sur un écran portrait, c'est cette contrainte qui commande : à 390 px de
+ *     large et 64° de champ vertical, il faut reculer de 2,4 m devant une huile carrée
+ *     de 1 m pour la voir entière.
+ *
+ * Le recul retenu est le **maximum des trois**, borné à [{@link DIST_MIN}, {@link DIST_MAX}].
+ */
+export interface Framing {
+  /** Champ vertical de la caméra (degrés). */
+  fov: number;
+  /** Format du viewport, largeur / hauteur. */
+  aspect: number;
+}
+
+/** Part visée de la hauteur du viewport occupée par la toile (bande arbitrée : 35–55 %). */
+export const FRAME_TARGET_H = 0.46;
+/**
+ * Part maximale du viewport occupée par le cadre : au-delà de 96 % de la hauteur **ou**
+ * de la largeur, un coin est tranché par le bord. La borne est appliquée au cadre *à plat*
+ * (sans le `cos θ` du 3/4), donc la marge réelle mesurée à l'écran est plus large que
+ * 4 % : 11 à 15 % de blanc au bord, ce qui laisse respirer la moulure.
+ */
+export const FRAME_FIT = 0.96;
+/** Moulure + passe-partout de chaque côté (m) — même valeur que `spread()`. */
+export const FRAME_MARGIN = 0.13;
+/**
+ * Rayon d'influence d'un arrêt pour le recalage du cadrage (m de parcours). Au-delà, la
+ * pose est celle du tracé, sans correction : on ne veut pas que le recul d'une toile
+ * déforme la marche dans le sas.
+ */
+const STOP_BLEND = 1.8;
+/** Marge ajoutée au jour calculé pour que le cadre voisin sorte franchement du champ (m). */
+const GAP_EDGE = 0.12;
+/** Recul minimal (m) : on ne colle pas le nez à la toile. */
+export const DIST_MIN = 0.55;
+/**
+ * Recul maximal (m) : borne de sécurité, jamais atteinte par le catalogue actuel
+ * (la plus grande toile, 1 m, demande 2,24 m à 46 %). Elle garantit qu'aucun arrêt ne
+ * sort de la salle si un format extrême entrait un jour au catalogue.
+ */
+export const DIST_MAX = 2.6;
+
+/**
+ * Angle 3/4 de l'arrêt, par mur (degrés) : mur de gauche, mur du fond, mur de droite.
+ *
+ * Aucune toile n'est vue strictement de face : on s'approche de biais, comme un visiteur
+ * qui vient de marcher le long du mur. L'angle est **constant par mur** pour que la
+ * lumière, le reflet du verre et la lecture du cadre varient d'un mur à l'autre sans
+ * jamais dépendre du hasard d'un arrêt.
+ */
+export const WALL_TILT_DEG = [15, 11, 17] as const;
+
+/**
+ * Champ vertical de la caméra selon le format du viewport (degrés).
+ *
+ * Paysage : 52°, la focale d'origine. Portrait : on ouvre progressivement jusqu'à 64°,
+ * parce qu'à 52° le champ horizontal d'un téléphone (25°) ne montre qu'un mètre de mur à
+ * 2 m — on ne comprend plus la pièce, et toute toile large se ferait couper. Au-delà de
+ * 64° la perspective diverge trop (les montants verticaux s'ouvrent en éventail), et un
+ * 78° essayé avant tassait la pièce au point de la rendre méconnaissable.
+ */
+export function fovForAspect(aspect: number): number {
+  if (aspect >= 1) return 52;
+  const t = clamp((1 - aspect) / 0.25, 0, 1);
+  return 52 + 12 * t;
+}
+
+/**
+ * Recul œil → toile pour un arrêt (m). Voir {@link Framing} pour la règle.
+ * `w`/`h` = dimensions **de la toile** en mètres (le cadre ajoute `FRAME_MARGIN`),
+ * `tiltDeg` = angle 3/4 du mur.
+ *
+ * Trois contraintes, dans cet ordre d'importance — la troisième n'existe qu'à cause du
+ * 3/4 : vue de biais, la moitié du cadre la plus proche de l'œil est plus **près** de
+ * `(w/2 + marge)·sin θ`, donc elle grossit et sort du bord avant le reste. Sans cette
+ * correction, deux petits formats paysage (36 × 25, 40 × 28) avaient la moulure tranchée
+ * par le bord de l'écran alors que la toile, elle, tenait.
+ */
+export function standDistance(w: number, h: number, framing: Framing, tiltDeg = 0): number {
+  const fov = clamp(framing.fov, 20, 90);
+  const aspect = Math.max(0.2, framing.aspect);
+  const tanHalf = Math.tan((fov * Math.PI) / 360);
+  const frameW = w + 2 * FRAME_MARGIN;
+  const frameH = h + 2 * FRAME_MARGIN;
+  // 1. viser 46 % de la hauteur, au centre de la toile
+  const byHeight = h / (2 * tanHalf * FRAME_TARGET_H);
+  // 2. le cadre entier tient dans FRAME_FIT du bord, du côté rapproché
+  const near = (frameW / 2) * Math.sin((tiltDeg * Math.PI) / 180);
+  const byFitH = frameH / (2 * tanHalf * FRAME_FIT) + near;
+  const byFitW = frameW / (2 * tanHalf * aspect * FRAME_FIT) + near;
+  return clamp(Math.max(byHeight, byFitH, byFitW), DIST_MIN, DIST_MAX);
+}
 
 /* --------------------------------- types ---------------------------------- */
 
@@ -141,9 +256,29 @@ export interface PlacedWork {
   nz: number;
   roomId: string;
   roomName: string;
-  /** Pose d'observation (mode guidé) et centre du palier de scroll. */
+  /**
+   * Pose d'observation (mode guidé) : le point d'où l'on regarde, **de biais** (3/4) et
+   * à un recul calculé pour cette œuvre (`standDistance`). C'est aussi le centre du
+   * palier de scroll.
+   */
   viewX: number;
   viewZ: number;
+  /** Recul retenu pour l'arrêt, du centre de la toile à l'œil (m). */
+  viewDist: number;
+  /** Angle 3/4 de l'arrêt (degrés) — voir `WALL_TILT_DEG`. */
+  viewAngle: number;
+  /** Cap (rad) qui vise le centre de la toile depuis l'arrêt. */
+  viewYaw: number;
+  /** Inclinaison (rad) qui vise le centre de la toile depuis l'arrêt. */
+  viewPitch: number;
+  /** Tangente du mur dans le sens de la marche (unitaire) : la base du 3/4. */
+  tanX: number;
+  tanZ: number;
+  /**
+   * True si le point d'arrêt a dû être ramené dans la pièce (marge de 0,5 m aux murs) :
+   * exception géométrique assumée, signalée dans `docs/plan/c1-rapport.md`.
+   */
+  viewClamped: boolean;
   /** Position dans le **scroll** (0..1) : c'est là qu'il faut amener la page. */
   scrollT: number;
   /**
@@ -158,6 +293,8 @@ export interface PathNode {
   x: number;
   z: number;
   yaw: number;
+  /** Inclinaison (rad) — 0 en marche, celle du `lookAt` de la toile à l'arrêt. */
+  pitch?: number;
   /** Position curviligne (m) le long du parcours. */
   s: number;
   /** Index de l'œuvre dont c'est le palier d'arrêt. */
@@ -178,7 +315,22 @@ export interface Layout {
   /** Hauteur maximale. */
   height: number;
   /** Pose caméra pour u ∈ [0,1] du parcours. */
-  at(u: number): { x: number; z: number; yaw: number };
+  at(u: number): { x: number; z: number; yaw: number; pitch: number };
+  /**
+   * Palier d'arrêt le plus proche de la position curviligne `u` : index de l'œuvre et
+   * poids (1 sur le palier, 0 au-delà de quelques mètres de marche). Sert au recalage du
+   * cadrage quand le format du viewport change après le chargement.
+   */
+  stopAt(u: number): { index: number; weight: number };
+  /**
+   * Pose d'arrêt d'une œuvre **recalculée** pour un format donné. Au format du chargement,
+   * elle redonne exactement `placed[i].viewX/viewZ/viewYaw/viewPitch` ; sur un autre
+   * format (rotation d'écran), elle redonne le recul juste — d'où le recalage à chaud.
+   */
+  standPose(
+    index: number,
+    framing: Framing,
+  ): { x: number; z: number; yaw: number; pitch: number; dist: number; clamped: boolean };
 }
 
 /* -------------------------------- helpers --------------------------------- */
@@ -375,7 +527,65 @@ function rectForSlot(slot: Slot): Rect {
 
 /* ------------------------------ entrée publique ---------------------------- */
 
-export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
+/** Marge gardée entre un point d'arrêt et l'axe des murs de la pièce (m). */
+const STAND_MARGIN = 0.5;
+
+/**
+ * Pose d'arrêt devant une toile : recul par œuvre (`standDistance`) et 3/4
+ * (`tiltDeg`), cap et inclinaison **visant le centre de la toile**.
+ *
+ * C'est la seule fonction qui décide où l'on se tient ; `hang` l'appelle pour bâtir le
+ * parcours et `layout.standPose` la rappelle quand le format du viewport change.
+ *
+ * Le point est ramené dans la pièce (marge `STAND_MARGIN`) : le 3/4 décale latéralement
+ * de 0,2 à 0,7 m, et l'on ne veut pas poser l'arrêt dans le mur du voisin si une toile
+ * venait à se rapprocher d'un angle.
+ */
+function standPoseOf(
+  cx: number,
+  cz: number,
+  w: number,
+  h: number,
+  nx: number,
+  nz: number,
+  tx: number,
+  tz: number,
+  tiltDeg: number,
+  framing: Framing,
+  rect: Rect,
+): { x: number; z: number; yaw: number; pitch: number; dist: number; clamped: boolean } {
+  const d = standDistance(w, h, framing, tiltDeg);
+  const th = (tiltDeg * Math.PI) / 180;
+  // direction « de la toile vers l'œil » : la normale du mur (qui pointe dans la pièce),
+  // tournée de tiltDeg vers l'avant de la marche
+  const dx = nx * Math.cos(th) + tx * Math.sin(th);
+  const dz = nz * Math.cos(th) + tz * Math.sin(th);
+  let x = cx + dx * d;
+  let z = cz + dz * d;
+  const xc = clamp(x, rect.x0 + STAND_MARGIN, rect.x1 - STAND_MARGIN);
+  const zc = clamp(z, rect.z0 + STAND_MARGIN, rect.z1 - STAND_MARGIN);
+  const clamped = xc !== x || zc !== z;
+  x = xc;
+  z = zc;
+  const dist = Math.max(1e-3, Math.hypot(cx - x, cz - z));
+  return {
+    x,
+    z,
+    yaw: yawFor(cx - x, cz - z),
+    pitch: Math.atan2(WALL_Y - EYE_Y, dist),
+    dist,
+    clamped,
+  };
+}
+
+export function computeLayout(data: GalleryData, framing?: Framing): Layout {
+  /**
+   * Format de référence pour les arrêts : celui du viewport au chargement. Sur un
+   * téléphone, il ouvre le champ et fixe des reculs plus grands ; `standPose` permet de
+   * recalculer la pose d'un arrêt si le format change après coup.
+   */
+  const fmt: Framing = framing ?? { fov: 52, aspect: 1.6 };
+  const viewDist = VIEW_DIST;
   const roomsData = [...data.rooms].sort((a, b) => a.order - b.order);
   const roomIndexOf = (id: string): number => {
     const i = roomsData.findIndex((r) => r.id === id);
@@ -539,19 +749,55 @@ export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
   /**
    * Centres d'un groupe de toiles le long d'un mur, relatifs au milieu du groupe (m).
    *
-   * Le jour entre deux cadres vaut 34 cm + 10 % de la largeur moyenne (borné à 90 cm) :
-   * deux huiles respirent, deux aquarelles de 30 cm se tiennent à ~40 cm — comme sur un
-   * vrai mur. Si la place manque, le jour se resserre jusqu'à 18 cm, jamais moins.
-   * `span` = longueur utilisable pour le groupe, **cadres compris**.
+   * Le jour entre deux cadres vaut 34 cm + 10 % de la largeur moyenne : deux huiles
+   * respirent, deux aquarelles de 30 cm se tiennent à ~40 cm — comme sur un vrai mur.
+   * Si la place manque, le jour se resserre jusqu'à 18 cm, jamais moins.
+   *
+   * **Plancher de jour** : depuis que l'on s'arrête de biais à un recul calculé par
+   * œuvre, un voisin trop proche entrait dans le champ par le bord de l'écran (un
+   * morceau de moulure tranché net, l'un des pires défauts de la version précédente).
+   * Le jour minimal se déduit donc de la géométrie : à l'arrêt devant une toile, le coin
+   * le plus proche du cadre voisin doit sortir du demi-champ horizontal.
+   *
+   *   sortie de champ : `Δ·cos θ / (d − Δ·sin θ) ≥ tan(hfov/2)`
+   *   donc            : `Δ ≥ d·k` avec `k = tan(hfov/2) / (cos θ − tan(hfov/2)·sin θ)`
+   *   et le jour utile vaut `gap ≥ d·k − (largeur du cadre)/2`
+   *
+   * `θ` est l'angle 3/4 du mur, `d` le recul d'arrêt de l'œuvre (le sien et celui de son
+   * voisin : on prend le plus exigeant des deux). `span` = longueur utilisable pour le
+   * groupe, **cadres compris** ; si le mur est trop court, `totalGap` resserre — c'est
+   * alors une exception à mesurer, pas une règle silencieuse.
    */
-  const spread = (wallWorks: GalleryData['works'][number][], span: number): number[] => {
+  const spread = (
+    wallWorks: GalleryData['works'][number][],
+    span: number,
+    tiltDeg: number,
+  ): number[] => {
     const n = wallWorks.length;
     if (n === 0) return [];
     if (n === 1) return [0];
     // largeur hors tout : toile + moulure et passe-partout (~13 cm par côté au plus)
-    const outer = wallWorks.map((w) => sizeOf(w).w + 0.26);
+    const outer = wallWorks.map((w) => sizeOf(w).w + 2 * FRAME_MARGIN);
     const sum = outer.reduce((a, b) => a + b, 0);
-    const gapTarget = Math.min(0.9, Math.max(0.34, 0.34 + 0.1 * (sum / n)));
+    const tanHf = Math.tan((clamp(fmt.fov, 20, 90) * Math.PI) / 360) * Math.max(0.2, fmt.aspect);
+    const th = (tiltDeg * Math.PI) / 180;
+    const kOut = tanHf / Math.max(0.2, Math.cos(th) - tanHf * Math.sin(th));
+    const dist = wallWorks.map((w) => {
+      const sz = sizeOf(w);
+      return standDistance(sz.w, sz.h, fmt, tiltDeg);
+    });
+    let gapNeed = 0;
+    for (let i = 0; i < n - 1; i++) {
+      // le voisin de gauche comme de droite doit sortir du champ : on prend le pire.
+      // + GAP_EDGE : un coin posé pile sur le bord se voit encore (arrondis, moulure qui
+      // avance de 9 cm vers la salle) — 12 cm de marge le poussent franchement dehors.
+      gapNeed = Math.max(
+        gapNeed,
+        dist[i] * kOut - outer[i] / 2 + GAP_EDGE,
+        dist[i + 1] * kOut - outer[i + 1] / 2 + GAP_EDGE,
+      );
+    }
+    const gapTarget = Math.max(Math.min(1.6, gapNeed), Math.min(0.9, Math.max(0.34, 0.34 + 0.1 * (sum / n))));
     const gap = totalGap(sum, gapTarget, span, n);
     const total = sum + gap * (n - 1);
     let cursor = -total / 2;
@@ -588,22 +834,28 @@ export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
     /**
      * Pose une toile sur un mur, à `viewDist` du nu, et ajoute son palier au parcours.
      * `nx, nz` = normale du mur **vers l'intérieur de la salle**.
+     * `tx, tz` = tangente du mur **dans le sens de la marche** : c'est d'elle que vient
+     * le 3/4 (on se tient un peu en avant du pied de la toile, on la regarde de biais).
      */
     const hang = (
       wallX: number,
       wallZ: number,
       nx: number,
       nz: number,
+      tx: number,
+      tz: number,
+      wall: 0 | 1 | 2,
       work: GalleryData['works'][number],
     ): void => {
       const { w, h } = sizeOf(work);
-      const viewX = wallX + nx * (face + viewDist);
-      const viewZ = wallZ + nz * (face + viewDist);
+      const cx = wallX + nx * face;
+      const cz = wallZ + nz * face;
+      const stand = standPoseOf(cx, cz, w, h, nx, nz, tx, tz, WALL_TILT_DEG[wall], fmt, room.rect);
       placed.push({
         work,
-        x: wallX + nx * face,
+        x: cx,
         y: WALL_Y,
-        z: wallZ + nz * face,
+        z: cz,
         w,
         h,
         rotY: Math.atan2(nx, nz),
@@ -611,12 +863,26 @@ export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
         nz,
         roomId: room.id,
         roomName: room.name,
-        viewX,
-        viewZ,
+        viewX: stand.x,
+        viewZ: stand.z,
+        viewDist: stand.dist,
+        viewAngle: WALL_TILT_DEG[wall],
+        viewYaw: stand.yaw,
+        viewPitch: stand.pitch,
+        tanX: tx,
+        tanZ: tz,
+        viewClamped: stand.clamped,
         scrollT: 0,
         viewU: 0,
       });
-      pathRaw.push({ x: viewX, z: viewZ, yaw: yawFor(-nx, -nz), s: 0, work: placed.length - 1 });
+      pathRaw.push({
+        x: stand.x,
+        z: stand.z,
+        yaw: stand.yaw,
+        pitch: stand.pitch,
+        s: 0,
+        work: placed.length - 1,
+      });
     };
 
     // Répartition sur un mur : espacement 2,8 m au plus, centré entre la baie et l'angle
@@ -634,18 +900,19 @@ export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
     const wallA = roomWorks.slice(0, nA); // mur de gauche, de la baie vers le fond
     const wallF = roomWorks.slice(nA, nA + nF); // mur du fond, de gauche à droite
     const wallB = roomWorks.slice(nA + nF, nA + nF + nB); // mur de droite, du fond vers la baie
-    const centersA = spread(wallA, spanU); // u croissant
-    const centersF = spread(wallF, spanV); // v croissant (gauche → droite)
-    const centersB = spread(wallB, spanU); // u croissant (baie → fond)
+    const centersA = spread(wallA, spanU, WALL_TILT_DEG[0]); // u croissant
+    const centersF = spread(wallF, spanV, WALL_TILT_DEG[1]); // v croissant (gauche → droite)
+    const centersB = spread(wallB, spanU, WALL_TILT_DEG[2]); // u croissant (baie → fond)
 
     // ---- entrée (0,35 m à l'intérieur de la baie, cap vers le fond) ----
     const entry = toWorld(0.35, 0);
     pathRaw.push({ x: entry.x, z: entry.z, yaw: yawFor(inX, inZ), s: 0 });
 
     // ---- mur de gauche ----
+    // On marche de la baie vers le fond : la tangente de ce mur est (inX, inZ).
     wallA.forEach((work, i) => {
       const p = toWorld(uCenter + centersA[i], width / 2);
-      hang(p.x, p.z, -lx, -lz, work);
+      hang(p.x, p.z, -lx, -lz, inX, inZ, 0, work);
     });
 
     // ---- congé du fond (côté gauche) ----
@@ -657,7 +924,8 @@ export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
       const work = wallF[nF - 1 - i];
       if (!work) continue;
       const p = toWorld(depth, centersF[i]);
-      hang(p.x, p.z, -inX, -inZ, work);
+      // … et l'on repart de la gauche vers la droite : tangente (-lx, -lz).
+      hang(p.x, p.z, -inX, -inZ, -lx, -lz, 1, work);
     }
 
     // ---- congé du fond (côté droit) ----
@@ -672,7 +940,8 @@ export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
     // ---- mur de droite : on revient vers la baie (u décroissant) ----
     wallB.forEach((work, j) => {
       const p = toWorld(uCenter + centersB[nB - 1 - j], -width / 2);
-      hang(p.x, p.z, lx, lz, work);
+      // … et l'on revient vers la baie : tangente (-inX, -inZ).
+      hang(p.x, p.z, lx, lz, -inX, -inZ, 2, work);
     });
 
     // ---- sortie : 1,1 m à l'intérieur, cap vers le sas ----
@@ -762,7 +1031,7 @@ export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
   );
   const height = Math.max(...rooms.map((r) => r.height));
 
-  const at = (u: number): { x: number; z: number; yaw: number } => {
+  const at = (u: number): { x: number; z: number; yaw: number; pitch: number } => {
     const target = clamp(u, 0, 1) * total;
     let lo = 0;
     let hi = path.length - 1;
@@ -779,7 +1048,59 @@ export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
     let dy = b.yaw - a.yaw;
     while (dy > Math.PI) dy -= Math.PI * 2;
     while (dy < -Math.PI) dy += Math.PI * 2;
-    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: a.yaw + dy * t };
+    const pa = a.pitch ?? 0;
+    const pb = b.pitch ?? 0;
+    return {
+      x: a.x + (b.x - a.x) * t,
+      z: a.z + (b.z - a.z) * t,
+      yaw: a.yaw + dy * t,
+      pitch: pa + (pb - pa) * t,
+    };
+  };
+
+  /**
+   * Palier le plus proche : sert à recaler le cadrage quand le format change.
+   *
+   * Le poids est nul **au-delà de `STOP_BLEND` mètres de marche** de l'arrêt. C'est
+   * volontairement une distance et non une fraction d'intervalle : entre la dernière
+   * toile des Figures et la première des Architectures il y a 30 m de sas, et un poids
+   * qui décroîtrait sur tout l'intervalle tirerait la caméra de 0,7 m au milieu du hall
+   * (mesuré). À 1,8 m, le recalage ne touche que l'immobilité devant la toile.
+   */
+  const uStops = placed.map((p) => p.viewU);
+  const stopAt = (u: number): { index: number; weight: number } => {
+    if (placed.length === 0) return { index: -1, weight: 0 };
+    let best = 0;
+    for (let i = 1; i < uStops.length; i++) {
+      if (Math.abs(uStops[i] - u) < Math.abs(uStops[best] - u)) best = i;
+    }
+    const ds = Math.abs(u - uStops[best]) * total;
+    if (ds >= STOP_BLEND) return { index: best, weight: 0 };
+    return { index: best, weight: 1 - smooth(ds / STOP_BLEND) };
+  };
+
+  /** Pose d'arrêt d'une œuvre pour un format donné (voir `standPoseOf`). */
+  const standPose = (
+    index: number,
+    f: Framing,
+  ): { x: number; z: number; yaw: number; pitch: number; dist: number; clamped: boolean } => {
+    const p = placed[index];
+    if (!p) return { x: 0, z: 0, yaw: 0, pitch: 0, dist: DIST_MIN, clamped: false };
+    const room = rooms.find((r) => r.id === p.roomId);
+    const rect = room ? room.rect : bounds;
+    return standPoseOf(
+      p.x,
+      p.z,
+      p.w,
+      p.h,
+      p.nx,
+      p.nz,
+      p.tanX,
+      p.tanZ,
+      p.viewAngle,
+      f,
+      rect,
+    );
   };
 
   return {
@@ -792,6 +1113,8 @@ export function computeLayout(data: GalleryData, viewDist = VIEW_DIST): Layout {
     bounds,
     height,
     at,
+    stopAt,
+    standPose,
   };
 }
 
@@ -808,6 +1131,7 @@ function smoothPath(raw: PathNode[]): PathNode[] {
     const p = nodes[nodes.length - 1];
     if (p && Math.hypot(n.x - p.x, n.z - p.z) < 1e-3) {
       p.yaw = n.yaw;
+      p.pitch = n.pitch;
       if (n.work !== undefined) p.work = n.work;
       continue;
     }
@@ -833,12 +1157,22 @@ function smoothPath(raw: PathNode[]): PathNode[] {
     const bx = (nodes[i + 1].x - nodes[i].x) / lb;
     const bz = (nodes[i + 1].z - nodes[i].z) / lb;
     const turn = Math.acos(clamp(ax * bx + az * bz, -1, 1));
-    const sharp = clamp(turn / (Math.PI / 2), 0, 1);
+    /**
+     * La courbure suit **le plus exigeant du virage au sol et du virage de la tête**.
+     *
+     * Depuis que l'on s'arrête à 0,6 m d'une aquarelle, on aborde le congé du fond en
+     * biais : la direction change peu (virage au sol de 17°) mais le cap, lui, passe de
+     * 105° (on regardait le mur de gauche) à 0° (on regarde le mur du fond). Le rayon
+     * n'était calculé que sur le sol, donc le pivot se faisait en 21 cm — 500°/m, mesuré.
+     * En prenant aussi l'écart de cap, la rotation se déplie sur un mètre de marche.
+     */
+    const swing = Math.abs(shortest(nodes[i - 1].yaw, nodes[i + 1].yaw));
+    const sharp = clamp(Math.max(turn, swing) / (Math.PI / 2), 0, 1);
     return Math.min(1.05, la * 0.42, lb * 0.42) * sharp;
   };
 
-  const pts: { x: number; z: number; yaw: number; work?: number }[] = [
-    { x: nodes[0].x, z: nodes[0].z, yaw: nodes[0].yaw },
+  const pts: { x: number; z: number; yaw: number; pitch: number; work?: number }[] = [
+    { x: nodes[0].x, z: nodes[0].z, yaw: nodes[0].yaw, pitch: nodes[0].pitch ?? 0 },
   ];
   for (let i = 0; i < n - 1; i++) {
     const a = nodes[i];
@@ -857,6 +1191,10 @@ function smoothPath(raw: PathNode[]): PathNode[] {
     const runLen = Math.hypot(x1 - x0, z1 - z0);
     const steps = Math.max(1, Math.ceil(runLen / 0.55));
     const dyaw = shortest(a.yaw, b.yaw);
+    // l'inclinaison suit la même horloge que le cap : on baisse les yeux vers la toile
+    // en s'approchant, jamais d'un coup.
+    const ap = a.pitch ?? 0;
+    const bp = b.pitch ?? 0;
     /**
      * Le virage se fait **dans le congé**, pas pendant le tronçon qui y mène.
      *
@@ -876,6 +1214,7 @@ function smoothPath(raw: PathNode[]): PathNode[] {
         x: x0 + (x1 - x0) * tl,
         z: z0 + (z1 - z0) * tl,
         yaw: turnInCorner ? a.yaw : a.yaw + dyaw * smooth(ts),
+        pitch: ap + (bp - ap) * smooth(ts),
         work: k === steps && rB <= 0.06 ? b.work : undefined,
       });
     }
@@ -889,6 +1228,7 @@ function smoothPath(raw: PathNode[]): PathNode[] {
           x: mt * mt * x1 + 2 * mt * t * b.x + t * t * (b.x + ux * rB),
           z: mt * mt * z1 + 2 * mt * t * b.z + t * t * (b.z + uz * rB),
           yaw: a.yaw + dyaw * smooth(t),
+          pitch: ap + (bp - ap) * smooth(t),
           work: b.work,
         });
       }
@@ -898,7 +1238,7 @@ function smoothPath(raw: PathNode[]): PathNode[] {
   let s = 0;
   return pts.map((p, i) => {
     if (i > 0) s += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
-    return { x: r4(p.x), z: r4(p.z), yaw: p.yaw, s: r4(s), work: p.work };
+    return { x: r4(p.x), z: r4(p.z), yaw: p.yaw, pitch: p.pitch, s: r4(s), work: p.work };
   });
 }
 

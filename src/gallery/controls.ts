@@ -1,7 +1,15 @@
 import * as THREE from 'three';
 import { Tween, Easing, Group } from '@tweenjs/tween.js';
 
-import { EYE_Y, WALL_T, createDwellCurve, type Layout, type PlacedWork, type Room } from './layout';
+import {
+  EYE_Y,
+  WALL_T,
+  createDwellCurve,
+  type Framing,
+  type Layout,
+  type PlacedWork,
+  type Room,
+} from './layout';
 
 import { createPhysics, type PhysicsWorld } from './physics';
 
@@ -63,8 +71,15 @@ export class GalleryControls {
   private t = 0;
   /** Cap effectivement appliqué (le tracé donne la consigne, la caméra la rejoint). */
   private viewYaw = 0;
+  /** Inclinaison effectivement appliquée en guidé (le `lookAt` de la toile, amorti). */
+  private viewPitch = 0;
   private yaw = 0;
   private pitch = 0;
+  /**
+   * Format du viewport, tel que la caméra le rend : sert à recalculer le recul d'arrêt
+   * si l'écran change de forme (rotation téléphone / tablette) après le chargement.
+   */
+  private framing: Framing = { fov: 52, aspect: 1.6 };
   private readonly keys = new Set<string>();
   private drag: { x: number; y: number; ox: number; oy: number; dist: number } | null = null;
   private focusTween: Tween<FocusState> | null = null;
@@ -122,6 +137,54 @@ export class GalleryControls {
     this.readScroll();
   }
 
+  /**
+   * Format courant du viewport. Appelé par `main.ts` au redimensionnement : le recul
+   * d'arrêt est alors recalculé (`layout.standPose`) pour le nouveau format, sans
+   * reconstruire la scène — seule la pose devant la toile bouge.
+   */
+  setFraming(framing: Framing): void {
+    this.framing = { fov: framing.fov, aspect: framing.aspect };
+  }
+
+  /**
+   * Pose guidée à la position curviligne `u` : le tracé donne la marche, et — sur un
+   * palier d'arrêt — le recul **recalculé pour le format courant** prend le relais.
+   *
+   * Au format du chargement les deux se confondent exactement (`standPose` y redonne la
+   * pose du sommet), donc cette fonction est neutre dans le cas courant ; elle n'existe
+   * que pour tenir le cadrage après une rotation d'écran.
+   */
+  private poseAt(u: number): { x: number; z: number; yaw: number; pitch: number } {
+    const base = this.layout.at(u);
+    const stop = this.layout.stopAt(u);
+    if (stop.index < 0 || stop.weight <= 1e-3) return base;
+    const boot = this.layout.placed[stop.index];
+    if (!boot) return base;
+    // Correction = **écart au cadrage du chargement**, pas écart au tracé : au format de
+    // départ elle vaut zéro (l'arrêt du tracé est justement cette pose), et près d'un
+    // arrêt on ne raccourcit donc pas la marche. Corriger « tracé → pose d'arrêt » tirait
+    // la caméra de 0,47 m vers la toile dès qu'elle approchait d'un palier (mesuré).
+    const live = this.layout.standPose(stop.index, this.framing);
+    const w = stop.weight;
+    return {
+      x: base.x + (live.x - boot.viewX) * w,
+      z: base.z + (live.z - boot.viewZ) * w,
+      yaw: base.yaw + angDiff(boot.viewYaw, live.yaw) * w,
+      pitch: base.pitch + (live.pitch - boot.viewPitch) * w,
+    };
+  }
+
+  /** Applique la pose guidée à la caméra, sans amortissement (téléportation). */
+  private applyGuided(u: number): void {
+    const pose = this.poseAt(u);
+    this.pos.set(pose.x, EYE_Y, pose.z);
+    this.camera.position.copy(this.pos);
+    this.viewYaw = pose.yaw;
+    this.viewPitch = pose.pitch;
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.set(this.viewPitch, this.viewYaw, 0);
+  }
+
   /** Position courante de la caméra (mode guidé ou libre). */
   currentPos(): { x: number; z: number } {
     return { x: this.pos.x, z: this.pos.z };
@@ -159,13 +222,7 @@ export class GalleryControls {
   poseGuided(t: number): void {
     this.t = clamp(t, 0, 1);
     this.targetT = this.t;
-    const u = this.reduced ? this.t : this.dwell(this.t);
-    const pose = this.layout.at(u);
-    this.pos.set(pose.x, EYE_Y, pose.z);
-    this.camera.position.copy(this.pos);
-    this.viewYaw = pose.yaw;
-    this.camera.rotation.order = 'YXZ';
-    this.camera.rotation.set(0, this.viewYaw, 0);
+    this.applyGuided(this.reduced ? this.t : this.dwell(this.t));
   }
 
   setMode(mode: Mode): void {
@@ -238,8 +295,11 @@ export class GalleryControls {
     const pos = this.camera.position;
     // en mode libre, téléporte aussi la capsule physique sur la cible du focus
     if (this.mode === 'free') this.physics?.setPos(p.viewX, p.viewZ);
-    const targetYaw = this.yaw + angDiff(this.yaw, Math.atan2(-(p.x - pos.x), -(p.z - pos.z)));
-    const target: FocusState = { x: p.viewX, z: p.viewZ, yaw: targetYaw, pitch: 0.03 };
+    // La pose d'arrêt vise déjà le centre de la toile (`viewYaw`/`viewPitch`) : le focus
+    // reprend la même consigne, angle 3/4 compris, pour que la fiche et le parcours
+    // montrent exactement le même cadrage.
+    const targetYaw = this.yaw + angDiff(this.yaw, p.viewYaw);
+    const target: FocusState = { x: p.viewX, z: p.viewZ, yaw: targetYaw, pitch: p.viewPitch };
     this.focusTween?.stop();
     if (this.reduced) {
       pos.x = target.x;
@@ -308,12 +368,7 @@ export class GalleryControls {
     if (max > 0) window.scrollTo({ top: t * max, behavior: 'auto' });
     this.t = t;
     this.targetT = t;
-    const pose = this.layout.at(this.reduced ? t : this.dwell(t));
-    this.pos.set(pose.x, EYE_Y, pose.z);
-    this.camera.position.copy(this.pos);
-    this.viewYaw = pose.yaw;
-    this.camera.rotation.order = 'YXZ';
-    this.camera.rotation.set(0, this.viewYaw, 0);
+    this.applyGuided(this.reduced ? t : this.dwell(t));
   }
 
   update(dt: number): void {
@@ -332,7 +387,7 @@ export class GalleryControls {
       // Rythme « dwell » : u = dwell(t) — la camera s'arrete devant chaque oeuvre.
       const tt = clamp(this.t, 0, 1);
       const u = this.reduced ? tt : this.dwell(tt);
-      const pose = this.layout.at(u);
+      const pose = this.poseAt(u);
       this.pos.set(pose.x, EYE_Y, pose.z);
       this.camera.position.copy(this.pos);
       // Le cap suit le trace, mais **borne en vitesse angulaire** : `dt * 14` convergeait en
@@ -343,8 +398,13 @@ export class GalleryControls {
       const maxStep = 2.0 * dt;
       const step = angDiff(this.viewYaw, pose.yaw) * k;
       this.viewYaw += Math.max(-maxStep, Math.min(maxStep, step));
+      // Inclinaison : le regard vise le **centre de la toile** et rejoint la consigne par
+      // la meme famille de lissage exponentiel (1 - exp(-dt/tau)), un peu plus lente que
+      // le cap — on baisse les yeux en arrivant sur l'oeuvre, jamais d'un coup.
+      const kp = this.reduced ? 1 : 1 - Math.exp(-dt / 0.42);
+      this.viewPitch += (pose.pitch - this.viewPitch) * kp;
       this.camera.rotation.order = 'YXZ';
-      this.camera.rotation.set(0, this.viewYaw, 0);
+      this.camera.rotation.set(this.viewPitch, this.viewYaw, 0);
     } else {
       const pos = this.camera.position;
       if (!this.focusTween) {

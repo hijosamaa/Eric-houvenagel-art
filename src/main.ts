@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import type { GalleryData } from './types';
 
-import { computeLayout, zoneAt, type PlacedWork } from './gallery/layout';
+import { computeLayout, fovForAspect, zoneAt, type Framing, type PlacedWork } from './gallery/layout';
 
 import { updateSkyFill, updateSunShadow } from './gallery/lights';
 
@@ -118,8 +118,17 @@ async function boot(): Promise<void> {
   const small = Math.min(window.innerWidth, window.innerHeight) < 640;
   const fine = window.matchMedia('(pointer: fine)').matches;
   const touch = coarse || small;
-  const viewDist = touch ? 4.2 : 2.85;
-  const layout = computeLayout(data, viewDist);
+  /**
+   * Cadrage : le recul n'est plus une constante globale mais une **formule par œuvre**
+   * (`layout.ts`, `standDistance`) qui dépend du format du viewport — c'est-à-dire de la
+   * focale réelle (52° en paysage, 64° en portrait) et du rapport largeur/hauteur.
+   * L'accrochage au mur, lui, ne bouge plus d'un appareil à l'autre.
+   */
+  const framing = (): Framing => {
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    return { fov: fovForAspect(aspect), aspect };
+  };
+  const layout = computeLayout(data, framing());
   // dpr 2 partout (y compris mobile) : c'est la densité de pixels qui lisse les lignes
   // droites (cadres, cimaise) quand on se rapproche d'une œuvre.
   const pixelRatio = Math.min(window.devicePixelRatio, 2);
@@ -137,6 +146,7 @@ async function boot(): Promise<void> {
   spacer.style.height = `${Math.round((data.works.length * 1.15 + 1.8) * 100)}vh`;
 
   const controls = new GalleryControls(camera, layout, canvas);
+  controls.setFraming(framing());
   controls.reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Plaques laiton des portails (userData.zoneIndex posé dans scene.ts) : rendues cliquables
   const plaqueMeshes: THREE.Object3D[] = [];
@@ -484,12 +494,13 @@ async function boot(): Promise<void> {
     renderer.setSize(w, h, false);
     const aspect = w / h;
     camera.aspect = aspect;
-    // Portrait : compte tenu de la distance de vue (2,9 m), il faut ~78° de champ vertical
-    // pour que la plus grande toile (1,5 m + cadre) tienne avec de l'air autour : à 70° on
-    // ne voyait que 1,88 m de mur, la toile occupait 88 % de la largeur et se faisait
-    // couper par le bord. Au-delà de 78° la perspective diverge trop.
-    camera.fov = aspect < 1 ? Math.min(78, 56 / Math.sqrt(aspect)) : 52;
+    // La focale est une fonction du format (`fovForAspect`) : 52° en paysage, jusqu'à 64°
+    // en portrait. C'est elle qui sert de base au recul par œuvre — les deux doivent donc
+    // être mis à jour ensemble, sinon le cadrage d'arrêt ne vise plus 46 % de la hauteur.
+    const f = framing();
+    camera.fov = f.fov;
     camera.updateProjectionMatrix();
+    controls.setFraming(f);
     minimap.relayout();
     post?.setSize(w, h);
   }
