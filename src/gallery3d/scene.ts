@@ -6,6 +6,7 @@ import {
   ROOM_WIDTH,
   WALL_HEIGHT,
   WALL_THICKNESS,
+  roomAtZ,
   type GalleryLayout,
   type PlacedWork,
 } from './layout';
@@ -422,6 +423,7 @@ export function createGalleryScene(
   renderer.toneMappingExposure = 0.98;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#E8E0D4');
@@ -677,7 +679,9 @@ export function createGalleryScene(
     const skyW = 2.6;
     const skyL = Math.max(3.8, length - 3.4);
     const sideStripW = (ROOM_WIDTH - skyW) / 2;
-    const endStripL = Math.max(0.4, (totalLen - skyL) / 2);
+    const backEdgeZ = zEnd - WALL_THICKNESS;
+    const frontLen = Math.max(0.2, zStart - (centerZ + skyL / 2));
+    const backLen = Math.max(0.2, centerZ - skyL / 2 - backEdgeZ);
 
     const ceilSideGeo = new THREE.BoxGeometry(sideStripW, 0.14, totalLen);
     const ceilLeft = new THREE.Mesh(ceilSideGeo, ceilingMat);
@@ -691,17 +695,18 @@ export function createGalleryScene(
     scene.add(ceilLeft, ceilRight);
     disposables.push(ceilSideGeo);
 
-    const ceilEndGeo = new THREE.BoxGeometry(skyW, 0.14, endStripL);
-    const ceilFront = new THREE.Mesh(ceilEndGeo, ceilingMat);
-    ceilFront.position.set(0, WALL_HEIGHT + 0.07, zStart - endStripL / 2);
+    const ceilFrontGeo = new THREE.BoxGeometry(skyW, 0.14, frontLen);
+    const ceilFront = new THREE.Mesh(ceilFrontGeo, ceilingMat);
+    ceilFront.position.set(0, WALL_HEIGHT + 0.07, zStart - frontLen / 2);
     ceilFront.castShadow = true;
     ceilFront.receiveShadow = true;
-    const ceilBack = new THREE.Mesh(ceilEndGeo, ceilingMat);
-    ceilBack.position.set(0, WALL_HEIGHT + 0.07, zEnd - WALL_THICKNESS + endStripL / 2);
+    const ceilBackGeo = new THREE.BoxGeometry(skyW, 0.14, backLen);
+    const ceilBack = new THREE.Mesh(ceilBackGeo, ceilingMat);
+    ceilBack.position.set(0, WALL_HEIGHT + 0.07, backEdgeZ + backLen / 2);
     ceilBack.castShadow = true;
     ceilBack.receiveShadow = true;
     scene.add(ceilFront, ceilBack);
-    disposables.push(ceilEndGeo);
+    disposables.push(ceilFrontGeo, ceilBackGeo);
 
     // Recessed skylight shaft rising 0.72 m above ceiling (with open top for sun rays!)
     const shaftH = 0.72;
@@ -1053,29 +1058,47 @@ export function createGalleryScene(
     );
   });
 
-  // Dynamically recenters sun shadow frustum and aims the 3 real SpotLights at nearest works
+  // Bake directional shadows once per room change and update SpotLight pool only when moving > 0.5 m
+  let lastRoomIdx = -1;
+  let lastSpotX = Number.POSITIVE_INFINITY;
+  let lastSpotZ = Number.POSITIVE_INFINITY;
+
   const updateLighting = (camX: number, camZ: number) => {
-    // Keep crisp shadow resolution centered around the viewer's current room
-    const targetZ = Math.round(camZ / 1.5) * 1.5;
-    sunLight.target.position.set(0, 0, targetZ);
-    sunLight.position.set(6.5, 11.2, targetZ + 4.8);
+    const activeRoom = roomAtZ(layout, camZ);
+    if (activeRoom && activeRoom.index !== lastRoomIdx) {
+      lastRoomIdx = activeRoom.index;
+      const bound = Math.max(12, activeRoom.length * 0.72);
+      sunLight.shadow.camera.left = -bound;
+      sunLight.shadow.camera.right = bound;
+      sunLight.shadow.camera.top = bound;
+      sunLight.shadow.camera.bottom = -bound;
+      sunLight.shadow.camera.updateProjectionMatrix();
+      sunLight.target.position.set(0, 0, activeRoom.centerZ);
+      sunLight.position.set(6.5, 11.2, activeRoom.centerZ + 4.8);
+      sunLight.target.updateMatrixWorld();
+      renderer.shadowMap.needsUpdate = true;
+    }
 
-    // Pick 3 nearest paintings to illuminate with real SpotLight pools
-    const nearest = [...layout.placed]
-      .sort((a, b) => Math.hypot(a.x - camX, a.z - camZ) - Math.hypot(b.x - camX, b.z - camZ))
-      .slice(0, spotPool.length);
+    if (Math.hypot(camX - lastSpotX, camZ - lastSpotZ) > 0.5) {
+      lastSpotX = camX;
+      lastSpotZ = camZ;
+      const nearest = [...layout.placed]
+        .sort((a, b) => Math.hypot(a.x - camX, a.z - camZ) - Math.hypot(b.x - camX, b.z - camZ))
+        .slice(0, spotPool.length);
 
-    spotPool.forEach((sl, i) => {
-      const p = nearest[i];
-      if (!p) {
-        sl.intensity = 0;
-        return;
-      }
-      const sx = p.side === 'left' ? -trackRailX : trackRailX;
-      sl.position.set(sx, WALL_HEIGHT - 0.16, p.z);
-      sl.target.position.set(p.x, p.y, p.z);
-      sl.intensity = 22;
-    });
+      spotPool.forEach((sl, i) => {
+        const p = nearest[i];
+        if (!p) {
+          sl.intensity = 0;
+          return;
+        }
+        const sx = p.side === 'left' ? -trackRailX : trackRailX;
+        sl.position.set(sx, WALL_HEIGHT - 0.16, p.z);
+        sl.target.position.set(p.x, p.y, p.z);
+        sl.target.updateMatrixWorld();
+        sl.intensity = 22;
+      });
+    }
   };
 
   updateLighting(layout.entrancePose.x, layout.entrancePose.z);

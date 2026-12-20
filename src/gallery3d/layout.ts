@@ -266,7 +266,7 @@ export function buildTransitionWaypoints(
     const dir = toRoomIdx > fromRoomIdx ? 1 : -1;
     const lookYaw = dir > 0 ? 0 : Math.PI;
     for (let r = fromRoomIdx; r !== toRoomIdx; r += dir) {
-      const archRoom = dir > 0 ? layout.rooms[r] : layout.rooms[r + 1];
+      const archRoom = layout.rooms[r];
       if (!archRoom) continue;
       const archZ =
         dir > 0 ? archRoom.zEnd - WALL_THICKNESS / 2 : archRoom.zStart + WALL_THICKNESS / 2;
@@ -287,12 +287,23 @@ export function buildTransitionWaypoints(
 }
 
 export function isPointWalkable(layout: GalleryLayout, x: number, z: number): boolean {
+  let inRoomBounds = false;
   for (const r of layout.walkable) {
     if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) {
-      return true;
+      inRoomBounds = true;
+      break;
     }
   }
-  return false;
+  if (!inRoomBounds) return false;
+
+  // Exclude central oak benches so visitors never walk or click through them
+  for (const room of layout.rooms) {
+    if (!room.hasBench) continue;
+    if (Math.abs(x) < 0.85 && Math.abs(z - room.centerZ) < 1.55) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function moveWithCollision(

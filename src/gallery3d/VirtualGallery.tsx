@@ -106,7 +106,11 @@ export default function VirtualGallery({
   const parallaxRef = useRef({ yaw: 0, pitch: 0 });
   const keysRef = useRef(new Set<string>());
   const dragRef = useRef<{ x: number; y: number; ox: number; oy: number; dist: number } | null>(null);
-  const wheelLockRef = useRef<{ accum: number; lastStep: number }>({ accum: 0, lastStep: 0 });
+  const wheelLockRef = useRef<{ accum: number; lastStep: number; lastEvent: number }>({
+    accum: 0,
+    lastStep: 0,
+    lastEvent: 0,
+  });
 
   const goToWork = (idx: number) => {
     const safeIdx = ((idx % layout.placed.length) + layout.placed.length) % layout.placed.length;
@@ -153,9 +157,11 @@ export default function VirtualGallery({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
+    // Test WebGL support on a DISPOSABLE canvas so we never lock context attributes on the live canvas
     let ok = false;
     try {
-      const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+      const probe = document.createElement('canvas');
+      const gl = probe.getContext('webgl2') || probe.getContext('webgl');
       ok = Boolean(gl);
     } catch {
       ok = false;
@@ -175,6 +181,12 @@ export default function VirtualGallery({
         pitch: 0,
       };
     }
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setWebglError(true);
+    };
+    canvas.addEventListener('webglcontextlost', onContextLost);
 
     const handle = createGalleryScene(canvas, layout, (done, total) => {
       setLoadedRatio(total > 0 ? done / total : 1);
@@ -315,6 +327,11 @@ export default function VirtualGallery({
       e.preventDefault();
       const now = performance.now();
       const state = wheelLockRef.current;
+      // Clear stale trackpad inertia after a brief pause
+      if (now - state.lastEvent > 220) {
+        state.accum = 0;
+      }
+      state.lastEvent = now;
       if (now - state.lastStep < 520) return;
       const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
       state.accum += delta;
@@ -359,7 +376,7 @@ export default function VirtualGallery({
       if (modeRef.current === 'guided' && waypointQueueRef.current.length > 1) {
         const curWp = waypointQueueRef.current[0];
         const dist = Math.hypot(curWp.x - camStateRef.current.x, curWp.z - camStateRef.current.z);
-        if (dist < 0.85) {
+        if (dist < 1.05) {
           waypointQueueRef.current.shift();
           const next = waypointQueueRef.current[0];
           if (next) {
@@ -401,10 +418,10 @@ export default function VirtualGallery({
         floorMarker.visible = false;
       }
 
-      // Smooth damped camera motion (gentle glide, never jarring)
+      // Smooth damped camera motion (gentle glide, brisk through arch waypoints)
       const isPassingWaypoint = waypointQueueRef.current.length > 1;
-      const posRate = reducedMotion ? 1 : 1 - Math.exp(-(isPassingWaypoint ? 4.4 : 4.2) * dt);
-      const angRate = reducedMotion ? 1 : 1 - Math.exp(-(isPassingWaypoint ? 3.2 : 4.6) * dt);
+      const posRate = reducedMotion ? 1 : 1 - Math.exp(-(isPassingWaypoint ? 5.2 : 4.6) * dt);
+      const angRate = reducedMotion ? 1 : 1 - Math.exp(-(isPassingWaypoint ? 3.8 : 4.8) * dt);
 
       camStateRef.current.x += (targetRef.current.x - camStateRef.current.x) * posRate;
       camStateRef.current.z += (targetRef.current.z - camStateRef.current.z) * posRate;
@@ -445,6 +462,7 @@ export default function VirtualGallery({
       window.removeEventListener('resize', onResize);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('keydown', onKeyDown);
@@ -539,7 +557,14 @@ export default function VirtualGallery({
           type="button"
           onClick={() => {
             waypointQueueRef.current = [];
-            setMode((m) => (m === 'guided' ? 'free' : 'guided'));
+            parallaxRef.current = { yaw: 0, pitch: 0 };
+            if (modeRef.current === 'guided') {
+              targetRef.current = { ...camStateRef.current };
+              setActiveRoomIdx(roomAtZ(layout, camStateRef.current.z).index);
+              setMode('free');
+            } else {
+              goToWork(currentIdxRef.current);
+            }
           }}
           className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 rounded-[4px] border border-black/10 bg-white/92 px-4 py-2 text-[14px] font-medium text-ink shadow-sm backdrop-blur-md transition-colors hover:bg-white"
         >
