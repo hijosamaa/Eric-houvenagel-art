@@ -1,4 +1,3 @@
-import { LayoutGrid, Rows3 } from 'lucide-react';
 import type { MediumCategory, RoomMeta, Work } from '../types';
 import { getMediumCategory, getRoomName } from '../lib/data';
 import { ArtworkImage } from './ArtworkImage';
@@ -15,53 +14,72 @@ interface CatalogueProps {
   onSelectWork: (work: Work) => void;
 }
 
-function WorkCard({
+function EditorialWork({
   work,
+  index,
+  total,
   roomName,
   onSelect,
+  className = '',
+  sizes = '(max-width: 768px) 100vw, 50vw',
 }: {
   work: Work;
+  index: number;
+  total: number;
   roomName: string;
   onSelect: (w: Work) => void;
+  className?: string;
+  sizes?: string;
 }) {
   const isWatercolor = getMediumCategory(work.medium) === 'aquarelle';
 
   return (
-    <article className="group break-inside-avoid">
+    <article className={`group ${className}`}>
       <button
         type="button"
         onClick={() => onSelect(work)}
         className="block w-full cursor-pointer text-left"
       >
-        <div
-          className={`border border-line bg-surface transition-all duration-300 group-hover:border-line-strong group-hover:shadow-[0_18px_40px_-24px_rgba(29,33,38,0.24)] ${
-            isWatercolor ? 'p-4 sm:p-5' : 'p-2.5 sm:p-3'
-          }`}
-        >
+        <div className={isWatercolor ? 'bg-surface-warm/55 p-6 sm:p-9' : ''}>
           <ArtworkImage
             work={work}
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-            imgClassName="transition-transform duration-700 ease-out group-hover:scale-[1.025]"
+            sizes={sizes}
+            imgClassName="transition-transform duration-[850ms] ease-out group-hover:scale-[1.02]"
           />
         </div>
 
-        <div className="mt-3 flex items-baseline justify-between gap-3">
-          <h3 className="font-serif text-[21px] font-medium leading-tight text-ink transition-colors group-hover:text-accent">
-            {work.title}
-          </h3>
-          {work.dimensions && (
-            <span className="shrink-0 font-mono text-[10.5px] text-muted">{work.dimensions}</span>
-          )}
+        <div className="mt-3.5 flex items-baseline justify-between gap-4 border-b border-line/60 pb-2.5">
+          <div className="min-w-0">
+            <h3 className="font-serif text-[23px] font-normal leading-tight text-ink transition-colors group-hover:text-accent">
+              {work.title}
+            </h3>
+            <p className="mt-0.5 font-mono text-[10.5px] text-muted">
+              {work.medium}
+              {work.dimensions ? ` · ${work.dimensions}` : ''}
+              <span className="mx-1.5 opacity-45">/</span>
+              <span>{roomName}</span>
+            </p>
+          </div>
+          <span className="shrink-0 font-mono text-[10px] tracking-[0.14em] text-muted/75">
+            {String(index + 1).padStart(2, '0')}/{String(total).padStart(2, '0')}
+          </span>
         </div>
-        <p className="mt-0.5 text-[13px] text-muted">
-          {work.medium}
-          <span className="mx-1.5 text-line-strong">·</span>
-          <span>{roomName}</span>
-        </p>
       </button>
     </article>
   );
 }
+
+/**
+ * Asymmetric art-book cadence across a 12-column grid (zero boxed cards, generous negative space).
+ */
+const EDITORIAL_SLOTS: { span: string; sizes: string }[] = [
+  { span: 'lg:col-span-7', sizes: '(max-width: 1024px) 100vw, 56vw' },
+  { span: 'lg:col-span-4 lg:col-start-9 lg:mt-20', sizes: '(max-width: 1024px) 100vw, 32vw' },
+  { span: 'lg:col-span-5 lg:mt-4', sizes: '(max-width: 1024px) 100vw, 40vw' },
+  { span: 'lg:col-span-6 lg:col-start-7 lg:-mt-4', sizes: '(max-width: 1024px) 100vw, 48vw' },
+  { span: 'lg:col-span-4', sizes: '(max-width: 1024px) 100vw, 32vw' },
+  { span: 'lg:col-span-7 lg:col-start-6 lg:mt-14', sizes: '(max-width: 1024px) 100vw, 56vw' },
+];
 
 export function Catalogue({
   works,
@@ -75,7 +93,7 @@ export function Catalogue({
   onSelectWork,
 }: CatalogueProps) {
   const mediumOptions: { id: MediumCategory; label: string }[] = [
-    { id: 'all', label: 'Toutes techniques' },
+    { id: 'all', label: 'Toutes' },
     { id: 'huile', label: 'Huiles' },
     { id: 'aquarelle', label: 'Aquarelles' },
   ];
@@ -98,39 +116,40 @@ export function Catalogue({
   return (
     <section
       id="oeuvres"
-      className="border-t border-line bg-surface/60 py-16 sm:py-24 lg:py-28"
+      className="border-t border-line py-20 sm:py-28 lg:py-36"
     >
-      <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-12">
-        <div className="flex flex-col justify-between gap-6 border-b border-line pb-8 lg:flex-row lg:items-end">
+      <div className="mx-auto max-w-[1440px] px-6 sm:px-10 lg:px-14">
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
-            <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">
-              Catalogue complet
+            <p className="font-mono text-[10.5px] uppercase tracking-[0.22em] text-muted">
+              Catalogue raisonné
             </p>
-            <h2 className="mt-2 font-serif text-4xl font-medium tracking-tight text-ink sm:text-5xl">
+            <h2 className="mt-2 font-serif text-4xl font-normal tracking-[-0.02em] text-ink sm:text-6xl">
               Les œuvres
             </h2>
           </div>
 
-          <p className="font-mono text-[12px] text-muted">
-            {filtered.length} {filtered.length > 1 ? 'œuvres affichées' : 'œuvre affichée'}
+          <p className="font-mono text-[11px] text-muted">
+            {filtered.length} {filtered.length > 1 ? 'œuvres présentées' : 'œuvre présentée'}
           </p>
         </div>
 
-        {/* Filters */}
-        <div className="mt-7 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filtrer par série">
+        {/* Minimalist hairline typographic filters — zero boxy pills */}
+        <div className="mt-10 flex flex-col gap-6 border-b border-line pb-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5" role="tablist" aria-label="Filtrer par série">
             <button
               type="button"
               role="tab"
               aria-selected={activeRoom === 'all'}
               onClick={() => onRoomChange('all')}
-              className={`cursor-pointer border px-3.5 py-2 text-[12.5px] font-medium transition-colors ${
+              className={`cursor-pointer border-b pb-1 text-[13px] transition-colors ${
                 activeRoom === 'all'
-                  ? 'border-ink bg-ink text-surface'
-                  : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink'
+                  ? 'border-ink font-medium text-ink'
+                  : 'border-transparent text-muted hover:text-ink'
               }`}
             >
-              Toutes <span className="ml-1 font-mono text-[11px] opacity-70">{roomCount('all')}</span>
+              Toutes
+              <sup className="ml-1 font-mono text-[9.5px] text-muted">{roomCount('all')}</sup>
             </button>
             {sortedRooms.map((room) => {
               const active = activeRoom === room.id;
@@ -141,21 +160,21 @@ export function Catalogue({
                   role="tab"
                   aria-selected={active}
                   onClick={() => onRoomChange(room.id)}
-                  className={`cursor-pointer border px-3.5 py-2 text-[12.5px] font-medium transition-colors ${
+                  className={`cursor-pointer border-b pb-1 text-[13px] transition-colors ${
                     active
-                      ? 'border-ink bg-ink text-surface'
-                      : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink'
+                      ? 'border-ink font-medium text-ink'
+                      : 'border-transparent text-muted hover:text-ink'
                   }`}
                 >
-                  {room.name}{' '}
-                  <span className="ml-1 font-mono text-[11px] opacity-70">{roomCount(room.id)}</span>
+                  {room.name}
+                  <sup className="ml-1 font-mono text-[9.5px] text-muted">{roomCount(room.id)}</sup>
                 </button>
               );
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center border border-line bg-surface p-0.5">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[12.5px]">
+            <div className="flex items-center gap-3.5" aria-label="Filtrer par technique">
               {mediumOptions.map((opt) => {
                 const active = activeMedium === opt.id;
                 return (
@@ -163,8 +182,10 @@ export function Catalogue({
                     key={opt.id}
                     type="button"
                     onClick={() => onMediumChange(opt.id)}
-                    className={`cursor-pointer px-3 py-1.5 text-[12px] font-medium transition-colors ${
-                      active ? 'bg-surface-warm text-ink' : 'text-muted hover:text-ink'
+                    className={`cursor-pointer transition-colors ${
+                      active
+                        ? 'font-medium text-accent underline underline-offset-4'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     {opt.label}
@@ -173,28 +194,26 @@ export function Catalogue({
               })}
             </div>
 
-            <div className="hidden items-center border border-line bg-surface p-0.5 sm:flex">
+            <span className="hidden h-3 w-px bg-line-strong sm:block" aria-hidden="true" />
+
+            <div className="hidden items-center gap-3 sm:flex" aria-label="Disposition">
               <button
                 type="button"
-                aria-label="Vue grille libre"
-                title="Vue grille libre"
                 onClick={() => onViewModeChange('grid')}
-                className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center transition-colors ${
-                  viewMode === 'grid' ? 'bg-surface-warm text-ink' : 'text-muted hover:text-ink'
+                className={`cursor-pointer font-mono text-[10.5px] uppercase tracking-[0.14em] transition-colors ${
+                  viewMode === 'grid' ? 'text-ink underline underline-offset-4' : 'text-muted hover:text-ink'
                 }`}
               >
-                <LayoutGrid className="h-4 w-4" strokeWidth={1.6} />
+                Éditorial
               </button>
               <button
                 type="button"
-                aria-label="Vue par séries"
-                title="Vue par séries"
                 onClick={() => onViewModeChange('grouped')}
-                className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center transition-colors ${
-                  viewMode === 'grouped' ? 'bg-surface-warm text-ink' : 'text-muted hover:text-ink'
+                className={`cursor-pointer font-mono text-[10.5px] uppercase tracking-[0.14em] transition-colors ${
+                  viewMode === 'grouped' ? 'text-ink underline underline-offset-4' : 'text-muted hover:text-ink'
                 }`}
               >
-                <Rows3 className="h-4 w-4" strokeWidth={1.6} />
+                Par séries
               </button>
             </div>
           </div>
@@ -202,32 +221,41 @@ export function Catalogue({
 
         {/* Results */}
         {filtered.length === 0 ? (
-          <div className="mt-16 border border-line bg-paper px-6 py-14 text-center">
-            <p className="font-serif text-2xl text-ink">Aucune œuvre pour ces filtres.</p>
+          <div className="py-24 text-center">
+            <p className="font-serif text-3xl font-normal text-ink">
+              Aucune œuvre ne correspond à ces filtres.
+            </p>
             <button
               type="button"
               onClick={() => {
                 onRoomChange('all');
                 onMediumChange('all');
               }}
-              className="mt-5 cursor-pointer border border-ink px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-ink hover:text-surface"
+              className="mt-6 cursor-pointer border-b border-ink pb-0.5 text-sm font-medium text-ink transition-colors hover:border-accent hover:text-accent"
             >
-              Réinitialiser les filtres
+              Tout afficher
             </button>
           </div>
         ) : viewMode === 'grid' ? (
-          <div className="mt-12 columns-1 gap-8 space-y-10 sm:columns-2 lg:columns-3">
-            {filtered.map((work) => (
-              <WorkCard
-                key={work.id}
-                work={work}
-                roomName={getRoomName(rooms, work.room)}
-                onSelect={onSelectWork}
-              />
-            ))}
+          <div className="mt-16 grid grid-cols-1 items-start gap-x-8 gap-y-16 sm:grid-cols-2 lg:mt-20 lg:grid-cols-12 lg:gap-y-24">
+            {filtered.map((work, i) => {
+              const slot = EDITORIAL_SLOTS[i % EDITORIAL_SLOTS.length];
+              return (
+                <EditorialWork
+                  key={work.id}
+                  work={work}
+                  index={works.findIndex((w) => w.id === work.id)}
+                  total={works.length}
+                  roomName={getRoomName(rooms, work.room)}
+                  onSelect={onSelectWork}
+                  className={slot.span}
+                  sizes={slot.sizes}
+                />
+              );
+            })}
           </div>
         ) : (
-          <div className="mt-12 space-y-16">
+          <div className="mt-16 space-y-24">
             {sortedRooms
               .filter((r) => activeRoom === 'all' || activeRoom === r.id)
               .map((room) => {
@@ -235,19 +263,24 @@ export function Catalogue({
                 if (roomWorks.length === 0) return null;
                 return (
                   <div key={room.id}>
-                    <div className="mb-8 flex items-baseline justify-between border-b border-line pb-3">
-                      <h3 className="font-serif text-3xl font-medium text-ink">{room.name}</h3>
-                      <span className="font-mono text-[11px] uppercase tracking-[0.15em] text-muted">
+                    <div className="mb-10 flex items-baseline justify-between border-b border-line pb-3">
+                      <h3 className="font-serif text-3xl font-normal text-ink sm:text-4xl">
+                        {room.name}
+                      </h3>
+                      <span className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-muted">
                         {roomWorks.length} {roomWorks.length > 1 ? 'œuvres' : 'œuvre'}
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 items-start gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="grid grid-cols-1 items-start gap-x-10 gap-y-16 sm:grid-cols-2 lg:grid-cols-3">
                       {roomWorks.map((work) => (
-                        <WorkCard
+                        <EditorialWork
                           key={work.id}
                           work={work}
+                          index={works.findIndex((w) => w.id === work.id)}
+                          total={works.length}
                           roomName={room.name}
                           onSelect={onSelectWork}
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 31vw"
                         />
                       ))}
                     </div>

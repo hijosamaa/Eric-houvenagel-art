@@ -355,15 +355,15 @@ export default function VirtualGallery({
           id="gallery-back-home"
           type="button"
           onClick={onClose}
-          className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 border border-line bg-surface/92 px-3.5 py-2 text-[12.5px] font-medium text-ink shadow-sm backdrop-blur-md transition-colors hover:border-ink"
+          className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 border border-ink/12 bg-[#F8F5F0]/78 px-3.5 py-2 text-[12.5px] font-medium text-ink backdrop-blur-md transition-colors hover:border-ink/40 hover:bg-[#F8F5F0]/95"
         >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.6} />
           <span>Retour au site</span>
         </button>
 
         <nav
           aria-label="Salles de la galerie 3D"
-          className="pointer-events-auto hidden items-center gap-1 border border-line bg-surface/92 p-1 shadow-sm backdrop-blur-md md:flex"
+          className="pointer-events-auto hidden items-center gap-1 border border-ink/12 bg-[#F8F5F0]/74 p-1 backdrop-blur-md md:flex"
         >
           {layout.rooms.map((room) => {
             const active = room.index === activeRoomIdx;
@@ -372,8 +372,10 @@ export default function VirtualGallery({
                 key={room.meta.id}
                 type="button"
                 onClick={() => goToRoom(room.index)}
-                className={`cursor-pointer px-3 py-1.5 text-[12px] font-medium transition-colors ${
-                  active ? 'bg-accent text-surface' : 'text-muted hover:text-ink'
+                className={`cursor-pointer px-3 py-1.5 text-[12px] transition-colors ${
+                  active
+                    ? 'bg-ink/90 font-medium text-surface'
+                    : 'text-ink/70 hover:text-ink'
                 }`}
               >
                 {room.meta.name}
@@ -385,16 +387,16 @@ export default function VirtualGallery({
         <button
           type="button"
           onClick={() => setMode((m) => (m === 'guided' ? 'free' : 'guided'))}
-          className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 border border-line bg-surface/92 px-3.5 py-2 text-[12.5px] font-medium text-ink shadow-sm backdrop-blur-md transition-colors hover:border-accent hover:text-accent"
+          className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 border border-ink/12 bg-[#F8F5F0]/78 px-3.5 py-2 text-[12.5px] font-medium text-ink backdrop-blur-md transition-colors hover:border-accent/60 hover:text-accent"
         >
           {mode === 'guided' ? (
             <>
-              <Compass className="h-4 w-4" strokeWidth={1.7} />
+              <Compass className="h-4 w-4" strokeWidth={1.6} />
               <span>Visite libre</span>
             </>
           ) : (
             <>
-              <Navigation className="h-4 w-4" strokeWidth={1.7} />
+              <Navigation className="h-4 w-4" strokeWidth={1.6} />
               <span>Visite guidée</span>
             </>
           )}
@@ -403,7 +405,7 @@ export default function VirtualGallery({
 
       {/* Free mode hint */}
       {mode === 'free' && (
-        <div className="pointer-events-none fixed left-1/2 top-20 z-10 -translate-x-1/2 border border-line bg-surface/88 px-3.5 py-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-muted shadow-sm backdrop-blur-md">
+        <div className="pointer-events-none fixed left-1/2 top-20 z-10 -translate-x-1/2 border border-ink/10 bg-[#F8F5F0]/80 px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink/70 backdrop-blur-md">
           Glisser pour regarder · ZQSD / Flèches pour marcher
         </div>
       )}
@@ -411,52 +413,52 @@ export default function VirtualGallery({
       {/* Bottom HUD: Cartel + Minimap */}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 flex items-end justify-between gap-4 p-4 sm:p-6">
         {currentPlaced && (
-          <div className="pointer-events-auto w-full max-w-sm border border-line bg-surface/94 p-3.5 shadow-[0_14px_38px_-18px_rgba(29,33,38,0.28)] backdrop-blur-md sm:p-4">
+          <div className="pointer-events-auto w-full max-w-xs border border-ink/12 bg-[#F8F5F0]/80 p-3.5 backdrop-blur-md sm:max-w-[330px] sm:p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
+                <p className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-accent">
                   Salle {currentPlaced.roomIndex + 1}/{layout.rooms.length} ·{' '}
                   {currentPlaced.roomName}
                 </p>
-                <h2 className="mt-0.5 truncate font-serif text-2xl font-medium text-ink">
+                <h2 className="mt-0.5 truncate font-serif text-[23px] font-normal leading-tight text-ink">
                   {currentPlaced.work.title}
                 </h2>
-                <p className="mt-0.5 font-mono text-[11px] text-muted">
+                <p className="mt-0.5 font-mono text-[10.5px] text-ink/65">
                   {currentPlaced.work.medium}
                   {currentPlaced.work.dimensions ? ` · ${currentPlaced.work.dimensions}` : ''}
                 </p>
               </div>
-              <span className="shrink-0 font-mono text-[11px] text-muted">
+              <span className="shrink-0 font-mono text-[10px] text-ink/60">
                 {String(currentIdx + 1).padStart(2, '0')}/{String(layout.placed.length).padStart(2, '0')}
               </span>
             </div>
 
-            <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-3">
+            <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-ink/10 pt-3">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => goToWork(currentIdx - 1)}
                   aria-label="Œuvre précédente"
-                  className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-line-strong text-ink transition-colors hover:border-ink"
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-ink/20 text-ink transition-colors hover:border-ink"
                 >
-                  <ChevronLeft className="h-4 w-4" />
+                  <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
                 </button>
                 <button
                   type="button"
                   onClick={() => goToWork(currentIdx + 1)}
                   aria-label="Œuvre suivante"
-                  className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-line-strong text-ink transition-colors hover:border-ink"
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-ink/20 text-ink transition-colors hover:border-ink"
                 >
-                  <ChevronRight className="h-4 w-4" />
+                  <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
                 </button>
               </div>
 
               <button
                 type="button"
                 onClick={() => onSelectWork(currentPlaced.work)}
-                className="inline-flex cursor-pointer items-center gap-1.5 border border-ink bg-ink px-3.5 py-2 text-[12px] font-medium text-surface transition-colors hover:border-accent hover:bg-accent"
+                className="inline-flex cursor-pointer items-center gap-1.5 border-b border-ink pb-0.5 text-[12px] font-medium text-ink transition-colors hover:border-accent hover:text-accent"
               >
-                <Info className="h-3.5 w-3.5" />
+                <Info className="h-3.5 w-3.5" strokeWidth={1.6} />
                 <span>Voir la fiche</span>
               </button>
             </div>
@@ -464,7 +466,7 @@ export default function VirtualGallery({
         )}
 
         {/* Interactive SVG Minimap */}
-        <div className="pointer-events-auto hidden border border-line bg-surface/92 p-2.5 shadow-sm backdrop-blur-md sm:block">
+        <div className="pointer-events-auto hidden border border-ink/12 bg-[#F8F5F0]/76 p-2 backdrop-blur-md sm:block">
           <svg
             width={mapW}
             height={mapH}
@@ -489,9 +491,9 @@ export default function VirtualGallery({
                     y={y}
                     width={w}
                     height={Math.max(4, h)}
-                    fill={active ? '#EAE3D6' : '#FAF7F2'}
-                    stroke={active ? '#2E526B' : '#CFC6B7'}
-                    strokeWidth={active ? 1.5 : 1}
+                    fill={active ? 'rgba(43, 78, 102, 0.14)' : 'rgba(255, 255, 255, 0.45)'}
+                    stroke={active ? '#2B4E66' : '#BFB5A4'}
+                    strokeWidth={active ? 1.4 : 0.9}
                   />
                   <text
                     x={mapW / 2}
@@ -499,7 +501,7 @@ export default function VirtualGallery({
                     textAnchor="middle"
                     fontSize="9"
                     fontFamily="monospace"
-                    fill={active ? '#2E526B' : '#6B655B'}
+                    fill={active ? '#2B4E66' : '#6C665D'}
                   >
                     {r.index + 1}
                   </text>
@@ -516,8 +518,8 @@ export default function VirtualGallery({
                   key={p.work.id}
                   cx={px}
                   cy={py}
-                  r={active ? 3.5 : 2.1}
-                  fill={active ? '#2E526B' : '#8A8174'}
+                  r={active ? 3.4 : 2.0}
+                  fill={active ? '#2B4E66' : '#8A8174'}
                   className="cursor-pointer"
                   onClick={() => goToWork(p.index)}
                 />
@@ -528,10 +530,10 @@ export default function VirtualGallery({
             <circle
               cx={toMapX(playerPos.x)}
               cy={toMapY(playerPos.z)}
-              r={4}
-              fill="#1D2126"
-              stroke="#FFFDF9"
-              strokeWidth={1.5}
+              r={3.8}
+              fill="#171A1E"
+              stroke="#F8F5F0"
+              strokeWidth={1.4}
             />
           </svg>
         </div>

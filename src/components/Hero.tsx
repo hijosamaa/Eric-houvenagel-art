@@ -1,4 +1,4 @@
-import { ArrowDownRight, Box } from 'lucide-react';
+import { ArrowDown, ArrowUpRight } from 'lucide-react';
 import type { Work } from '../types';
 import { ArtworkImage } from './ArtworkImage';
 
@@ -24,102 +24,82 @@ export function Hero({
   return (
     <section
       id="top"
-      className="relative mx-auto max-w-7xl px-5 pb-16 pt-10 sm:px-8 sm:pb-24 sm:pt-14 lg:px-12 lg:pb-28 lg:pt-16"
+      className="mx-auto max-w-[1440px] px-6 pb-20 pt-8 sm:px-10 sm:pb-28 sm:pt-12 lg:px-14 lg:pb-36 lg:pt-14"
     >
-      <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
-        <div className="animate-fade-in-up lg:col-span-6">
-          <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">
-            {tagline || 'Huile sur toile & aquarelle'}
+      {/* Monumental quiet monograph masthead */}
+      <div className="animate-fade-in-up grid grid-cols-1 items-end gap-8 border-b border-line pb-8 lg:grid-cols-12 lg:pb-12">
+        <div className="lg:col-span-8">
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.22em] text-muted">
+            {tagline || 'Huile sur toile & aquarelle'} — {workCount} œuvres · {roomCount} séries
           </p>
-
-          <h1 className="mt-4 font-serif text-5xl font-medium leading-[1.02] tracking-[-0.02em] text-ink sm:text-6xl lg:text-[72px]">
+          <h1 className="mt-3 font-serif text-[clamp(3.2rem,8.4vw,7.4rem)] font-normal leading-[0.94] tracking-[-0.028em] text-ink">
             {artistName}
           </h1>
+        </div>
 
-          <p className="mt-6 max-w-lg text-base leading-relaxed text-muted sm:text-[17px]">
-            Une peinture de lumière, d’eau et d’architectures silencieuses. Marines bretonnes,
-            paysages en réserve et figures d’été — à parcourir ici en grand format, ou au fil des
-            salles dans la galerie virtuelle.
+        <div className="flex flex-col gap-5 lg:col-span-4 lg:items-end lg:pb-2 lg:text-right">
+          <p className="max-w-sm text-[14.5px] leading-relaxed text-muted">
+            Peintures de lumière, d’eau et d’architectures silencieuses — à contempler ici à cru sur
+            le papier, ou au fil des salles de la galerie virtuelle.
           </p>
-
-          <div className="mt-9 flex flex-wrap items-center gap-3.5">
+          <div className="flex flex-wrap items-center gap-6 lg:justify-end">
             <a
               id="hero-explore-works"
               href="#oeuvres"
-              className="inline-flex items-center gap-2 border border-ink bg-ink px-6 py-3.5 text-sm font-medium text-surface transition-colors hover:border-accent hover:bg-accent"
+              className="group inline-flex items-center gap-1.5 border-b border-ink pb-0.5 text-[13px] font-medium text-ink transition-colors hover:border-accent hover:text-accent"
             >
-              <span>Explorer les œuvres</span>
-              <ArrowDownRight className="h-4 w-4" strokeWidth={1.75} />
+              <span>Explorer le catalogue</span>
+              <ArrowDown
+                className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-y-0.5"
+                strokeWidth={1.6}
+              />
             </a>
-
             <button
               id="hero-open-gallery"
               type="button"
               onClick={onOpenGallery}
-              className="inline-flex cursor-pointer items-center gap-2 border border-line-strong bg-surface px-6 py-3.5 text-sm font-medium text-ink transition-colors hover:border-accent hover:text-accent"
+              className="group inline-flex cursor-pointer items-center gap-1.5 border-b border-accent pb-0.5 text-[13px] font-medium text-accent transition-colors hover:border-ink hover:text-ink"
             >
-              <Box className="h-4 w-4" strokeWidth={1.65} />
               <span>Visiter la galerie 3D</span>
+              <ArrowUpRight
+                className="h-3.5 w-3.5 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                strokeWidth={1.6}
+              />
             </button>
           </div>
-
-          <dl className="mt-12 grid max-w-lg grid-cols-3 gap-6 border-t border-line pt-6">
-            <div>
-              <dt className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted">
-                Catalogue
-              </dt>
-              <dd className="mt-1 whitespace-nowrap font-serif text-2xl font-medium text-ink">
-                {workCount} œuvres
-              </dd>
-            </div>
-            <div>
-              <dt className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted">
-                Parcours
-              </dt>
-              <dd className="mt-1 whitespace-nowrap font-serif text-2xl font-medium text-ink">
-                {roomCount} séries
-              </dd>
-            </div>
-            <div>
-              <dt className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted">
-                Supports
-              </dt>
-              <dd className="mt-1 whitespace-nowrap font-serif text-2xl font-medium text-ink">
-                Huile &amp; papier
-              </dd>
-            </div>
-          </dl>
         </div>
-
-        {featuredWork && (
-          <div className="animate-fade-in lg:col-span-6 lg:pl-6">
-            <figure className="group">
-              <button
-                id="hero-featured-work"
-                type="button"
-                onClick={() => onSelectWork(featuredWork)}
-                className="block w-full cursor-pointer border border-line bg-surface p-4 text-left shadow-[0_24px_60px_-28px_rgba(29,33,38,0.22)] transition-all duration-500 hover:border-line-strong hover:shadow-[0_32px_70px_-26px_rgba(29,33,38,0.28)] sm:p-6"
-              >
-                <ArtworkImage
-                  work={featuredWork}
-                  sizes="(max-width: 1024px) 100vw, 48vw"
-                  priority
-                  imgClassName="transition-transform duration-700 ease-out group-hover:scale-[1.02]"
-                />
-                <figcaption className="mt-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line/70 pt-3.5">
-                  <span className="font-serif text-xl font-medium text-ink group-hover:text-accent">
-                    {featuredWork.title}
-                  </span>
-                  <span className="font-mono text-[11px] text-muted">
-                    {featuredWork.medium}
-                    {featuredWork.dimensions ? ` · ${featuredWork.dimensions}` : ''}
-                  </span>
-                </figcaption>
-              </button>
-            </figure>
-          </div>
-        )}
       </div>
+
+      {/* Featured painting resting bare on the alabaster ground — zero card box */}
+      {featuredWork && (
+        <figure className="animate-fade-in mt-12 sm:mt-16 lg:mt-20">
+          <button
+            id="hero-featured-work"
+            type="button"
+            onClick={() => onSelectWork(featuredWork)}
+            className="group block w-full cursor-pointer text-left"
+          >
+            <div className="mx-auto max-w-[780px] overflow-hidden lg:max-w-[820px]">
+              <ArtworkImage
+                work={featuredWork}
+                sizes="(max-width: 768px) 100vw, 820px"
+                priority
+                imgClassName="transition-transform duration-[900ms] ease-out group-hover:scale-[1.018]"
+              />
+            </div>
+
+            <figcaption className="mx-auto mt-4 flex max-w-[820px] flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+              <span className="font-serif text-xl font-normal text-ink transition-colors group-hover:text-accent">
+                {featuredWork.title}
+              </span>
+              <span className="font-mono text-[11px] text-muted">
+                01 / {String(workCount).padStart(2, '0')} — {featuredWork.medium}
+                {featuredWork.dimensions ? `, ${featuredWork.dimensions}` : ''}
+              </span>
+            </figcaption>
+          </button>
+        </figure>
+      )}
     </section>
   );
 }

@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #FAF7F2;
-  --color-surface: #FFFDF9;
-  --color-surface-warm: #F2ECE1;
-  --color-ink: #1D2126;
-  --color-muted: #6B655B;
-  --color-accent: #2E526B;
-  --color-accent-dark: #213D50;
-  --color-line: #E2DACD;
-  --color-line-strong: #CEC4B3;
+  --color-paper: #F8F5F0;
+  --color-surface: #FCFBF8;
+  --color-surface-warm: #EFEAE1;
+  --color-ink: #171A1E;
+  --color-muted: #6C665D;
+  --color-accent: #2B4E66;
+  --color-accent-dark: #1E394C;
+  --color-line: #E3DDD2;
+  --color-line-strong: #C9C0B0;
 
   --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -38,8 +38,8 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
+    outline: 1.5px solid var(--color-accent);
+    outline-offset: 3px;
   }
 }
 
@@ -55,7 +55,7 @@
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
@@ -64,11 +64,11 @@
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.35s var(--ease-gallery) both;
+  animation: fadeIn 0.4s var(--ease-gallery) both;
 }
 
 .animate-fade-in-up {
-  animation: fadeInUp 0.65s var(--ease-gallery) both;
+  animation: fadeInUp 0.75s var(--ease-gallery) both;
 }
 
 /* Subtle architectural scrollbar */
@@ -77,8 +77,8 @@
   scrollbar-width: thin;
 }
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-thumb {
   background-color: #CFC6B7;
