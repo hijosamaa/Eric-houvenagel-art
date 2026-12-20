@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 
 interface HeaderProps {
   artistName: string;
@@ -21,7 +21,7 @@ export function Header({ artistName, onOpenGallery }: HeaderProps) {
   useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY;
-      setScrolled(y > 24);
+      setScrolled(y > 16);
       const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       setProgress(Math.min(1, Math.max(0, y / max)));
     };
@@ -36,37 +36,35 @@ export function Header({ artistName, onOpenGallery }: HeaderProps) {
 
   return (
     <header
-      className={`sticky top-0 z-40 border-b transition-colors duration-300 ${
-        scrolled
-          ? 'border-line/90 bg-paper/92 backdrop-blur-md'
-          : 'border-transparent bg-paper/88 backdrop-blur-sm'
+      className={`sticky top-0 z-40 border-b transition-colors duration-200 ${
+        scrolled ? 'border-line bg-white/95 backdrop-blur-md' : 'border-line/70 bg-white'
       }`}
     >
-      {/* Ultra-fine 1.5px reading progress hairline */}
+      {/* Subtle 1.5px reading progress hairline */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[1.5px] bg-transparent"
       >
         <div
-          className="h-full bg-accent transition-[width] duration-100 ease-out"
+          className="h-full bg-ink transition-[width] duration-100 ease-out"
           style={{ width: `${(progress * 100).toFixed(2)}%` }}
         />
       </div>
 
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-6 sm:h-[72px] sm:px-10 lg:px-14">
+      <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-6 sm:px-10 lg:px-12">
         <a
           href="#top"
-          className="font-serif text-[22px] font-normal tracking-[-0.01em] text-ink transition-opacity hover:opacity-65 sm:text-2xl"
+          className="font-serif text-[23px] font-normal tracking-[-0.01em] text-ink transition-opacity hover:opacity-70"
         >
           {artistName}
         </a>
 
-        <nav aria-label="Navigation principale" className="hidden items-center gap-9 md:flex">
+        <nav aria-label="Navigation principale" className="hidden items-center gap-8 md:flex">
           {NAV_LINKS.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className="text-[13px] font-normal tracking-[0.02em] text-muted transition-colors hover:text-ink"
+              className="text-[15px] font-normal text-muted transition-colors hover:text-ink"
             >
               {item.label}
             </a>
@@ -75,25 +73,20 @@ export function Header({ artistName, onOpenGallery }: HeaderProps) {
             id="header-open-gallery"
             type="button"
             onClick={onOpenGallery}
-            className="group inline-flex cursor-pointer items-center gap-1 border-b border-ink pb-0.5 text-[13px] font-medium tracking-[0.02em] text-ink transition-colors hover:border-accent hover:text-accent"
+            className="cursor-pointer rounded-[3px] bg-ink px-4 py-2 text-[14px] font-medium text-white transition-colors hover:bg-[#2C2C2C]"
           >
-            <span>Galerie 3D</span>
-            <ArrowUpRight
-              className="h-3.5 w-3.5 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-              strokeWidth={1.6}
-            />
+            Galerie 3D
           </button>
         </nav>
 
-        <div className="flex items-center gap-4 md:hidden">
+        <div className="flex items-center gap-3 md:hidden">
           <button
             id="header-open-gallery-mobile"
             type="button"
             onClick={onOpenGallery}
-            className="inline-flex cursor-pointer items-center gap-1 border-b border-ink pb-0.5 text-[12px] font-medium text-ink"
+            className="cursor-pointer rounded-[3px] bg-ink px-3.5 py-2 text-[13px] font-medium text-white"
           >
-            <span>Galerie 3D</span>
-            <ArrowUpRight className="h-3 w-3" strokeWidth={1.6} />
+            Galerie 3D
           </button>
           <button
             type="button"
@@ -102,20 +95,24 @@ export function Header({ artistName, onOpenGallery }: HeaderProps) {
             onClick={() => setMobileOpen((v) => !v)}
             className="inline-flex h-10 w-10 cursor-pointer items-center justify-center text-ink"
           >
-            {mobileOpen ? <X className="h-5 w-5" strokeWidth={1.5} /> : <Menu className="h-5 w-5" strokeWidth={1.5} />}
+            {mobileOpen ? (
+              <X className="h-5 w-5" strokeWidth={1.6} />
+            ) : (
+              <Menu className="h-5 w-5" strokeWidth={1.6} />
+            )}
           </button>
         </div>
       </div>
 
       {mobileOpen && (
-        <div className="animate-fade-in border-t border-line bg-paper px-6 py-6 md:hidden">
+        <div className="animate-fade-in border-t border-line bg-white px-6 py-5 md:hidden">
           <nav className="flex flex-col" aria-label="Menu mobile">
             {NAV_LINKS.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
-                className="border-b border-line/70 py-3.5 font-serif text-2xl font-normal text-ink transition-colors hover:text-accent"
+                className="border-b border-line py-3.5 text-[16px] font-medium text-ink transition-colors hover:text-muted"
               >
                 {item.label}
               </a>
@@ -126,10 +123,9 @@ export function Header({ artistName, onOpenGallery }: HeaderProps) {
                 setMobileOpen(false);
                 onOpenGallery();
               }}
-              className="mt-5 inline-flex w-fit cursor-pointer items-center gap-1.5 border-b border-accent pb-1 text-sm font-medium text-accent"
+              className="mt-5 w-full cursor-pointer rounded-[3px] bg-ink px-4 py-3 text-[15px] font-medium text-white"
             >
-              <span>Visiter la galerie virtuelle 3D</span>
-              <ArrowUpRight className="h-4 w-4" strokeWidth={1.6} />
+              Visiter la galerie 3D
             </button>
           </nav>
         </div>

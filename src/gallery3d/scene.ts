@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   ARCH_SPRING_Y,
   DOOR_WIDTH,
@@ -22,19 +23,30 @@ export interface GallerySceneHandle {
   paintingMeshes: PaintingMeshRef[];
   floorMeshes: THREE.Mesh[];
   floorMarker: THREE.Mesh;
+  /** Recenters directional sun shadow frustum and museum SpotLight pool on active room/camera */
+  updateLighting: (camX: number, camZ: number) => void;
   dispose: () => void;
 }
 
-/** Organic Mediterranean lime-plaster texture in warm alabaster/sand tones */
-function makeLimePlasterTexture(repeatX = 2.5, repeatY = 1.5): THREE.CanvasTexture {
+/** Organic Mediterranean lime-plaster color + subtle bump map */
+function makeLimePlasterMaps(
+  repeatX = 2.5,
+  repeatY = 1.5,
+): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
   const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const cCtx = colorCanvas.getContext('2d')!;
+  cCtx.fillStyle = '#EFE9DF';
+  cCtx.fillRect(0, 0, size, size);
 
-  ctx.fillStyle = '#EFE8DC';
-  ctx.fillRect(0, 0, size, size);
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d')!;
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
 
   let seed = 7919;
   const rand = () => {
@@ -42,66 +54,77 @@ function makeLimePlasterTexture(repeatX = 2.5, repeatY = 1.5): THREE.CanvasTextu
     return (seed - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 64; i++) {
+  for (let i = 0; i < 72; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const rad = 70 + rand() * 140;
-    const grad = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    const rad = 60 + rand() * 130;
+    const cGrad = cCtx.createRadialGradient(x, y, 0, x, y, rad);
     const warm = rand() > 0.45;
-    grad.addColorStop(0, warm ? 'rgba(222, 211, 194, 0.14)' : 'rgba(250, 245, 237, 0.16)');
-    grad.addColorStop(1, 'rgba(239, 232, 220, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    cGrad.addColorStop(0, warm ? 'rgba(220, 209, 192, 0.16)' : 'rgba(250, 245, 237, 0.18)');
+    cGrad.addColorStop(1, 'rgba(239, 233, 223, 0)');
+    cCtx.fillStyle = cGrad;
+    cCtx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+
+    const bGrad = bCtx.createRadialGradient(x, y, 0, x, y, rad * 0.7);
+    const bVal = rand() > 0.5 ? 'rgba(210,210,210,0.2)' : 'rgba(60,60,60,0.2)';
+    bGrad.addColorStop(0, bVal);
+    bGrad.addColorStop(1, 'rgba(128,128,128,0)');
+    bCtx.fillStyle = bGrad;
+    bCtx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }
 
-  for (let i = 0; i < 3800; i++) {
+  for (let i = 0; i < 5500; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const a = 0.01 + rand() * 0.016;
-    ctx.fillStyle = rand() > 0.5 ? `rgba(176,162,142,${a})` : `rgba(255,255,255,${a})`;
-    ctx.fillRect(x, y, 1.5, 1.5);
+    const a = 0.012 + rand() * 0.02;
+    cCtx.fillStyle = rand() > 0.5 ? `rgba(170,156,136,${a})` : `rgba(255,255,255,${a})`;
+    cCtx.fillRect(x, y, 1.5, 1.5);
+    bCtx.fillStyle = rand() > 0.5 ? 'rgba(220,220,220,0.16)' : 'rgba(40,40,40,0.16)';
+    bCtx.fillRect(x, y, 2, 2);
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.MirroredRepeatWrapping;
-  tex.wrapT = THREE.MirroredRepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  return tex;
+  const configure = (tex: THREE.CanvasTexture, isColor: boolean) => {
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    return tex;
+  };
+
+  return {
+    map: configure(new THREE.CanvasTexture(colorCanvas), true),
+    bumpMap: configure(new THREE.CanvasTexture(bumpCanvas), false),
+  };
 }
 
-/** Vertical ambient occlusion gradient anchoring walls to the floor and ceiling */
-function makeWallAOTexture(fromBottom = true): THREE.CanvasTexture {
-  const w = 16;
-  const h = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-  const grad = fromBottom
-    ? ctx.createLinearGradient(0, h, 0, 0)
-    : ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, 'rgba(72, 60, 44, 0.24)');
-  grad.addColorStop(0.42, 'rgba(72, 60, 44, 0.08)');
-  grad.addColorStop(1, 'rgba(72, 60, 44, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/** Pale honed travertine limestone floor slabs with gentle warm veining and crisp soft joints */
-function makeTravertineTexture(): THREE.CanvasTexture {
+/** Honed waxed travertine limestone floor: albedo, bump, and satin-slab/matte-joint roughness map */
+function makeTravertineMaps(): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
   const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const cCtx = colorCanvas.getContext('2d')!;
+  cCtx.fillStyle = '#DDD0BB';
+  cCtx.fillRect(0, 0, size, size);
 
-  ctx.fillStyle = '#DDD1BC';
-  ctx.fillRect(0, 0, size, size);
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d')!;
+  bCtx.fillStyle = '#B8B8B8';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Roughness map: darker (~0.36–0.44) = subtle satin sheen on waxed stone slabs; bright (~0.88) = matte mortar joints
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d')!;
+  rCtx.fillStyle = '#6A6A6A';
+  rCtx.fillRect(0, 0, size, size);
 
   let seed = 2026;
   const rand = () => {
@@ -119,17 +142,21 @@ function makeTravertineTexture(): THREE.CanvasTexture {
     for (let c = -1; c <= cols; c++) {
       const tx = c * tw + stagger;
       const ty = r * th;
-      const tone = Math.round((rand() - 0.5) * 16);
-      ctx.fillStyle = `rgb(${221 + tone}, ${209 + tone}, ${188 + tone})`;
-      ctx.fillRect(tx, ty, tw, th);
+      const tone = Math.round((rand() - 0.5) * 18);
+      cCtx.fillStyle = `rgb(${220 + tone}, ${207 + tone}, ${186 + tone})`;
+      cCtx.fillRect(tx, ty, tw, th);
 
-      for (let v = 0; v < 14; v++) {
+      const roughTone = Math.round(92 + (rand() - 0.5) * 26); // satin slab variation
+      rCtx.fillStyle = `rgb(${roughTone},${roughTone},${roughTone})`;
+      rCtx.fillRect(tx + 2, ty + 2, tw - 4, th - 4);
+
+      for (let v = 0; v < 16; v++) {
         const vy = ty + rand() * th;
-        ctx.strokeStyle = `rgba(154, 136, 112, ${0.07 + rand() * 0.1})`;
-        ctx.lineWidth = 1 + rand() * 2.4;
-        ctx.beginPath();
-        ctx.moveTo(tx, vy);
-        ctx.bezierCurveTo(
+        cCtx.strokeStyle = `rgba(148, 130, 106, ${0.08 + rand() * 0.1})`;
+        cCtx.lineWidth = 1 + rand() * 2.5;
+        cCtx.beginPath();
+        cCtx.moveTo(tx, vy);
+        cCtx.bezierCurveTo(
           tx + tw * 0.35,
           vy + (rand() - 0.5) * 6,
           tx + tw * 0.65,
@@ -137,33 +164,61 @@ function makeTravertineTexture(): THREE.CanvasTexture {
           tx + tw,
           vy + (rand() - 0.5) * 4,
         );
-        ctx.stroke();
+        cCtx.stroke();
+
+        bCtx.strokeStyle = 'rgba(130,130,130,0.22)';
+        bCtx.lineWidth = 1.2;
+        bCtx.stroke();
       }
 
-      ctx.strokeStyle = 'rgba(136, 120, 98, 0.36)';
-      ctx.lineWidth = 1.6;
-      ctx.strokeRect(tx, ty, tw, th);
+      // Recessed matte joint
+      cCtx.strokeStyle = 'rgba(132, 116, 94, 0.4)';
+      cCtx.lineWidth = 2;
+      cCtx.strokeRect(tx, ty, tw, th);
+
+      bCtx.strokeStyle = '#383838';
+      bCtx.lineWidth = 3;
+      bCtx.strokeRect(tx, ty, tw, th);
+
+      rCtx.strokeStyle = '#E0E0E0';
+      rCtx.lineWidth = 3.5;
+      rCtx.strokeRect(tx, ty, tw, th);
     }
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
-  return tex;
+  const make = (canvas: HTMLCanvasElement, isColor: boolean) => {
+    const t = new THREE.CanvasTexture(canvas);
+    if (isColor) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    return t;
+  };
+
+  return {
+    map: make(colorCanvas, true),
+    bumpMap: make(bumpCanvas, false),
+    roughnessMap: make(roughCanvas, false),
+  };
 }
 
-/** Subtle solid oak wood grain for sculptural museum benches */
-function makeOakWoodTexture(): THREE.CanvasTexture {
+/** Solid oak wood albedo + bump map for benches and skylight mullions */
+function makeOakWoodMaps(): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
   const w = 256;
   const h = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#BA9A72';
-  ctx.fillRect(0, 0, w, h);
+  const cCanvas = document.createElement('canvas');
+  cCanvas.width = w;
+  cCanvas.height = h;
+  const cCtx = cCanvas.getContext('2d')!;
+  cCtx.fillStyle = '#BA9970';
+  cCtx.fillRect(0, 0, w, h);
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = w;
+  bCanvas.height = h;
+  const bCtx = bCanvas.getContext('2d')!;
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, w, h);
 
   let seed = 909;
   const rand = () => {
@@ -171,16 +226,16 @@ function makeOakWoodTexture(): THREE.CanvasTexture {
     return (seed - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 65; i++) {
+  for (let i = 0; i < 72; i++) {
     const x = rand() * w;
-    ctx.strokeStyle =
+    cCtx.strokeStyle =
       rand() > 0.35
-        ? `rgba(128, 96, 62, ${0.08 + rand() * 0.14})`
-        : `rgba(218, 192, 156, ${0.08 + rand() * 0.12})`;
-    ctx.lineWidth = 1 + rand() * 2.2;
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.bezierCurveTo(
+        ? `rgba(122, 90, 56, ${0.1 + rand() * 0.16})`
+        : `rgba(218, 192, 156, ${0.08 + rand() * 0.14})`;
+    cCtx.lineWidth = 1 + rand() * 2.2;
+    cCtx.beginPath();
+    cCtx.moveTo(x, 0);
+    cCtx.bezierCurveTo(
       x + (rand() - 0.5) * 10,
       h * 0.35,
       x + (rand() - 0.5) * 10,
@@ -188,18 +243,50 @@ function makeOakWoodTexture(): THREE.CanvasTexture {
       x,
       h,
     );
-    ctx.stroke();
+    cCtx.stroke();
+
+    bCtx.strokeStyle = rand() > 0.5 ? 'rgba(60,60,60,0.35)' : 'rgba(180,180,180,0.25)';
+    bCtx.lineWidth = 1.2;
+    bCtx.stroke();
   }
 
+  const wrap = (t: THREE.CanvasTexture, isColor: boolean) => {
+    if (isColor) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(1.2, 2.2);
+    return t;
+  };
+
+  return {
+    map: wrap(new THREE.CanvasTexture(cCanvas), true),
+    bumpMap: wrap(new THREE.CanvasTexture(bCanvas), false),
+  };
+}
+
+/** Vertical ambient occlusion gradient anchoring walls to floor and ceiling */
+function makeWallAOTexture(fromBottom = true): THREE.CanvasTexture {
+  const w = 16;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const grad = fromBottom
+    ? ctx.createLinearGradient(0, h, 0, 0)
+    : ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, 'rgba(48, 38, 28, 0.32)');
+  grad.addColorStop(0.45, 'rgba(48, 38, 28, 0.11)');
+  grad.addColorStop(1, 'rgba(48, 38, 28, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1.2, 2.2);
+  tex.needsUpdate = true;
   return tex;
 }
 
-/** Soft blurred rectangular shadow placed behind frames and beneath benches */
+/** Soft blurred shadow placed behind frames */
 function makeSoftShadowTexture(): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement('canvas');
@@ -210,57 +297,8 @@ function makeSoftShadowTexture(): THREE.CanvasTexture {
 
   ctx.save();
   ctx.filter = 'blur(18px)';
-  ctx.fillStyle = 'rgba(42, 34, 24, 0.44)';
+  ctx.fillStyle = 'rgba(32, 24, 16, 0.5)';
   ctx.fillRect(42, 42, size - 84, size - 84);
-  ctx.restore();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/** Gentle warm gallery wall wash gradient without clipping plaster to pure white */
-function makeLightWashTexture(): THREE.CanvasTexture {
-  const w = 256;
-  const h = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, w, h);
-
-  const grad = ctx.createRadialGradient(w * 0.5, h * 0.16, 12, w * 0.5, h * 0.45, w * 0.52);
-  grad.addColorStop(0, 'rgba(255, 240, 206, 0.18)');
-  grad.addColorStop(0.55, 'rgba(255, 238, 200, 0.07)');
-  grad.addColorStop(1, 'rgba(255, 238, 200, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/** Soft golden afternoon sunlight patch projected diagonally across travertine floor */
-function makeSunPatchTexture(): THREE.CanvasTexture {
-  const w = 512;
-  const h = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, w, h);
-
-  ctx.save();
-  ctx.filter = 'blur(32px)';
-  ctx.fillStyle = 'rgba(255, 232, 184, 0.42)';
-  ctx.beginPath();
-  ctx.moveTo(90, 60);
-  ctx.lineTo(390, 120);
-  ctx.lineTo(440, 440);
-  ctx.lineTo(140, 390);
-  ctx.closePath();
-  ctx.fill();
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -276,39 +314,39 @@ function makeWallLabelTexture(placed: PlacedWork): THREE.CanvasTexture {
   canvas.height = ch;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#FCFBF8';
+  ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, cw, ch);
 
-  ctx.strokeStyle = '#DDD3C3';
+  ctx.strokeStyle = '#DEDEDE';
   ctx.lineWidth = 3;
   ctx.strokeRect(4, 4, cw - 8, ch - 8);
 
-  ctx.fillStyle = '#171A1E';
-  ctx.font = '600 36px Georgia, serif';
+  ctx.fillStyle = '#141414';
+  ctx.font = '500 36px Georgia, serif';
   ctx.textBaseline = 'top';
   const title =
     placed.work.title.length > 24 ? `${placed.work.title.slice(0, 23)}…` : placed.work.title;
-  ctx.fillText(title, 28, 30);
+  ctx.fillText(title, 28, 32);
 
-  ctx.fillStyle = '#3B352E';
-  ctx.font = '500 24px system-ui, sans-serif';
-  ctx.fillText(placed.work.medium, 28, 92);
+  ctx.fillStyle = '#4A4A4A';
+  ctx.font = '400 24px system-ui, sans-serif';
+  ctx.fillText(placed.work.medium, 28, 96);
 
   const dims = [
     placed.work.year > 0 ? String(placed.work.year) : '',
     placed.work.dimensions,
   ]
     .filter(Boolean)
-    .join('  ·  ');
+    .join(' · ');
   if (dims) {
-    ctx.fillStyle = '#214259';
-    ctx.font = '600 23px monospace';
-    ctx.fillText(dims, 28, 144);
+    ctx.fillStyle = '#525252';
+    ctx.font = '500 22px system-ui, sans-serif';
+    ctx.fillText(dims, 28, 142);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -321,13 +359,13 @@ function makeRoomSignTexture(title: string, subtitle: string): THREE.CanvasTextu
   const ctx = canvas.getContext('2d')!;
 
   ctx.clearRect(0, 0, cw, ch);
-  ctx.fillStyle = '#2B4E66';
-  ctx.font = '500 22px monospace';
+  ctx.fillStyle = '#5C554C';
+  ctx.font = '500 22px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(subtitle.toUpperCase(), cw / 2, 46);
+  ctx.fillText(subtitle, cw / 2, 48);
 
   ctx.fillStyle = '#1E1B18';
-  ctx.font = '500 50px Georgia, serif';
+  ctx.font = '400 50px Georgia, serif';
   ctx.fillText(title, cw / 2, 114);
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -359,7 +397,7 @@ function buildArchPartitionGeometry(): THREE.ExtrudeGeometry {
   return new THREE.ExtrudeGeometry(shape, {
     depth: WALL_THICKNESS,
     bevelEnabled: false,
-    curveSegments: 32,
+    curveSegments: 36,
   });
 }
 
@@ -381,13 +419,22 @@ export function createGalleryScene(
   );
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.04;
+  renderer.toneMappingExposure = 0.98;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#EFE7DA');
-  scene.fog = new THREE.Fog('#EFE7DA', 22, 56);
+  scene.background = new THREE.Color('#E8E0D4');
+  scene.fog = new THREE.Fog('#E8E0D4', 24, 58);
+
+  // Real PBR environment reflections via RoomEnvironment + PMREMGenerator
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envRoom = new RoomEnvironment();
+  const envRT = pmrem.fromScene(envRoom, 0.04);
+  scene.environment = envRT.texture;
+  scene.environmentIntensity = 0.4;
+  envRoom.dispose();
+  pmrem.dispose();
 
   const camera = new THREE.PerspectiveCamera(
     50,
@@ -398,104 +445,148 @@ export function createGalleryScene(
   );
   camera.rotation.order = 'YXZ';
 
-  // Warm Mediterranean natural lighting
-  const hemi = new THREE.HemisphereLight('#FFFBF0', '#C4B69E', 1.32);
-  hemi.position.set(0, WALL_HEIGHT + 2, -layout.totalLength / 2);
+  // Sculptural lighting with real shadow contrast (much less flat ambient fill!)
+  const hemi = new THREE.HemisphereLight('#FFFDF7', '#9F917C', 0.62);
+  hemi.position.set(0, WALL_HEIGHT + 4, -layout.totalLength / 2);
   scene.add(hemi);
 
-  const ambient = new THREE.AmbientLight('#FFFDF8', 0.24);
+  const ambient = new THREE.AmbientLight('#FFFFFF', 0.14);
   scene.add(ambient);
 
-  const sunKey = new THREE.DirectionalLight('#FFEAC4', 1.0);
-  sunKey.position.set(6, 9, 5);
-  scene.add(sunKey);
+  // Directional afternoon sun streaming diagonally through the recessed oak skylights
+  const sunLight = new THREE.DirectionalLight('#FFEED0', 2.0);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.camera.near = 0.5;
+  sunLight.shadow.camera.far = 36;
+  const shadowBound = 11.5;
+  sunLight.shadow.camera.left = -shadowBound;
+  sunLight.shadow.camera.right = shadowBound;
+  sunLight.shadow.camera.top = shadowBound;
+  sunLight.shadow.camera.bottom = -shadowBound;
+  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.normalBias = 0.035;
+  sunLight.shadow.radius = 3.2;
+  scene.add(sunLight);
+  scene.add(sunLight.target);
 
-  // Shared procedural textures
-  const floorTex = makeTravertineTexture();
-  floorTex.repeat.set(ROOM_WIDTH / 2.6, Math.max(4, layout.totalLength / 2.6));
-  const wallTex = makeLimePlasterTexture(2.2, 1.4);
-  const archWallTex = makeLimePlasterTexture(0.18, 0.18);
-  const oakBenchTex = makeOakWoodTexture();
+  // Pool of 3 real museum SpotLights aimed dynamically at the paintings nearest to the viewer
+  const trackRailX = ROOM_WIDTH / 2 - 1.35;
+  const spotPool: THREE.SpotLight[] = [];
+  for (let i = 0; i < 3; i++) {
+    const sl = new THREE.SpotLight('#FFF4DF', 18, 9.5, Math.PI * 0.24, 0.72, 1.4);
+    sl.castShadow = false;
+    scene.add(sl);
+    scene.add(sl.target);
+    spotPool.push(sl);
+  }
+
+  // Procedural PBR texture maps
+  const travertine = makeTravertineMaps();
+  const repeatX = ROOM_WIDTH / 2.6;
+  const repeatZ = Math.max(4, layout.totalLength / 2.6);
+  travertine.map.repeat.set(repeatX, repeatZ);
+  travertine.bumpMap.repeat.set(repeatX, repeatZ);
+  travertine.roughnessMap.repeat.set(repeatX, repeatZ);
+
+  const wallMaps = makeLimePlasterMaps(2.2, 1.4);
+  const archMaps = makeLimePlasterMaps(0.18, 0.18);
+  const oakMaps = makeOakWoodMaps();
   const softShadowTex = makeSoftShadowTexture();
-  const lightWashTex = makeLightWashTexture();
-  const sunPatchTex = makeSunPatchTexture();
   const aoBottomTex = makeWallAOTexture(true);
   const aoTopTex = makeWallAOTexture(false);
 
-  // Materials
+  // PBR Materials
   const floorMat = new THREE.MeshStandardMaterial({
-    map: floorTex,
-    roughness: 0.72,
-    metalness: 0.02,
+    map: travertine.map,
+    bumpMap: travertine.bumpMap,
+    bumpScale: 0.015,
+    roughnessMap: travertine.roughnessMap,
+    roughness: 1.0, // modulated by roughnessMap (0.36 satin slabs, 0.88 matte joints)
+    metalness: 0.04,
+    envMapIntensity: 0.78,
   });
   const wallMat = new THREE.MeshStandardMaterial({
-    map: wallTex,
+    map: wallMaps.map,
+    bumpMap: wallMaps.bumpMap,
+    bumpScale: 0.008,
     color: '#FBF7F0',
-    roughness: 0.94,
+    roughness: 0.92,
     metalness: 0.0,
+    envMapIntensity: 0.45,
   });
   const archWallMat = new THREE.MeshStandardMaterial({
-    map: archWallTex,
-    color: '#F6F0E6',
+    map: archMaps.map,
+    bumpMap: archMaps.bumpMap,
+    bumpScale: 0.008,
+    color: '#F5EFE5',
+    roughness: 0.93,
+    metalness: 0.0,
+    envMapIntensity: 0.45,
+  });
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: '#F4EFE6',
     roughness: 0.95,
     metalness: 0.0,
   });
-  const ceilingMat = new THREE.MeshStandardMaterial({
-    color: '#F8F3EA',
-    roughness: 0.96,
+  const shaftWallMat = new THREE.MeshStandardMaterial({
+    color: '#FAF6EE',
+    roughness: 0.92,
     metalness: 0.0,
+    side: THREE.DoubleSide,
   });
-  const mullionMat = new THREE.MeshStandardMaterial({
-    color: '#DFD6C7',
+  const oakMullionMat = new THREE.MeshStandardMaterial({
+    map: oakMaps.map,
+    bumpMap: oakMaps.bumpMap,
+    bumpScale: 0.01,
+    color: '#C7A982',
+    roughness: 0.6,
+    metalness: 0.02,
+  });
+  const trackMat = new THREE.MeshStandardMaterial({
+    color: '#C8BFAF',
+    roughness: 0.42,
+    metalness: 0.35,
+  });
+  const spotHeadMat = new THREE.MeshStandardMaterial({
+    color: '#E7E0D5',
+    roughness: 0.38,
+    metalness: 0.25,
+  });
+  const baseboardMat = new THREE.MeshStandardMaterial({
+    color: '#D5CAB6',
     roughness: 0.82,
     metalness: 0.0,
   });
-  const trackMat = new THREE.MeshStandardMaterial({
-    color: '#CFC6B7',
-    roughness: 0.45,
-    metalness: 0.28,
-  });
-  const spotHeadMat = new THREE.MeshStandardMaterial({
-    color: '#E6DFD3',
-    roughness: 0.4,
-    metalness: 0.22,
-  });
-  const baseboardMat = new THREE.MeshStandardMaterial({
-    color: '#D6CBB8',
-    roughness: 0.85,
-    metalness: 0.0,
-  });
   const oakFrameMat = new THREE.MeshStandardMaterial({
-    color: '#B59670',
-    roughness: 0.56,
+    map: oakMaps.map,
+    color: '#BA9B74',
+    roughness: 0.54,
     metalness: 0.03,
   });
   const shadowGapMat = new THREE.MeshStandardMaterial({
-    color: '#3A3229',
-    roughness: 0.9,
+    color: '#2E2720',
+    roughness: 0.92,
     metalness: 0.0,
   });
   const matBoardMat = new THREE.MeshStandardMaterial({
-    color: '#FDFBF6',
-    roughness: 0.94,
+    color: '#FDFBF7',
+    roughness: 0.92,
     metalness: 0.0,
   });
   const benchOakMat = new THREE.MeshStandardMaterial({
-    map: oakBenchTex,
-    color: '#CEB492',
-    roughness: 0.62,
-    metalness: 0.02,
+    map: oakMaps.map,
+    bumpMap: oakMaps.bumpMap,
+    bumpScale: 0.012,
+    color: '#C8AA84',
+    roughness: 0.52,
+    metalness: 0.03,
+    envMapIntensity: 0.65,
   });
   const shadowMat = new THREE.MeshBasicMaterial({
     map: softShadowTex,
     transparent: true,
-    opacity: 0.62,
-    depthWrite: false,
-  });
-  const benchShadowMat = new THREE.MeshBasicMaterial({
-    map: softShadowTex,
-    transparent: true,
-    opacity: 0.44,
+    opacity: 0.6,
     depthWrite: false,
   });
   const aoBottomMat = new THREE.MeshBasicMaterial({
@@ -508,39 +599,32 @@ export function createGalleryScene(
     transparent: true,
     depthWrite: false,
   });
-  const lightWashMat = new THREE.MeshBasicMaterial({
-    map: lightWashTex,
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    opacity: 0.62,
-    depthWrite: false,
-  });
-  const sunPatchMat = new THREE.MeshBasicMaterial({
-    map: sunPatchTex,
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    opacity: 0.24,
-    depthWrite: false,
+  const skyPanelMat = new THREE.MeshBasicMaterial({
+    color: '#FFFDF8',
   });
 
   const archGeo = buildArchPartitionGeometry();
-  const trackRailX = ROOM_WIDTH / 2 - 1.35;
 
   const disposables: { dispose: () => void }[] = [
-    floorTex,
-    wallTex,
-    archWallTex,
-    oakBenchTex,
+    envRT,
+    travertine.map,
+    travertine.bumpMap,
+    travertine.roughnessMap,
+    wallMaps.map,
+    wallMaps.bumpMap,
+    archMaps.map,
+    archMaps.bumpMap,
+    oakMaps.map,
+    oakMaps.bumpMap,
     softShadowTex,
-    lightWashTex,
-    sunPatchTex,
     aoBottomTex,
     aoTopTex,
     floorMat,
     wallMat,
     archWallMat,
     ceilingMat,
-    mullionMat,
+    shaftWallMat,
+    oakMullionMat,
     trackMat,
     spotHeadMat,
     baseboardMat,
@@ -549,11 +633,9 @@ export function createGalleryScene(
     matBoardMat,
     benchOakMat,
     shadowMat,
-    benchShadowMat,
     aoBottomMat,
     aoTopMat,
-    lightWashMat,
-    sunPatchMat,
+    skyPanelMat,
     archGeo,
   ];
 
@@ -563,9 +645,9 @@ export function createGalleryScene(
   // Subtle floor ring marker for click-to-walk in free exploration mode
   const markerGeo = new THREE.RingGeometry(0.18, 0.24, 32);
   const markerMat = new THREE.MeshBasicMaterial({
-    color: '#2B4E66',
+    color: '#141414',
     transparent: true,
-    opacity: 0.6,
+    opacity: 0.55,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -576,94 +658,134 @@ export function createGalleryScene(
   scene.add(floorMarker);
   disposables.push(markerGeo, markerMat);
 
-  // Build sunlit rooms
+  // Build sunlit rooms with REAL carved skylight ceiling openings
   layout.rooms.forEach((room) => {
     const { zStart, zEnd, length, centerZ } = room;
+    const totalLen = length + WALL_THICKNESS;
 
-    // Travertine floor
-    const floorGeo = new THREE.PlaneGeometry(ROOM_WIDTH, length + WALL_THICKNESS);
+    // Travertine floor receiving crisp soft real shadows
+    const floorGeo = new THREE.PlaneGeometry(ROOM_WIDTH, totalLen);
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(0, 0, centerZ - WALL_THICKNESS / 2);
+    floor.receiveShadow = true;
     scene.add(floor);
     floorMeshes.push(floor);
     disposables.push(floorGeo);
 
-    // Diagonal afternoon sun patches grazing the limestone floor
-    const patchGeo = new THREE.PlaneGeometry(4.6, 5.2);
-    const patch = new THREE.Mesh(patchGeo, sunPatchMat);
-    patch.rotation.x = -Math.PI / 2;
-    patch.rotation.z = room.index % 2 === 0 ? -0.32 : 0.28;
-    patch.position.set(room.index % 2 === 0 ? 0.65 : -0.65, 0.004, centerZ + 0.4);
-    scene.add(patch);
-    disposables.push(patchGeo);
+    // REAL carved ceiling around skylight well so directional sun casts crisp mullion shadows down!
+    const skyW = 2.6;
+    const skyL = Math.max(3.8, length - 3.4);
+    const sideStripW = (ROOM_WIDTH - skyW) / 2;
+    const endStripL = Math.max(0.4, (totalLen - skyL) / 2);
 
-    // Warm ceiling
-    const ceilGeo = new THREE.PlaneGeometry(ROOM_WIDTH, length + WALL_THICKNESS);
-    const ceil = new THREE.Mesh(ceilGeo, ceilingMat);
-    ceil.rotation.x = Math.PI / 2;
-    ceil.position.set(0, WALL_HEIGHT, centerZ - WALL_THICKNESS / 2);
-    scene.add(ceil);
-    disposables.push(ceilGeo);
+    const ceilSideGeo = new THREE.BoxGeometry(sideStripW, 0.14, totalLen);
+    const ceilLeft = new THREE.Mesh(ceilSideGeo, ceilingMat);
+    ceilLeft.position.set(-halfW + sideStripW / 2, WALL_HEIGHT + 0.07, centerZ - WALL_THICKNESS / 2);
+    ceilLeft.castShadow = true;
+    ceilLeft.receiveShadow = true;
+    const ceilRight = new THREE.Mesh(ceilSideGeo, ceilingMat);
+    ceilRight.position.set(halfW - sideStripW / 2, WALL_HEIGHT + 0.07, centerZ - WALL_THICKNESS / 2);
+    ceilRight.castShadow = true;
+    ceilRight.receiveShadow = true;
+    scene.add(ceilLeft, ceilRight);
+    disposables.push(ceilSideGeo);
 
-    // Architectural recessed skylight with slim cross mullions
-    const skyW = 2.4;
-    const skyL = Math.max(3.6, length - 3.2);
-    const skyGeo = new THREE.PlaneGeometry(skyW, skyL);
-    const skyMat = new THREE.MeshBasicMaterial({ color: '#FFFBF2' });
-    const sky = new THREE.Mesh(skyGeo, skyMat);
+    const ceilEndGeo = new THREE.BoxGeometry(skyW, 0.14, endStripL);
+    const ceilFront = new THREE.Mesh(ceilEndGeo, ceilingMat);
+    ceilFront.position.set(0, WALL_HEIGHT + 0.07, zStart - endStripL / 2);
+    ceilFront.castShadow = true;
+    ceilFront.receiveShadow = true;
+    const ceilBack = new THREE.Mesh(ceilEndGeo, ceilingMat);
+    ceilBack.position.set(0, WALL_HEIGHT + 0.07, zEnd - WALL_THICKNESS + endStripL / 2);
+    ceilBack.castShadow = true;
+    ceilBack.receiveShadow = true;
+    scene.add(ceilFront, ceilBack);
+    disposables.push(ceilEndGeo);
+
+    // Recessed skylight shaft rising 0.72 m above ceiling (with open top for sun rays!)
+    const shaftH = 0.72;
+    const shaftLongGeo = new THREE.PlaneGeometry(skyL, shaftH);
+    const shaftShortGeo = new THREE.PlaneGeometry(skyW, shaftH);
+    const sl1 = new THREE.Mesh(shaftLongGeo, shaftWallMat);
+    sl1.rotation.y = Math.PI / 2;
+    sl1.position.set(-skyW / 2, WALL_HEIGHT + shaftH / 2, centerZ);
+    const sl2 = new THREE.Mesh(shaftLongGeo, shaftWallMat);
+    sl2.rotation.y = -Math.PI / 2;
+    sl2.position.set(skyW / 2, WALL_HEIGHT + shaftH / 2, centerZ);
+    const ss1 = new THREE.Mesh(shaftShortGeo, shaftWallMat);
+    ss1.position.set(0, WALL_HEIGHT + shaftH / 2, centerZ - skyL / 2);
+    const ss2 = new THREE.Mesh(shaftShortGeo, shaftWallMat);
+    ss2.rotation.y = Math.PI;
+    ss2.position.set(0, WALL_HEIGHT + shaftH / 2, centerZ + skyL / 2);
+    scene.add(sl1, sl2, ss1, ss2);
+    disposables.push(shaftLongGeo, shaftShortGeo);
+
+    // Luminous sky plane above the shaft (castShadow = false so sunlight passes through freely)
+    const skyGeo = new THREE.PlaneGeometry(skyW + 0.1, skyL + 0.1);
+    const sky = new THREE.Mesh(skyGeo, skyPanelMat);
     sky.rotation.x = Math.PI / 2;
-    sky.position.set(0, WALL_HEIGHT - 0.02, centerZ);
+    sky.position.set(0, WALL_HEIGHT + shaftH + 0.01, centerZ);
     scene.add(sky);
-    disposables.push(skyGeo, skyMat);
+    disposables.push(skyGeo);
 
-    // Skylight perimeter trim
-    const trimLongGeo = new THREE.BoxGeometry(0.08, 0.06, skyL + 0.16);
-    const trimShortGeo = new THREE.BoxGeometry(skyW + 0.16, 0.06, 0.08);
-    const tl = new THREE.Mesh(trimLongGeo, mullionMat);
-    tl.position.set(-skyW / 2 - 0.04, WALL_HEIGHT - 0.03, centerZ);
-    const tr = new THREE.Mesh(trimLongGeo, mullionMat);
-    tr.position.set(skyW / 2 + 0.04, WALL_HEIGHT - 0.03, centerZ);
-    const ts1 = new THREE.Mesh(trimShortGeo, mullionMat);
-    ts1.position.set(0, WALL_HEIGHT - 0.03, centerZ - skyL / 2 - 0.04);
-    const ts2 = new THREE.Mesh(trimShortGeo, mullionMat);
-    ts2.position.set(0, WALL_HEIGHT - 0.03, centerZ + skyL / 2 + 0.04);
+    // Oak skylight frame + cross-mullions casting REAL crisp diagonal grid shadows onto floor & walls!
+    const trimLongGeo = new THREE.BoxGeometry(0.09, 0.11, skyL + 0.12);
+    const trimShortGeo = new THREE.BoxGeometry(skyW + 0.18, 0.11, 0.09);
+    const tl = new THREE.Mesh(trimLongGeo, oakMullionMat);
+    tl.position.set(-skyW / 2, WALL_HEIGHT + 0.055, centerZ);
+    tl.castShadow = true;
+    const tr = new THREE.Mesh(trimLongGeo, oakMullionMat);
+    tr.position.set(skyW / 2, WALL_HEIGHT + 0.055, centerZ);
+    tr.castShadow = true;
+    const ts1 = new THREE.Mesh(trimShortGeo, oakMullionMat);
+    ts1.position.set(0, WALL_HEIGHT + 0.055, centerZ - skyL / 2);
+    ts1.castShadow = true;
+    const ts2 = new THREE.Mesh(trimShortGeo, oakMullionMat);
+    ts2.position.set(0, WALL_HEIGHT + 0.055, centerZ + skyL / 2);
+    ts2.castShadow = true;
     scene.add(tl, tr, ts1, ts2);
     disposables.push(trimLongGeo, trimShortGeo);
 
-    // Cross mullions giving skylight architectural rhythm
-    const mullionCount = Math.max(2, Math.floor(skyL / 2.2));
-    const mullionGeo = new THREE.BoxGeometry(skyW, 0.045, 0.05);
+    // Central spine oak beam along skylight
+    const spineGeo = new THREE.BoxGeometry(0.065, 0.09, skyL);
+    const spine = new THREE.Mesh(spineGeo, oakMullionMat);
+    spine.position.set(0, WALL_HEIGHT + 0.07, centerZ);
+    spine.castShadow = true;
+    scene.add(spine);
+    disposables.push(spineGeo);
+
+    // Transverse oak mullions
+    const mullionCount = Math.max(3, Math.floor(skyL / 1.65));
+    const mullionGeo = new THREE.BoxGeometry(skyW, 0.09, 0.065);
     for (let m = 1; m < mullionCount; m++) {
       const mz = centerZ - skyL / 2 + (skyL * m) / mullionCount;
-      const mul = new THREE.Mesh(mullionGeo, mullionMat);
-      mul.position.set(0, WALL_HEIGHT - 0.035, mz);
+      const mul = new THREE.Mesh(mullionGeo, oakMullionMat);
+      mul.position.set(0, WALL_HEIGHT + 0.07, mz);
+      mul.castShadow = true;
       scene.add(mul);
     }
     disposables.push(mullionGeo);
 
-    // Discreet museum lighting track rails running along both walls
+    // Discreet lighting track rails
     const railGeo = new THREE.BoxGeometry(0.035, 0.035, length - 0.8);
     const leftRail = new THREE.Mesh(railGeo, trackMat);
-    leftRail.position.set(-trackRailX, WALL_HEIGHT - 0.06, centerZ);
+    leftRail.position.set(-trackRailX, WALL_HEIGHT - 0.04, centerZ);
     const rightRail = new THREE.Mesh(railGeo, trackMat);
-    rightRail.position.set(trackRailX, WALL_HEIGHT - 0.06, centerZ);
+    rightRail.position.set(trackRailX, WALL_HEIGHT - 0.04, centerZ);
     scene.add(leftRail, rightRail);
     disposables.push(railGeo);
 
-    // Soft warm overhead point light
-    const roomLight = new THREE.PointLight('#FFF6E5', 16, length * 2.1, 1.32);
-    roomLight.position.set(0, WALL_HEIGHT - 0.65, centerZ);
-    scene.add(roomLight);
-
-    // Thick lime-plaster side walls
-    const sideGeo = new THREE.BoxGeometry(WALL_THICKNESS, WALL_HEIGHT, length + WALL_THICKNESS);
+    // Thick lime-plaster side walls receiving & casting subtle shadows
+    const sideGeo = new THREE.BoxGeometry(WALL_THICKNESS, WALL_HEIGHT, totalLen);
     const leftWall = new THREE.Mesh(sideGeo, wallMat);
     leftWall.position.set(
       -halfW - WALL_THICKNESS / 2,
       WALL_HEIGHT / 2,
       centerZ - WALL_THICKNESS / 2,
     );
+    leftWall.receiveShadow = true;
+    leftWall.castShadow = true;
     scene.add(leftWall);
 
     const rightWall = new THREE.Mesh(sideGeo, wallMat);
@@ -672,38 +794,40 @@ export function createGalleryScene(
       WALL_HEIGHT / 2,
       centerZ - WALL_THICKNESS / 2,
     );
+    rightWall.receiveShadow = true;
+    rightWall.castShadow = true;
     scene.add(rightWall);
     disposables.push(sideGeo);
 
-    // Subtle vertical ambient occlusion strips at base and ceiling line (grounds the architecture)
-    const aoBottomGeo = new THREE.PlaneGeometry(length, 0.34);
-    const aoTopGeo = new THREE.PlaneGeometry(length, 0.28);
+    // Soft ambient occlusion strips at base and ceiling line
+    const aoBottomGeo = new THREE.PlaneGeometry(length, 0.36);
+    const aoTopGeo = new THREE.PlaneGeometry(length, 0.3);
 
     const lbAo = new THREE.Mesh(aoBottomGeo, aoBottomMat);
     lbAo.rotation.y = Math.PI / 2;
-    lbAo.position.set(-halfW + 0.008, 0.26, centerZ);
+    lbAo.position.set(-halfW + 0.008, 0.27, centerZ);
     const rbAo = new THREE.Mesh(aoBottomGeo, aoBottomMat);
     rbAo.rotation.y = -Math.PI / 2;
-    rbAo.position.set(halfW - 0.008, 0.26, centerZ);
+    rbAo.position.set(halfW - 0.008, 0.27, centerZ);
 
     const ltAo = new THREE.Mesh(aoTopGeo, aoTopMat);
     ltAo.rotation.y = Math.PI / 2;
-    ltAo.position.set(-halfW + 0.008, WALL_HEIGHT - 0.14, centerZ);
+    ltAo.position.set(-halfW + 0.008, WALL_HEIGHT - 0.15, centerZ);
     const rtAo = new THREE.Mesh(aoTopGeo, aoTopMat);
     rtAo.rotation.y = -Math.PI / 2;
-    rtAo.position.set(halfW - 0.008, WALL_HEIGHT - 0.14, centerZ);
-
+    rtAo.position.set(halfW - 0.008, WALL_HEIGHT - 0.15, centerZ);
     scene.add(lbAo, rbAo, ltAo, rtAo);
     disposables.push(aoBottomGeo, aoTopGeo);
 
-    // Recessed subtle plaster baseboards
+    // Subtle plaster baseboards
     const baseGeo = new THREE.BoxGeometry(0.025, 0.11, length);
     const lb = new THREE.Mesh(baseGeo, baseboardMat);
     lb.position.set(-halfW + 0.012, 0.055, centerZ);
-    scene.add(lb);
+    lb.receiveShadow = true;
     const rb = new THREE.Mesh(baseGeo, baseboardMat);
     rb.position.set(halfW - 0.012, 0.055, centerZ);
-    scene.add(rb);
+    rb.receiveShadow = true;
+    scene.add(lb, rb);
     disposables.push(baseGeo);
 
     // Entrance south wall (room 0)
@@ -715,6 +839,8 @@ export function createGalleryScene(
       );
       const frontWall = new THREE.Mesh(fGeo, wallMat);
       frontWall.position.set(0, WALL_HEIGHT / 2, zStart + WALL_THICKNESS / 2);
+      frontWall.receiveShadow = true;
+      frontWall.castShadow = true;
       scene.add(frontWall);
       disposables.push(fGeo);
 
@@ -725,7 +851,7 @@ export function createGalleryScene(
       disposables.push(fBaseGeo);
     }
 
-    // Back wall OR sculpted Mediterranean archway
+    // Closing back wall OR sculpted Mediterranean archway casting deep interior shadow
     if (room.hasBackWall) {
       const bGeo = new THREE.BoxGeometry(
         ROOM_WIDTH + WALL_THICKNESS * 2,
@@ -734,6 +860,7 @@ export function createGalleryScene(
       );
       const backWall = new THREE.Mesh(bGeo, wallMat);
       backWall.position.set(0, WALL_HEIGHT / 2, zEnd - WALL_THICKNESS / 2);
+      backWall.receiveShadow = true;
       scene.add(backWall);
       disposables.push(bGeo);
 
@@ -753,14 +880,15 @@ export function createGalleryScene(
     } else {
       const archMesh = new THREE.Mesh(archGeo, archWallMat);
       archMesh.position.set(0, 0, zEnd - WALL_THICKNESS);
+      archMesh.castShadow = true;
+      archMesh.receiveShadow = true;
       scene.add(archMesh);
 
-      // Subtle room title above the archway
       const nextRoom = layout.rooms[room.index + 1];
       if (nextRoom) {
         const signTex = makeRoomSignTexture(
           nextRoom.meta.name,
-          `Salle ${String(nextRoom.index + 1).padStart(2, '0')}`,
+          `Salle ${String(nextRoom.index + 1)}`,
         );
         const signMat = new THREE.MeshBasicMaterial({ map: signTex, transparent: true });
         const signGeo = new THREE.PlaneGeometry(2.0, 0.42);
@@ -771,38 +899,37 @@ export function createGalleryScene(
       }
     }
 
-    // Minimalist sculptural solid-oak museum bench in each room
+    // Minimalist sculptural solid-oak bench casting REAL directional shadow onto travertine
     if (room.hasBench) {
       const benchGroup = new THREE.Group();
       const seatGeo = new THREE.BoxGeometry(0.92, 0.08, 2.4);
       const seat = new THREE.Mesh(seatGeo, benchOakMat);
       seat.position.y = 0.44;
+      seat.castShadow = true;
+      seat.receiveShadow = true;
       benchGroup.add(seat);
 
       const legGeo = new THREE.BoxGeometry(0.76, 0.4, 0.14);
       const leg1 = new THREE.Mesh(legGeo, benchOakMat);
       leg1.position.set(0, 0.2, -0.82);
+      leg1.castShadow = true;
+      leg1.receiveShadow = true;
       const leg2 = new THREE.Mesh(legGeo, benchOakMat);
       leg2.position.set(0, 0.2, 0.82);
+      leg2.castShadow = true;
+      leg2.receiveShadow = true;
       benchGroup.add(leg1, leg2);
-
-      const bShadowGeo = new THREE.PlaneGeometry(1.55, 3.0);
-      const bShadow = new THREE.Mesh(bShadowGeo, benchShadowMat);
-      bShadow.rotation.x = -Math.PI / 2;
-      bShadow.position.y = 0.006;
-      benchGroup.add(bShadow);
 
       benchGroup.position.set(0, 0, centerZ);
       scene.add(benchGroup);
-      disposables.push(seatGeo, legGeo, bShadowGeo);
+      disposables.push(seatGeo, legGeo);
     }
   });
 
-  // Reusable spotlight cylinder geometry aimed at each painting
+  // Spotlight cylinder heads mounted on tracks
   const spotGeo = new THREE.CylinderGeometry(0.036, 0.044, 0.14, 12);
   disposables.push(spotGeo);
 
-  // Build framed artworks with thin natural oak frames, subtle shadow gap, blurred shadows, and wall light washes
   const paintingMeshes: PaintingMeshRef[] = [];
   const loader = new THREE.TextureLoader();
   let loadedCount = 0;
@@ -818,26 +945,19 @@ export function createGalleryScene(
     const innerW = p.width + matMargin * 2;
     const innerH = p.height + matMargin * 2;
     const frameThick = isWater ? 0.026 : 0.028;
-    const frameDepth = 0.048;
+    const frameDepth = 0.05;
 
-    // Warm overhead light wash on the lime-plaster wall around the artwork
-    const washGeo = new THREE.PlaneGeometry(innerW + 1.5, innerH + 1.7);
-    const wash = new THREE.Mesh(washGeo, lightWashMat);
-    wash.position.set(0, 0.24, 0.002);
-    group.add(wash);
-    disposables.push(washGeo);
-
-    // Soft blurred shadow behind the frame
+    // Soft ambient contact shadow behind frame
     const sGeo = new THREE.PlaneGeometry(
-      innerW + frameThick * 2 + 0.34,
-      innerH + frameThick * 2 + 0.34,
+      innerW + frameThick * 2 + 0.3,
+      innerH + frameThick * 2 + 0.3,
     );
     const sMesh = new THREE.Mesh(sGeo, shadowMat);
-    sMesh.position.set(0.035, -0.045, 0.004);
+    sMesh.position.set(0.03, -0.04, 0.004);
     group.add(sMesh);
     disposables.push(sGeo);
 
-    // Thin dark recess backing creating an authentic museum shadow-gap ("caisse américaine")
+    // Subtle dark float shadow-gap backing for oils
     if (!isWater) {
       const gapGeo = new THREE.PlaneGeometry(innerW + 0.018, innerH + 0.018);
       const gapMesh = new THREE.Mesh(gapGeo, shadowGapMat);
@@ -846,7 +966,7 @@ export function createGalleryScene(
       disposables.push(gapGeo);
     }
 
-    // Delicate natural oak frame rails
+    // Oak frame rails casting subtle real shadow
     const gapOffset = isWater ? 0 : 0.009;
     const fw = innerW + gapOffset * 2;
     const fh = innerH + gapOffset * 2;
@@ -855,57 +975,63 @@ export function createGalleryScene(
 
     const topRail = new THREE.Mesh(topGeo, oakFrameMat);
     topRail.position.set(0, fh / 2 + frameThick / 2, frameDepth / 2);
+    topRail.castShadow = true;
     const bottomRail = new THREE.Mesh(topGeo, oakFrameMat);
     bottomRail.position.set(0, -fh / 2 - frameThick / 2, frameDepth / 2);
+    bottomRail.castShadow = true;
     const leftRail = new THREE.Mesh(sideGeo, oakFrameMat);
     leftRail.position.set(-fw / 2 - frameThick / 2, 0, frameDepth / 2);
+    leftRail.castShadow = true;
     const rightRail = new THREE.Mesh(sideGeo, oakFrameMat);
     rightRail.position.set(fw / 2 + frameThick / 2, 0, frameDepth / 2);
+    rightRail.castShadow = true;
     group.add(topRail, bottomRail, leftRail, rightRail);
     disposables.push(topGeo, sideGeo);
 
-    // Ivory passe-partout backing for watercolors
     if (isWater) {
       const matGeo = new THREE.PlaneGeometry(innerW, innerH);
       const matMesh = new THREE.Mesh(matGeo, matBoardMat);
       matMesh.position.z = 0.02;
+      matMesh.receiveShadow = true;
       group.add(matMesh);
       disposables.push(matGeo);
     }
 
-    // Canvas mesh
+    // Artwork canvas receiving real museum SpotLight & sun shadow gradation
     const artGeo = new THREE.PlaneGeometry(p.width, p.height);
     const artMat = new THREE.MeshStandardMaterial({
       color: '#EDE5D7',
-      roughness: isWater ? 0.88 : 0.62,
+      roughness: isWater ? 0.86 : 0.56,
       metalness: 0.0,
+      envMapIntensity: 0.35,
     });
     const artMesh = new THREE.Mesh(artGeo, artMat);
-    artMesh.position.z = isWater ? 0.026 : 0.036;
+    artMesh.position.z = isWater ? 0.026 : 0.038;
+    artMesh.receiveShadow = true;
     artMesh.userData.workIndex = p.index;
     group.add(artMesh);
     paintingMeshes.push({ placed: p, mesh: artMesh });
     disposables.push(artGeo, artMat);
 
-    // Crisp museum wall plaque
+    // Readable museum plaque
     const labelTex = makeWallLabelTexture(p);
-    const labelMat = new THREE.MeshBasicMaterial({ map: labelTex });
+    const labelMat = new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.9 });
     const labelGeo = new THREE.PlaneGeometry(0.32, 0.138);
     const labelMesh = new THREE.Mesh(labelGeo, labelMat);
     labelMesh.position.set(fw / 2 + frameThick + 0.25, -fh / 2 + 0.12, 0.012);
+    labelMesh.receiveShadow = true;
     group.add(labelMesh);
     disposables.push(labelTex, labelMat, labelGeo);
 
     scene.add(group);
 
-    // Discrete ceiling track spotlight fixture aimed at this painting
+    // Ceiling track fixture aimed at this painting
     const spot = new THREE.Mesh(spotGeo, spotHeadMat);
     const sx = p.side === 'left' ? -trackRailX : trackRailX;
-    spot.position.set(sx, WALL_HEIGHT - 0.13, p.z);
-    spot.rotation.z = p.side === 'left' ? -0.45 : 0.45;
+    spot.position.set(sx, WALL_HEIGHT - 0.11, p.z);
+    spot.rotation.z = p.side === 'left' ? -0.46 : 0.46;
     scene.add(spot);
 
-    // Load texture asynchronously
     const url = getBestTextureUrl(p.work, 1080);
     loader.load(
       url,
@@ -927,6 +1053,33 @@ export function createGalleryScene(
     );
   });
 
+  // Dynamically recenters sun shadow frustum and aims the 3 real SpotLights at nearest works
+  const updateLighting = (camX: number, camZ: number) => {
+    // Keep crisp shadow resolution centered around the viewer's current room
+    const targetZ = Math.round(camZ / 1.5) * 1.5;
+    sunLight.target.position.set(0, 0, targetZ);
+    sunLight.position.set(6.5, 11.2, targetZ + 4.8);
+
+    // Pick 3 nearest paintings to illuminate with real SpotLight pools
+    const nearest = [...layout.placed]
+      .sort((a, b) => Math.hypot(a.x - camX, a.z - camZ) - Math.hypot(b.x - camX, b.z - camZ))
+      .slice(0, spotPool.length);
+
+    spotPool.forEach((sl, i) => {
+      const p = nearest[i];
+      if (!p) {
+        sl.intensity = 0;
+        return;
+      }
+      const sx = p.side === 'left' ? -trackRailX : trackRailX;
+      sl.position.set(sx, WALL_HEIGHT - 0.16, p.z);
+      sl.target.position.set(p.x, p.y, p.z);
+      sl.intensity = 22;
+    });
+  };
+
+  updateLighting(layout.entrancePose.x, layout.entrancePose.z);
+
   if (totalCount === 0) {
     onTextureProgress?.(0, 0);
   }
@@ -938,6 +1091,7 @@ export function createGalleryScene(
     paintingMeshes,
     floorMeshes,
     floorMarker,
+    updateLighting,
     dispose: () => {
       disposables.forEach((d) => {
         try {

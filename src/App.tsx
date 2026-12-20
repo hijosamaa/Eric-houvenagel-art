@@ -24,24 +24,24 @@ class GalleryErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-paper p-6 text-center">
-          <div className="max-w-md border border-line bg-surface p-8">
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white p-6 text-center">
+          <div className="max-w-md border border-line bg-white p-8">
             <h2 className="font-serif text-3xl text-ink">Galerie 3D momentanément indisponible</h2>
-            <p className="mt-3 text-sm leading-relaxed text-muted">
+            <p className="mt-3 text-[15px] leading-relaxed text-muted">
               Le module 3D n’a pas pu être chargé. Vous pouvez réessayer ou revenir au catalogue.
             </p>
             <div className="mt-6 flex items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="cursor-pointer bg-accent px-5 py-2.5 text-sm font-medium text-surface"
+                className="cursor-pointer rounded-[3px] bg-ink px-5 py-2.5 text-[14px] font-medium text-white"
               >
                 Recharger
               </button>
               <button
                 type="button"
                 onClick={this.props.onClose}
-                className="cursor-pointer border border-line-strong px-5 py-2.5 text-sm font-medium text-ink"
+                className="cursor-pointer rounded-[3px] border border-line-strong px-5 py-2.5 text-[14px] font-medium text-ink"
               >
                 Retour au site
               </button>
@@ -85,9 +85,19 @@ export default function App() {
     };
   }, []);
 
-  const featuredWork = useMemo(() => {
-    if (!data || data.works.length === 0) return undefined;
-    return data.works.find((w) => w.id === 'marina-bleue') ?? data.works[0];
+  const featuredWorks = useMemo(() => {
+    if (!data || data.works.length === 0) return [];
+    const preferredIds = ['marina-bleue', 'baigneuse-piscine', 'architecture-ocre'];
+    const picked = preferredIds
+      .map((id) => data.works.find((w) => w.id === id))
+      .filter((w): w is Work => Boolean(w));
+    if (picked.length >= 3) return picked;
+    const seen = new Set(picked.map((w) => w.id));
+    for (const w of data.works) {
+      if (picked.length >= 3) break;
+      if (!seen.has(w.id)) picked.push(w);
+    }
+    return picked;
   }, [data]);
 
   const contactEmail = cleanText(artist?.contact?.email);
@@ -106,14 +116,14 @@ export default function App() {
 
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-paper px-6 text-center">
-        <div className="max-w-md border border-line bg-surface p-8">
+      <div className="flex min-h-screen items-center justify-center bg-white px-6 text-center">
+        <div className="max-w-md border border-line bg-white p-8">
           <h1 className="font-serif text-3xl text-ink">Catalogue indisponible</h1>
-          <p className="mt-3 text-sm text-muted">{error}</p>
+          <p className="mt-3 text-[15px] text-muted">{error}</p>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-6 cursor-pointer bg-ink px-5 py-2.5 text-sm font-medium text-surface"
+            className="mt-6 cursor-pointer rounded-[3px] bg-ink px-5 py-2.5 text-[14px] font-medium text-white"
           >
             Réessayer
           </button>
@@ -124,28 +134,23 @@ export default function App() {
 
   if (!data) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-paper">
+      <div className="flex min-h-screen items-center justify-center bg-white">
         <div className="text-center">
-          <p className="font-serif text-3xl tracking-tight text-ink">Eric Houvenagel</p>
-          <p className="mt-2 font-mono text-[11px] uppercase tracking-[0.2em] text-muted">
-            Chargement du catalogue…
-          </p>
+          <p className="font-serif text-3xl text-ink">Eric Houvenagel</p>
+          <p className="mt-2 text-[14px] text-muted">Chargement du catalogue…</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div className="min-h-screen bg-white text-ink">
       <Header artistName={data.artist} onOpenGallery={() => openGallery()} />
 
       <main>
         <Hero
           artistName={data.artist}
-          tagline={data.tagline}
-          featuredWork={featuredWork}
-          workCount={data.works.length}
-          roomCount={data.rooms.length}
+          featuredWorks={featuredWorks}
           onSelectWork={setSelectedWork}
           onOpenGallery={() => openGallery()}
         />
@@ -194,11 +199,9 @@ export default function App() {
         <GalleryErrorBoundary onClose={() => setGalleryOpen(false)}>
           <Suspense
             fallback={
-              <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-paper text-center">
+              <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white text-center">
                 <p className="font-serif text-3xl text-ink">Galerie virtuelle</p>
-                <p className="mt-2 font-mono text-[11px] uppercase tracking-[0.2em] text-muted">
-                  Préparation de l’espace 3D…
-                </p>
+                <p className="mt-2 text-[14px] text-muted">Préparation de la visite 3D…</p>
               </div>
             }
           >

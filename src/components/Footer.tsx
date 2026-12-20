@@ -1,5 +1,3 @@
-import { ArrowUpRight } from 'lucide-react';
-
 interface FooterProps {
   artistName: string;
   onOpenGallery: () => void;
@@ -9,16 +7,16 @@ export function Footer({ artistName, onOpenGallery }: FooterProps) {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="border-t border-line bg-paper">
-      <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-6 px-6 py-12 sm:flex-row sm:items-center sm:px-10 lg:px-14">
+    <footer className="border-t border-line bg-white">
+      <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-6 py-10 sm:flex-row sm:items-center sm:px-10 lg:px-12">
         <div>
-          <p className="font-serif text-2xl font-normal text-ink">{artistName}</p>
-          <p className="mt-1 font-mono text-[10.5px] tracking-[0.06em] text-muted">
-            © {year} {artistName} — Tous droits réservés
+          <p className="font-serif text-[22px] font-normal text-ink">{artistName}</p>
+          <p className="mt-1 text-[13.5px] text-muted">
+            © {year} {artistName}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-7 text-[13px] text-muted">
+        <div className="flex flex-wrap items-center gap-7 text-[14.5px] text-muted">
           <a href="#oeuvres" className="transition-colors hover:text-ink">
             Œuvres
           </a>
@@ -34,10 +32,9 @@ export function Footer({ artistName, onOpenGallery }: FooterProps) {
           <button
             type="button"
             onClick={onOpenGallery}
-            className="inline-flex cursor-pointer items-center gap-1 border-b border-accent pb-0.5 font-medium text-accent transition-colors hover:border-ink hover:text-ink"
+            className="cursor-pointer font-medium text-ink transition-colors hover:text-muted"
           >
-            <span>Galerie 3D</span>
-            <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+            Galerie 3D
           </button>
         </div>
       </div>

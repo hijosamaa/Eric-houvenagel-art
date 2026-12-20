@@ -1,108 +1,129 @@
-import { ArrowDown, ArrowUpRight } from 'lucide-react';
+import { useState } from 'react';
 import type { Work } from '../types';
+import { getMediumCategory } from '../lib/data';
 import { ArtworkImage } from './ArtworkImage';
 
 interface HeroProps {
   artistName: string;
-  tagline: string;
-  featuredWork: Work | undefined;
-  workCount: number;
-  roomCount: number;
+  featuredWorks: Work[];
   onSelectWork: (work: Work) => void;
   onOpenGallery: () => void;
 }
 
 export function Hero({
   artistName,
-  tagline,
-  featuredWork,
-  workCount,
-  roomCount,
+  featuredWorks,
   onSelectWork,
   onOpenGallery,
 }: HeroProps) {
+  const [activeIdx, setActiveIdx] = useState(0);
+  const activeWork = featuredWorks[activeIdx] ?? featuredWorks[0];
+
   return (
     <section
       id="top"
-      className="mx-auto flex max-w-[1440px] flex-col justify-between px-6 pb-12 pt-5 sm:px-10 sm:pb-16 sm:pt-7 lg:min-h-[calc(100svh-72px)] lg:px-14 lg:pb-10 lg:pt-6"
+      className="mx-auto flex max-w-7xl items-center px-6 py-12 sm:px-10 sm:py-16 lg:min-h-[calc(100svh-72px)] lg:px-12 lg:py-12"
     >
-      {/* Monumental quiet monograph masthead */}
-      <div className="animate-fade-in-up grid grid-cols-1 items-end gap-5 border-b border-line pb-5 lg:grid-cols-12 lg:pb-6">
-        <div className="lg:col-span-8">
-          <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted">
-            {tagline || 'Huile sur toile & aquarelle'} — {workCount} œuvres · {roomCount} séries
-          </p>
-          <h1 className="mt-2 font-serif text-[clamp(3rem,7.2vw,6.2rem)] font-normal leading-[0.94] tracking-[-0.028em] text-ink">
+      <div className="grid w-full grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
+        {/* Left column: calm, dignified, direct */}
+        <div className="animate-fade-in-up lg:col-span-5">
+          <h1 className="font-serif text-[clamp(2.85rem,5.2vw,4.25rem)] font-normal leading-[1.04] tracking-[-0.02em] text-ink">
             {artistName}
           </h1>
-        </div>
 
-        <div className="flex flex-col gap-3.5 lg:col-span-4 lg:items-end lg:pb-1.5 lg:text-right">
-          <p className="max-w-sm text-[14px] leading-relaxed text-muted">
-            Peintures de lumière, d’eau et d’architectures silencieuses — à parcourir à cru sur le
-            papier, ou dans la galerie virtuelle.
+          <p className="mt-3 text-[18px] font-normal text-muted">
+            Huile sur toile et aquarelle
           </p>
-          <div className="flex flex-wrap items-center gap-6 lg:justify-end">
+
+          <div className="mt-9 flex flex-wrap items-center gap-3.5">
             <a
               id="hero-explore-works"
               href="#oeuvres"
-              className="group inline-flex items-center gap-1.5 border-b border-ink pb-0.5 text-[13px] font-medium text-ink transition-colors hover:border-accent hover:text-accent"
+              className="inline-flex items-center justify-center rounded-[3px] bg-ink px-6 py-3 text-[15px] font-medium text-white transition-colors hover:bg-[#2C2C2C]"
             >
-              <span>Explorer le catalogue</span>
-              <ArrowDown
-                className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-y-0.5"
-                strokeWidth={1.6}
-              />
+              Voir les œuvres
             </a>
             <button
               id="hero-open-gallery"
               type="button"
               onClick={onOpenGallery}
-              className="group inline-flex cursor-pointer items-center gap-1.5 border-b border-accent pb-0.5 text-[13px] font-medium text-accent transition-colors hover:border-ink hover:text-ink"
+              className="inline-flex cursor-pointer items-center justify-center rounded-[3px] border border-line-strong bg-white px-6 py-3 text-[15px] font-medium text-ink transition-colors hover:border-ink"
             >
-              <span>Visiter la galerie 3D</span>
-              <ArrowUpRight
-                className="h-3.5 w-3.5 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-                strokeWidth={1.6}
-              />
+              Visiter la galerie 3D
             </button>
           </div>
         </div>
+
+        {/* Right column: huge unframed artwork + 3 clean selector thumbnails */}
+        {activeWork && (
+          <div className="animate-fade-in lg:col-span-7">
+            <figure className="flex flex-col items-center lg:items-end">
+              <button
+                id="hero-featured-work"
+                type="button"
+                onClick={() => onSelectWork(activeWork)}
+                className="group w-full max-w-[540px] cursor-pointer text-left"
+              >
+                <div className="mx-auto w-full overflow-hidden">
+                  <ArtworkImage
+                    key={activeWork.id}
+                    work={activeWork}
+                    sizes="(max-width: 1024px) 92vw, 540px"
+                    priority
+                    bleedCrop={getMediumCategory(activeWork.medium) !== 'aquarelle'}
+                    className="max-h-[60vh] w-full"
+                    imgClassName="transition-transform duration-700 ease-out group-hover:scale-[1.035]"
+                  />
+                </div>
+                <figcaption className="mt-3 text-center text-[14px] text-muted">
+                  <span className="font-serif text-[16px] text-ink">{activeWork.title}</span>
+                  <span>
+                    {' '}
+                    — {activeWork.medium}
+                    {activeWork.dimensions ? `, ${activeWork.dimensions}` : ''}
+                  </span>
+                </figcaption>
+              </button>
+
+              {featuredWorks.length > 1 && (
+                <div
+                  className="mt-4 flex w-full max-w-[540px] items-center justify-center gap-3"
+                  role="tablist"
+                  aria-label="Sélection d’œuvres phares"
+                >
+                  {featuredWorks.map((w, i) => {
+                    const isActive = i === activeIdx;
+                    return (
+                      <button
+                        key={w.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        aria-label={`Afficher ${w.title}`}
+                        onClick={() => setActiveIdx(i)}
+                        className={`cursor-pointer pb-1.5 transition-opacity ${
+                          isActive
+                            ? 'border-b-2 border-ink opacity-100'
+                            : 'border-b-2 border-transparent opacity-60 hover:opacity-95'
+                        }`}
+                      >
+                        <div className="h-14 w-14 overflow-hidden bg-surface-soft">
+                          <ArtworkImage
+                            work={w}
+                            sizes="56px"
+                            bleedCrop={getMediumCategory(w.medium) !== 'aquarelle'}
+                            className="h-full w-full"
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </figure>
+          </div>
+        )}
       </div>
-
-      {/* Featured painting completely visible above the fold on 1440×900 with its museum caption */}
-      {featuredWork && (
-        <figure className="animate-fade-in mt-7 flex flex-1 flex-col items-center justify-center lg:mt-6">
-          <button
-            id="hero-featured-work"
-            type="button"
-            onClick={() => onSelectWork(featuredWork)}
-            className="group flex w-full cursor-pointer flex-col items-center text-left"
-          >
-            <div
-              className="w-full max-w-[min(560px,55vh)] overflow-hidden lg:max-w-[min(600px,54vh)]"
-            >
-              <ArtworkImage
-                work={featuredWork}
-                sizes="(max-width: 768px) 92vw, 560px"
-                priority
-                bleedCrop
-                imgClassName="transition-transform duration-[900ms] ease-out group-hover:scale-[1.05]"
-              />
-            </div>
-
-            <figcaption className="mt-3.5 flex w-full max-w-[min(560px,55vh)] flex-wrap items-baseline justify-between gap-x-5 gap-y-1 lg:max-w-[min(600px,54vh)]">
-              <span className="font-serif text-[20px] font-normal text-ink transition-colors group-hover:text-accent">
-                {featuredWork.title}
-              </span>
-              <span className="font-mono text-[10.5px] text-muted">
-                01 / {String(workCount).padStart(2, '0')} — {featuredWork.medium}
-                {featuredWork.dimensions ? `, ${featuredWork.dimensions}` : ''}
-              </span>
-            </figcaption>
-          </button>
-        </figure>
-      )}
     </section>
   );
 }

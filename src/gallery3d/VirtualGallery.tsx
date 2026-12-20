@@ -419,6 +419,8 @@ export default function VirtualGallery({
       camera.position.set(camStateRef.current.x, EYE_Y, camStateRef.current.z);
       camera.rotation.set(camStateRef.current.pitch, camStateRef.current.yaw, 0);
 
+      handle.updateLighting(camStateRef.current.x, camStateRef.current.z);
+
       renderer.render(scene, camera);
 
       hudTimer += dt;
@@ -455,7 +457,7 @@ export default function VirtualGallery({
   const currentPlaced = layout.placed[currentIdx];
 
   // Minimap coordinate mapping
-  const mapW = 72;
+  const mapW = 78;
   const mapH = 148;
   const pad = 8;
   const minZ = -layout.totalLength;
@@ -467,17 +469,17 @@ export default function VirtualGallery({
 
   if (webglError) {
     return (
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-paper p-6 text-center">
-        <div className="max-w-md border border-line bg-surface p-8">
+      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white p-6 text-center">
+        <div className="max-w-md border border-line bg-white p-8">
           <h2 className="font-serif text-3xl text-ink">Galerie 3D indisponible</h2>
-          <p className="mt-3 text-sm leading-relaxed text-muted">
+          <p className="mt-3 text-[15px] leading-relaxed text-muted">
             Votre navigateur ou appareil ne prend pas en charge WebGL. Vous pouvez parcourir
             l’ensemble des œuvres depuis le catalogue principal.
           </p>
           <button
             type="button"
             onClick={onClose}
-            className="mt-6 cursor-pointer bg-ink px-5 py-2.5 text-sm font-medium text-surface"
+            className="mt-6 cursor-pointer rounded-[3px] bg-ink px-5 py-2.5 text-[14px] font-medium text-white"
           >
             Retour au catalogue
           </button>
@@ -487,34 +489,34 @@ export default function VirtualGallery({
   }
 
   return (
-    <div className="animate-fade-in fixed inset-0 z-50 overflow-hidden bg-[#EFE7DA]">
+    <div className="animate-fade-in fixed inset-0 z-50 overflow-hidden bg-[#E8E0D4]">
       <canvas ref={canvasRef} className="block h-full w-full touch-none" />
 
       {/* Loading hairline */}
       {loadedRatio < 1 && (
-        <div className="pointer-events-none fixed inset-x-0 top-0 z-20 h-0.5 bg-line">
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-20 h-0.5 bg-black/10">
           <div
-            className="h-full bg-accent transition-all duration-300"
+            className="h-full bg-ink transition-all duration-300"
             style={{ width: `${Math.round(loadedRatio * 100)}%` }}
           />
         </div>
       )}
 
-      {/* Top HUD */}
+      {/* Top HUD — clean, legible, white translucent matching Visuel 3 */}
       <div className="pointer-events-none fixed inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-3 p-4 sm:p-6">
         <button
           id="gallery-back-home"
           type="button"
           onClick={onClose}
-          className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 border border-ink/12 bg-[#F8F5F0]/78 px-3.5 py-2 text-[12.5px] font-medium text-ink backdrop-blur-md transition-colors hover:border-ink/40 hover:bg-[#F8F5F0]/95"
+          className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 rounded-[4px] border border-black/10 bg-white/92 px-4 py-2 text-[14px] font-medium text-ink shadow-sm backdrop-blur-md transition-colors hover:bg-white"
         >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.6} />
-          <span>Retour au site</span>
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.7} />
+          <span>Quitter la galerie</span>
         </button>
 
         <nav
           aria-label="Salles de la galerie 3D"
-          className="pointer-events-auto hidden items-center gap-1 border border-ink/12 bg-[#F8F5F0]/74 p-1 backdrop-blur-md md:flex"
+          className="pointer-events-auto hidden items-center gap-1 rounded-[4px] border border-black/10 bg-white/92 p-1 shadow-sm backdrop-blur-md md:flex"
         >
           {layout.rooms.map((room) => {
             const active = room.index === activeRoomIdx;
@@ -523,8 +525,8 @@ export default function VirtualGallery({
                 key={room.meta.id}
                 type="button"
                 onClick={() => goToRoom(room.index)}
-                className={`cursor-pointer px-3 py-1.5 text-[12px] transition-colors ${
-                  active ? 'bg-ink/90 font-medium text-surface' : 'text-ink/70 hover:text-ink'
+                className={`cursor-pointer rounded-[3px] px-3.5 py-1.5 text-[13.5px] transition-colors ${
+                  active ? 'bg-ink font-medium text-white' : 'text-muted hover:text-ink'
                 }`}
               >
                 {room.meta.name}
@@ -539,16 +541,16 @@ export default function VirtualGallery({
             waypointQueueRef.current = [];
             setMode((m) => (m === 'guided' ? 'free' : 'guided'));
           }}
-          className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 border border-ink/12 bg-[#F8F5F0]/78 px-3.5 py-2 text-[12.5px] font-medium text-ink backdrop-blur-md transition-colors hover:border-accent/60 hover:text-accent"
+          className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 rounded-[4px] border border-black/10 bg-white/92 px-4 py-2 text-[14px] font-medium text-ink shadow-sm backdrop-blur-md transition-colors hover:bg-white"
         >
           {mode === 'guided' ? (
             <>
-              <Compass className="h-4 w-4" strokeWidth={1.6} />
+              <Compass className="h-4 w-4" strokeWidth={1.7} />
               <span>Visite libre</span>
             </>
           ) : (
             <>
-              <Navigation className="h-4 w-4" strokeWidth={1.6} />
+              <Navigation className="h-4 w-4" strokeWidth={1.7} />
               <span>Visite guidée</span>
             </>
           )}
@@ -557,63 +559,54 @@ export default function VirtualGallery({
 
       {/* Mode hint */}
       {mode === 'free' && (
-        <div className="pointer-events-none fixed left-1/2 top-20 z-10 -translate-x-1/2 whitespace-nowrap border border-ink/10 bg-[#F8F5F0]/80 px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink/70 backdrop-blur-md">
-          Cliquer au sol · Glisser pour regarder · ZQSD / Flèches
+        <div className="pointer-events-none fixed left-1/2 top-20 z-10 -translate-x-1/2 whitespace-nowrap rounded-[4px] border border-black/10 bg-white/90 px-4 py-1.5 text-[13px] text-ink shadow-sm backdrop-blur-md">
+          Cliquez au sol pour avancer · Glissez pour regarder · Flèches / ZQSD
         </div>
       )}
 
-      {/* Bottom HUD: Cartel + Minimap */}
+      {/* Bottom HUD: Clean legible Cartel + Minimap */}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 flex items-end justify-between gap-4 p-4 sm:p-6">
         {currentPlaced && (
-          <div className="pointer-events-auto w-full max-w-xs border border-ink/12 bg-[#F8F5F0]/80 p-3.5 backdrop-blur-md sm:max-w-[330px] sm:p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-accent">
-                  Salle {currentPlaced.roomIndex + 1}/{layout.rooms.length} ·{' '}
-                  {currentPlaced.roomName}
-                  <span className="ml-1.5 opacity-60">
-                    ({currentPlaced.side === 'left' ? 'mur gauche' : 'mur droit'})
-                  </span>
-                </p>
-                <h2 className="mt-0.5 truncate font-serif text-[23px] font-normal leading-tight text-ink">
-                  {currentPlaced.work.title}
-                </h2>
-                <p className="mt-0.5 font-mono text-[10.5px] text-ink/65">
-                  {currentPlaced.work.medium}
-                  {currentPlaced.work.dimensions ? ` · ${currentPlaced.work.dimensions}` : ''}
-                </p>
-              </div>
-              <span className="shrink-0 font-mono text-[10px] text-ink/60">
-                {String(currentIdx + 1).padStart(2, '0')}/{String(layout.placed.length).padStart(2, '0')}
-              </span>
-            </div>
+          <div className="pointer-events-auto w-full max-w-sm rounded-[4px] border border-black/10 bg-white/94 p-4 shadow-sm backdrop-blur-md sm:p-5">
+            <p className="text-[13px] text-muted">
+              {currentPlaced.roomName} · {currentPlaced.side === 'left' ? 'mur gauche' : 'mur droit'}
+            </p>
+            <h2 className="mt-0.5 truncate font-serif text-[24px] font-normal leading-tight text-ink">
+              {currentPlaced.work.title}
+            </h2>
+            <p className="mt-0.5 text-[14px] text-muted">
+              {currentPlaced.work.medium}
+              {currentPlaced.work.dimensions ? `, ${currentPlaced.work.dimensions}` : ''}
+            </p>
 
-            <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-ink/10 pt-3">
-              <div className="flex items-center gap-1.5">
+            <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-3.5">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => goToWork(currentIdx - 1)}
                   aria-label="Œuvre précédente"
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-ink/20 text-ink transition-colors hover:border-ink"
+                  className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-[3px] border border-line-strong px-2.5 text-[13.5px] font-medium text-ink transition-colors hover:border-ink"
                 >
-                  <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
+                  <ChevronLeft className="h-4 w-4" strokeWidth={1.7} />
+                  <span>Préc.</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => goToWork(currentIdx + 1)}
                   aria-label="Œuvre suivante"
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-ink/20 text-ink transition-colors hover:border-ink"
+                  className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-[3px] border border-line-strong px-2.5 text-[13.5px] font-medium text-ink transition-colors hover:border-ink"
                 >
-                  <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
+                  <span>Suiv.</span>
+                  <ChevronRight className="h-4 w-4" strokeWidth={1.7} />
                 </button>
               </div>
 
               <button
                 type="button"
                 onClick={() => onSelectWork(currentPlaced.work)}
-                className="inline-flex cursor-pointer items-center gap-1.5 border-b border-ink pb-0.5 text-[12px] font-medium text-ink transition-colors hover:border-accent hover:text-accent"
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[3px] bg-ink px-3.5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#2C2C2C]"
               >
-                <Info className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <Info className="h-3.5 w-3.5" strokeWidth={1.7} />
                 <span>Voir la fiche</span>
               </button>
             </div>
@@ -621,7 +614,7 @@ export default function VirtualGallery({
         )}
 
         {/* Interactive SVG Minimap */}
-        <div className="pointer-events-auto hidden border border-ink/12 bg-[#F8F5F0]/76 p-2 backdrop-blur-md sm:block">
+        <div className="pointer-events-auto hidden rounded-[4px] border border-black/10 bg-white/92 p-2.5 shadow-sm backdrop-blur-md sm:block">
           <svg
             width={mapW}
             height={mapH}
@@ -646,17 +639,17 @@ export default function VirtualGallery({
                     y={y}
                     width={w}
                     height={Math.max(4, h)}
-                    fill={active ? 'rgba(43, 78, 102, 0.14)' : 'rgba(255, 255, 255, 0.45)'}
-                    stroke={active ? '#2B4E66' : '#BFB5A4'}
-                    strokeWidth={active ? 1.4 : 0.9}
+                    fill={active ? '#F0F0EE' : '#FFFFFF'}
+                    stroke={active ? '#141414' : '#CCCCCC'}
+                    strokeWidth={active ? 1.5 : 1}
                   />
                   <text
                     x={mapW / 2}
-                    y={y + h / 2 + 3}
+                    y={y + h / 2 + 4}
                     textAnchor="middle"
-                    fontSize="9"
-                    fontFamily="monospace"
-                    fill={active ? '#2B4E66' : '#6C665D'}
+                    fontSize="10"
+                    fontFamily="DM Sans, sans-serif"
+                    fill={active ? '#141414' : '#737373'}
                   >
                     {r.index + 1}
                   </text>
@@ -673,22 +666,21 @@ export default function VirtualGallery({
                   key={p.work.id}
                   cx={px}
                   cy={py}
-                  r={active ? 3.4 : 2.0}
-                  fill={active ? '#2B4E66' : '#8A8174'}
+                  r={active ? 3.5 : 2.1}
+                  fill={active ? '#141414' : '#A3A3A3'}
                   className="cursor-pointer"
                   onClick={() => goToWork(p.index)}
                 />
               );
             })}
 
-            {/* Visitor marker */}
             <circle
               cx={toMapX(playerPos.x)}
               cy={toMapY(playerPos.z)}
-              r={3.8}
-              fill="#171A1E"
-              stroke="#F8F5F0"
-              strokeWidth={1.4}
+              r={4}
+              fill="#141414"
+              stroke="#FFFFFF"
+              strokeWidth={1.6}
             />
           </svg>
         </div>
