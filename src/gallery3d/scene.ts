@@ -20,6 +20,8 @@ export interface GallerySceneHandle {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   paintingMeshes: PaintingMeshRef[];
+  floorMeshes: THREE.Mesh[];
+  floorMarker: THREE.Mesh;
   dispose: () => void;
 }
 
@@ -40,7 +42,6 @@ function makeLimePlasterTexture(repeatX = 2.5, repeatY = 1.5): THREE.CanvasTextu
     return (seed - 1) / 2147483646;
   };
 
-  // Very broad soft limewash clouds (low contrast so tiling is invisible)
   for (let i = 0; i < 64; i++) {
     const x = rand() * size;
     const y = rand() * size;
@@ -53,7 +54,6 @@ function makeLimePlasterTexture(repeatX = 2.5, repeatY = 1.5): THREE.CanvasTextu
     ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }
 
-  // Subtle mineral plaster grain
   for (let i = 0; i < 3800; i++) {
     const x = rand() * size;
     const y = rand() * size;
@@ -67,6 +67,28 @@ function makeLimePlasterTexture(repeatX = 2.5, repeatY = 1.5): THREE.CanvasTextu
   tex.wrapS = THREE.MirroredRepeatWrapping;
   tex.wrapT = THREE.MirroredRepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
+  return tex;
+}
+
+/** Vertical ambient occlusion gradient anchoring walls to the floor and ceiling */
+function makeWallAOTexture(fromBottom = true): THREE.CanvasTexture {
+  const w = 16;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const grad = fromBottom
+    ? ctx.createLinearGradient(0, h, 0, 0)
+    : ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, 'rgba(72, 60, 44, 0.24)');
+  grad.addColorStop(0.42, 'rgba(72, 60, 44, 0.08)');
+  grad.addColorStop(1, 'rgba(72, 60, 44, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
   return tex;
 }
 
@@ -177,7 +199,7 @@ function makeOakWoodTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Soft blurred rectangular shadow placed behind frames and beneath benches (no harsh hard edges) */
+/** Soft blurred rectangular shadow placed behind frames and beneath benches */
 function makeSoftShadowTexture(): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement('canvas');
@@ -188,7 +210,7 @@ function makeSoftShadowTexture(): THREE.CanvasTexture {
 
   ctx.save();
   ctx.filter = 'blur(18px)';
-  ctx.fillStyle = 'rgba(42, 34, 24, 0.42)';
+  ctx.fillStyle = 'rgba(42, 34, 24, 0.44)';
   ctx.fillRect(42, 42, size - 84, size - 84);
   ctx.restore();
 
@@ -314,7 +336,6 @@ function makeRoomSignTexture(title: string, subtitle: string): THREE.CanvasTextu
   return tex;
 }
 
-/** Builds a rounded Mediterranean archway wall partition using Shape + ExtrudeGeometry */
 function buildArchPartitionGeometry(): THREE.ExtrudeGeometry {
   const totalW = ROOM_WIDTH + WALL_THICKNESS * 2;
   const halfOuter = totalW / 2;
@@ -335,12 +356,11 @@ function buildArchPartitionGeometry(): THREE.ExtrudeGeometry {
   hole.lineTo(-r, 0);
   shape.holes.push(hole);
 
-  const geo = new THREE.ExtrudeGeometry(shape, {
+  return new THREE.ExtrudeGeometry(shape, {
     depth: WALL_THICKNESS,
     bevelEnabled: false,
     curveSegments: 32,
   });
-  return geo;
 }
 
 export function createGalleryScene(
@@ -394,12 +414,13 @@ export function createGalleryScene(
   const floorTex = makeTravertineTexture();
   floorTex.repeat.set(ROOM_WIDTH / 2.6, Math.max(4, layout.totalLength / 2.6));
   const wallTex = makeLimePlasterTexture(2.2, 1.4);
-  // ExtrudeGeometry uses world-meter UVs, so repeat must be small to avoid visible tiling
   const archWallTex = makeLimePlasterTexture(0.18, 0.18);
   const oakBenchTex = makeOakWoodTexture();
   const softShadowTex = makeSoftShadowTexture();
   const lightWashTex = makeLightWashTexture();
   const sunPatchTex = makeSunPatchTexture();
+  const aoBottomTex = makeWallAOTexture(true);
+  const aoTopTex = makeWallAOTexture(false);
 
   // Materials
   const floorMat = new THREE.MeshStandardMaterial({
@@ -424,6 +445,21 @@ export function createGalleryScene(
     roughness: 0.96,
     metalness: 0.0,
   });
+  const mullionMat = new THREE.MeshStandardMaterial({
+    color: '#DFD6C7',
+    roughness: 0.82,
+    metalness: 0.0,
+  });
+  const trackMat = new THREE.MeshStandardMaterial({
+    color: '#CFC6B7',
+    roughness: 0.45,
+    metalness: 0.28,
+  });
+  const spotHeadMat = new THREE.MeshStandardMaterial({
+    color: '#E6DFD3',
+    roughness: 0.4,
+    metalness: 0.22,
+  });
   const baseboardMat = new THREE.MeshStandardMaterial({
     color: '#D6CBB8',
     roughness: 0.85,
@@ -433,6 +469,11 @@ export function createGalleryScene(
     color: '#B59670',
     roughness: 0.56,
     metalness: 0.03,
+  });
+  const shadowGapMat = new THREE.MeshStandardMaterial({
+    color: '#3A3229',
+    roughness: 0.9,
+    metalness: 0.0,
   });
   const matBoardMat = new THREE.MeshStandardMaterial({
     color: '#FDFBF6',
@@ -457,6 +498,16 @@ export function createGalleryScene(
     opacity: 0.44,
     depthWrite: false,
   });
+  const aoBottomMat = new THREE.MeshBasicMaterial({
+    map: aoBottomTex,
+    transparent: true,
+    depthWrite: false,
+  });
+  const aoTopMat = new THREE.MeshBasicMaterial({
+    map: aoTopTex,
+    transparent: true,
+    depthWrite: false,
+  });
   const lightWashMat = new THREE.MeshBasicMaterial({
     map: lightWashTex,
     transparent: true,
@@ -473,6 +524,7 @@ export function createGalleryScene(
   });
 
   const archGeo = buildArchPartitionGeometry();
+  const trackRailX = ROOM_WIDTH / 2 - 1.35;
 
   const disposables: { dispose: () => void }[] = [
     floorTex,
@@ -482,22 +534,47 @@ export function createGalleryScene(
     softShadowTex,
     lightWashTex,
     sunPatchTex,
+    aoBottomTex,
+    aoTopTex,
     floorMat,
     wallMat,
     archWallMat,
     ceilingMat,
+    mullionMat,
+    trackMat,
+    spotHeadMat,
     baseboardMat,
     oakFrameMat,
+    shadowGapMat,
     matBoardMat,
     benchOakMat,
     shadowMat,
     benchShadowMat,
+    aoBottomMat,
+    aoTopMat,
     lightWashMat,
     sunPatchMat,
     archGeo,
   ];
 
   const halfW = ROOM_WIDTH / 2;
+  const floorMeshes: THREE.Mesh[] = [];
+
+  // Subtle floor ring marker for click-to-walk in free exploration mode
+  const markerGeo = new THREE.RingGeometry(0.18, 0.24, 32);
+  const markerMat = new THREE.MeshBasicMaterial({
+    color: '#2B4E66',
+    transparent: true,
+    opacity: 0.6,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const floorMarker = new THREE.Mesh(markerGeo, markerMat);
+  floorMarker.rotation.x = -Math.PI / 2;
+  floorMarker.position.y = 0.015;
+  floorMarker.visible = false;
+  scene.add(floorMarker);
+  disposables.push(markerGeo, markerMat);
 
   // Build sunlit rooms
   layout.rooms.forEach((room) => {
@@ -509,6 +586,7 @@ export function createGalleryScene(
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(0, 0, centerZ - WALL_THICKNESS / 2);
     scene.add(floor);
+    floorMeshes.push(floor);
     disposables.push(floorGeo);
 
     // Diagonal afternoon sun patches grazing the limestone floor
@@ -528,16 +606,50 @@ export function createGalleryScene(
     scene.add(ceil);
     disposables.push(ceilGeo);
 
-    // Recessed warm skylight opening
+    // Architectural recessed skylight with slim cross mullions
     const skyW = 2.4;
     const skyL = Math.max(3.6, length - 3.2);
     const skyGeo = new THREE.PlaneGeometry(skyW, skyL);
     const skyMat = new THREE.MeshBasicMaterial({ color: '#FFFBF2' });
     const sky = new THREE.Mesh(skyGeo, skyMat);
     sky.rotation.x = Math.PI / 2;
-    sky.position.set(0, WALL_HEIGHT - 0.018, centerZ);
+    sky.position.set(0, WALL_HEIGHT - 0.02, centerZ);
     scene.add(sky);
     disposables.push(skyGeo, skyMat);
+
+    // Skylight perimeter trim
+    const trimLongGeo = new THREE.BoxGeometry(0.08, 0.06, skyL + 0.16);
+    const trimShortGeo = new THREE.BoxGeometry(skyW + 0.16, 0.06, 0.08);
+    const tl = new THREE.Mesh(trimLongGeo, mullionMat);
+    tl.position.set(-skyW / 2 - 0.04, WALL_HEIGHT - 0.03, centerZ);
+    const tr = new THREE.Mesh(trimLongGeo, mullionMat);
+    tr.position.set(skyW / 2 + 0.04, WALL_HEIGHT - 0.03, centerZ);
+    const ts1 = new THREE.Mesh(trimShortGeo, mullionMat);
+    ts1.position.set(0, WALL_HEIGHT - 0.03, centerZ - skyL / 2 - 0.04);
+    const ts2 = new THREE.Mesh(trimShortGeo, mullionMat);
+    ts2.position.set(0, WALL_HEIGHT - 0.03, centerZ + skyL / 2 + 0.04);
+    scene.add(tl, tr, ts1, ts2);
+    disposables.push(trimLongGeo, trimShortGeo);
+
+    // Cross mullions giving skylight architectural rhythm
+    const mullionCount = Math.max(2, Math.floor(skyL / 2.2));
+    const mullionGeo = new THREE.BoxGeometry(skyW, 0.045, 0.05);
+    for (let m = 1; m < mullionCount; m++) {
+      const mz = centerZ - skyL / 2 + (skyL * m) / mullionCount;
+      const mul = new THREE.Mesh(mullionGeo, mullionMat);
+      mul.position.set(0, WALL_HEIGHT - 0.035, mz);
+      scene.add(mul);
+    }
+    disposables.push(mullionGeo);
+
+    // Discreet museum lighting track rails running along both walls
+    const railGeo = new THREE.BoxGeometry(0.035, 0.035, length - 0.8);
+    const leftRail = new THREE.Mesh(railGeo, trackMat);
+    leftRail.position.set(-trackRailX, WALL_HEIGHT - 0.06, centerZ);
+    const rightRail = new THREE.Mesh(railGeo, trackMat);
+    rightRail.position.set(trackRailX, WALL_HEIGHT - 0.06, centerZ);
+    scene.add(leftRail, rightRail);
+    disposables.push(railGeo);
 
     // Soft warm overhead point light
     const roomLight = new THREE.PointLight('#FFF6E5', 16, length * 2.1, 1.32);
@@ -562,6 +674,27 @@ export function createGalleryScene(
     );
     scene.add(rightWall);
     disposables.push(sideGeo);
+
+    // Subtle vertical ambient occlusion strips at base and ceiling line (grounds the architecture)
+    const aoBottomGeo = new THREE.PlaneGeometry(length, 0.34);
+    const aoTopGeo = new THREE.PlaneGeometry(length, 0.28);
+
+    const lbAo = new THREE.Mesh(aoBottomGeo, aoBottomMat);
+    lbAo.rotation.y = Math.PI / 2;
+    lbAo.position.set(-halfW + 0.008, 0.26, centerZ);
+    const rbAo = new THREE.Mesh(aoBottomGeo, aoBottomMat);
+    rbAo.rotation.y = -Math.PI / 2;
+    rbAo.position.set(halfW - 0.008, 0.26, centerZ);
+
+    const ltAo = new THREE.Mesh(aoTopGeo, aoTopMat);
+    ltAo.rotation.y = Math.PI / 2;
+    ltAo.position.set(-halfW + 0.008, WALL_HEIGHT - 0.14, centerZ);
+    const rtAo = new THREE.Mesh(aoTopGeo, aoTopMat);
+    rtAo.rotation.y = -Math.PI / 2;
+    rtAo.position.set(halfW - 0.008, WALL_HEIGHT - 0.14, centerZ);
+
+    scene.add(lbAo, rbAo, ltAo, rtAo);
+    disposables.push(aoBottomGeo, aoTopGeo);
 
     // Recessed subtle plaster baseboards
     const baseGeo = new THREE.BoxGeometry(0.025, 0.11, length);
@@ -665,7 +798,11 @@ export function createGalleryScene(
     }
   });
 
-  // Build framed artworks with thin natural oak frames, soft blurred shadows, and wall light washes
+  // Reusable spotlight cylinder geometry aimed at each painting
+  const spotGeo = new THREE.CylinderGeometry(0.036, 0.044, 0.14, 12);
+  disposables.push(spotGeo);
+
+  // Build framed artworks with thin natural oak frames, subtle shadow gap, blurred shadows, and wall light washes
   const paintingMeshes: PaintingMeshRef[] = [];
   const loader = new THREE.TextureLoader();
   let loadedCount = 0;
@@ -680,8 +817,8 @@ export function createGalleryScene(
     const matMargin = isWater ? 0.11 : 0;
     const innerW = p.width + matMargin * 2;
     const innerH = p.height + matMargin * 2;
-    const frameThick = isWater ? 0.026 : 0.03;
-    const frameDepth = 0.044;
+    const frameThick = isWater ? 0.026 : 0.028;
+    const frameDepth = 0.048;
 
     // Warm overhead light wash on the lime-plaster wall around the artwork
     const washGeo = new THREE.PlaneGeometry(innerW + 1.5, innerH + 1.7);
@@ -690,7 +827,7 @@ export function createGalleryScene(
     group.add(wash);
     disposables.push(washGeo);
 
-    // Soft blurred shadow behind the frame (no hard rectangular box!)
+    // Soft blurred shadow behind the frame
     const sGeo = new THREE.PlaneGeometry(
       innerW + frameThick * 2 + 0.34,
       innerH + frameThick * 2 + 0.34,
@@ -700,18 +837,30 @@ export function createGalleryScene(
     group.add(sMesh);
     disposables.push(sGeo);
 
+    // Thin dark recess backing creating an authentic museum shadow-gap ("caisse américaine")
+    if (!isWater) {
+      const gapGeo = new THREE.PlaneGeometry(innerW + 0.018, innerH + 0.018);
+      const gapMesh = new THREE.Mesh(gapGeo, shadowGapMat);
+      gapMesh.position.z = 0.018;
+      group.add(gapMesh);
+      disposables.push(gapGeo);
+    }
+
     // Delicate natural oak frame rails
-    const topGeo = new THREE.BoxGeometry(innerW + frameThick * 2, frameThick, frameDepth);
-    const sideGeo = new THREE.BoxGeometry(frameThick, innerH, frameDepth);
+    const gapOffset = isWater ? 0 : 0.009;
+    const fw = innerW + gapOffset * 2;
+    const fh = innerH + gapOffset * 2;
+    const topGeo = new THREE.BoxGeometry(fw + frameThick * 2, frameThick, frameDepth);
+    const sideGeo = new THREE.BoxGeometry(frameThick, fh, frameDepth);
 
     const topRail = new THREE.Mesh(topGeo, oakFrameMat);
-    topRail.position.set(0, innerH / 2 + frameThick / 2, frameDepth / 2);
+    topRail.position.set(0, fh / 2 + frameThick / 2, frameDepth / 2);
     const bottomRail = new THREE.Mesh(topGeo, oakFrameMat);
-    bottomRail.position.set(0, -innerH / 2 - frameThick / 2, frameDepth / 2);
+    bottomRail.position.set(0, -fh / 2 - frameThick / 2, frameDepth / 2);
     const leftRail = new THREE.Mesh(sideGeo, oakFrameMat);
-    leftRail.position.set(-innerW / 2 - frameThick / 2, 0, frameDepth / 2);
+    leftRail.position.set(-fw / 2 - frameThick / 2, 0, frameDepth / 2);
     const rightRail = new THREE.Mesh(sideGeo, oakFrameMat);
-    rightRail.position.set(innerW / 2 + frameThick / 2, 0, frameDepth / 2);
+    rightRail.position.set(fw / 2 + frameThick / 2, 0, frameDepth / 2);
     group.add(topRail, bottomRail, leftRail, rightRail);
     disposables.push(topGeo, sideGeo);
 
@@ -732,7 +881,7 @@ export function createGalleryScene(
       metalness: 0.0,
     });
     const artMesh = new THREE.Mesh(artGeo, artMat);
-    artMesh.position.z = isWater ? 0.026 : 0.032;
+    artMesh.position.z = isWater ? 0.026 : 0.036;
     artMesh.userData.workIndex = p.index;
     group.add(artMesh);
     paintingMeshes.push({ placed: p, mesh: artMesh });
@@ -743,11 +892,18 @@ export function createGalleryScene(
     const labelMat = new THREE.MeshBasicMaterial({ map: labelTex });
     const labelGeo = new THREE.PlaneGeometry(0.32, 0.138);
     const labelMesh = new THREE.Mesh(labelGeo, labelMat);
-    labelMesh.position.set(innerW / 2 + frameThick + 0.25, -innerH / 2 + 0.12, 0.012);
+    labelMesh.position.set(fw / 2 + frameThick + 0.25, -fh / 2 + 0.12, 0.012);
     group.add(labelMesh);
     disposables.push(labelTex, labelMat, labelGeo);
 
     scene.add(group);
+
+    // Discrete ceiling track spotlight fixture aimed at this painting
+    const spot = new THREE.Mesh(spotGeo, spotHeadMat);
+    const sx = p.side === 'left' ? -trackRailX : trackRailX;
+    spot.position.set(sx, WALL_HEIGHT - 0.13, p.z);
+    spot.rotation.z = p.side === 'left' ? -0.45 : 0.45;
+    scene.add(spot);
 
     // Load texture asynchronously
     const url = getBestTextureUrl(p.work, 1080);
@@ -780,6 +936,8 @@ export function createGalleryScene(
     scene,
     camera,
     paintingMeshes,
+    floorMeshes,
+    floorMarker,
     dispose: () => {
       disposables.forEach((d) => {
         try {

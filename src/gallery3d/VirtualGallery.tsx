@@ -11,9 +11,12 @@ import {
 import type { GalleryData, Work } from '../types';
 import {
   EYE_Y,
+  buildTransitionWaypoints,
   computeGalleryLayout,
+  isPointWalkable,
   moveWithCollision,
   roomAtZ,
+  type CameraWaypoint,
 } from './layout';
 import { createGalleryScene } from './scene';
 
@@ -56,39 +59,78 @@ export default function VirtualGallery({
     return 0;
   }, [layout, initialWorkId, initialRoomId]);
 
+  const firstTarget = layout.placed[initialIndex];
+  const initialRoom = layout.rooms[firstTarget?.roomIndex ?? 0];
+  // Start slightly back in the room center so the camera gracefully glides into position on open
+  const startCam = useMemo(() => {
+    if (!firstTarget || !initialRoom) {
+      return {
+        x: layout.entrancePose.x,
+        z: layout.entrancePose.z,
+        yaw: layout.entrancePose.yaw,
+        pitch: 0,
+      };
+    }
+    return {
+      x: 0,
+      z: Math.min(initialRoom.zStart - 1.2, firstTarget.viewZ + 1.4),
+      yaw: firstTarget.viewYaw * 0.4,
+      pitch: 0,
+    };
+  }, [firstTarget, initialRoom, layout.entrancePose]);
+
   const [webglError, setWebglError] = useState(false);
   const [loadedRatio, setLoadedRatio] = useState(0);
   const [mode, setMode] = useState<Mode>('guided');
   const [currentIdx, setCurrentIdx] = useState(initialIndex);
-  const [activeRoomIdx, setActiveRoomIdx] = useState(
-    layout.placed[initialIndex]?.roomIndex ?? 0,
-  );
+  const [activeRoomIdx, setActiveRoomIdx] = useState(firstTarget?.roomIndex ?? 0);
   const [playerPos, setPlayerPos] = useState({
-    x: layout.placed[initialIndex]?.viewX ?? layout.entrancePose.x,
-    z: layout.placed[initialIndex]?.viewZ ?? layout.entrancePose.z,
-    yaw: layout.placed[initialIndex]?.viewYaw ?? layout.entrancePose.yaw,
+    x: firstTarget?.viewX ?? layout.entrancePose.x,
+    z: firstTarget?.viewZ ?? layout.entrancePose.z,
+    yaw: firstTarget?.viewYaw ?? layout.entrancePose.yaw,
   });
 
   const modeRef = useRef<Mode>(mode);
   modeRef.current = mode;
+  const currentIdxRef = useRef(currentIdx);
+  currentIdxRef.current = currentIdx;
+
   const targetRef = useRef({
-    x: layout.placed[initialIndex]?.viewX ?? layout.entrancePose.x,
-    z: layout.placed[initialIndex]?.viewZ ?? layout.entrancePose.z,
-    yaw: layout.placed[initialIndex]?.viewYaw ?? layout.entrancePose.yaw,
+    x: firstTarget?.viewX ?? layout.entrancePose.x,
+    z: firstTarget?.viewZ ?? layout.entrancePose.z,
+    yaw: firstTarget?.viewYaw ?? layout.entrancePose.yaw,
     pitch: 0,
   });
-  const camStateRef = useRef({ ...targetRef.current });
+  const camStateRef = useRef({ ...startCam });
+  const waypointQueueRef = useRef<CameraWaypoint[]>([]);
+  const parallaxRef = useRef({ yaw: 0, pitch: 0 });
   const keysRef = useRef(new Set<string>());
   const dragRef = useRef<{ x: number; y: number; ox: number; oy: number; dist: number } | null>(null);
+  const wheelLockRef = useRef<{ accum: number; lastStep: number }>({ accum: 0, lastStep: 0 });
 
   const goToWork = (idx: number) => {
     const safeIdx = ((idx % layout.placed.length) + layout.placed.length) % layout.placed.length;
     const p = layout.placed[safeIdx];
     if (!p) return;
+
+    const currentRoom = roomAtZ(layout, camStateRef.current.z).index;
+    const prevWork = layout.placed[currentIdxRef.current];
+    const fromSide =
+      modeRef.current === 'guided' && prevWork?.roomIndex === p.roomIndex
+        ? prevWork.side
+        : undefined;
+
+    const waypoints = buildTransitionWaypoints(layout, currentRoom, p, fromSide);
+    waypointQueueRef.current = waypoints;
+
+    const nextWp = waypoints[0];
+    if (nextWp) {
+      targetRef.current = { x: nextWp.x, z: nextWp.z, yaw: nextWp.yaw, pitch: 0 };
+    }
+
     setMode('guided');
     setCurrentIdx(safeIdx);
     setActiveRoomIdx(p.roomIndex);
-    targetRef.current = { x: p.viewX, z: p.viewZ, yaw: p.viewYaw, pitch: 0 };
   };
 
   const goToRoom = (roomIdx: number) => {
@@ -111,7 +153,6 @@ export default function VirtualGallery({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // Check WebGL support cleanly
     let ok = false;
     try {
       const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
@@ -124,11 +165,22 @@ export default function VirtualGallery({
       return;
     }
 
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isTouch = window.matchMedia('(pointer: coarse)').matches;
+    if (reducedMotion && firstTarget) {
+      camStateRef.current = {
+        x: firstTarget.viewX,
+        z: firstTarget.viewZ,
+        yaw: firstTarget.viewYaw,
+        pitch: 0,
+      };
+    }
+
     const handle = createGalleryScene(canvas, layout, (done, total) => {
       setLoadedRatio(total > 0 ? done / total : 1);
     });
 
-    const { renderer, scene, camera, paintingMeshes } = handle;
+    const { renderer, scene, camera, paintingMeshes, floorMeshes, floorMarker } = handle;
     camera.position.set(camStateRef.current.x, EYE_Y, camStateRef.current.z);
     camera.rotation.set(camStateRef.current.pitch, camStateRef.current.yaw, 0);
 
@@ -150,39 +202,86 @@ export default function VirtualGallery({
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      if (!isTouch && !reducedMotion && modeRef.current === 'guided') {
+        // Ultra-subtle breathing parallax (±1.2°) for living architectural depth
+        parallaxRef.current.yaw = -pointer.x * 0.022;
+        parallaxRef.current.pitch = pointer.y * 0.015;
+      } else {
+        parallaxRef.current.yaw = 0;
+        parallaxRef.current.pitch = 0;
+      }
+
       if (dragRef.current) {
         const dx = e.clientX - dragRef.current.x;
         const dy = e.clientY - dragRef.current.y;
-        dragRef.current.dist = Math.hypot(e.clientX - dragRef.current.ox, e.clientY - dragRef.current.oy);
+        dragRef.current.dist = Math.hypot(
+          e.clientX - dragRef.current.ox,
+          e.clientY - dragRef.current.oy,
+        );
         dragRef.current.x = e.clientX;
         dragRef.current.y = e.clientY;
 
         if (modeRef.current === 'free' && dragRef.current.dist > 4) {
+          waypointQueueRef.current = [];
           targetRef.current.yaw -= dx * 0.0045;
           targetRef.current.pitch = Math.max(
-            -0.55,
-            Math.min(0.55, targetRef.current.pitch - dy * 0.0038),
+            -0.5,
+            Math.min(0.5, targetRef.current.pitch - dy * 0.0036),
           );
         }
       } else {
-        const rect = canvas.getBoundingClientRect();
-        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(pointer, camera);
         const hits = raycaster.intersectObjects(meshes, false);
-        canvas.style.cursor = hits.length > 0 ? 'pointer' : modeRef.current === 'free' ? 'grab' : 'default';
+        if (hits.length > 0) {
+          canvas.style.cursor = 'pointer';
+          floorMarker.visible = false;
+        } else if (modeRef.current === 'free') {
+          const floorHits = raycaster.intersectObjects(floorMeshes, false);
+          if (floorHits.length > 0) {
+            const pt = floorHits[0].point;
+            if (isPointWalkable(layout, pt.x, pt.z)) {
+              floorMarker.position.set(pt.x, 0.015, pt.z);
+              floorMarker.visible = true;
+              canvas.style.cursor = 'pointer';
+            } else {
+              floorMarker.visible = false;
+              canvas.style.cursor = 'grab';
+            }
+          } else {
+            floorMarker.visible = false;
+            canvas.style.cursor = 'grab';
+          }
+        } else {
+          floorMarker.visible = false;
+          canvas.style.cursor = 'default';
+        }
       }
     };
 
     const onPointerUp = (e: PointerEvent) => {
       const drag = dragRef.current;
       dragRef.current = null;
-      if (!drag || drag.dist > 10) return;
+      if (!drag) return;
+
+      // Mobile / touch swipe navigation in guided mode
+      if (modeRef.current === 'guided' && drag.dist > 55) {
+        const dx = e.clientX - drag.ox;
+        if (Math.abs(dx) > 45) {
+          goToWork(currentIdxRef.current + (dx < 0 ? 1 : -1));
+        }
+        return;
+      }
+      if (drag.dist > 10) return;
 
       const rect = canvas.getBoundingClientRect();
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
+
       const hits = raycaster.intersectObjects(meshes, false);
       if (hits.length > 0) {
         const idx = hits[0].object.userData.workIndex;
@@ -193,6 +292,36 @@ export default function VirtualGallery({
             goToWork(idx);
           }
         }
+        return;
+      }
+
+      // Free mode click-to-walk on the travertine floor
+      if (modeRef.current === 'free') {
+        const floorHits = raycaster.intersectObjects(floorMeshes, false);
+        if (floorHits.length > 0) {
+          const pt = floorHits[0].point;
+          if (isPointWalkable(layout, pt.x, pt.z)) {
+            waypointQueueRef.current = [];
+            targetRef.current.x = pt.x;
+            targetRef.current.z = pt.z;
+          }
+        }
+      }
+    };
+
+    // Wheel/trackpad navigation in guided mode (smoothly advances wall-by-wall)
+    const onWheel = (e: WheelEvent) => {
+      if (modeRef.current !== 'guided') return;
+      e.preventDefault();
+      const now = performance.now();
+      const state = wheelLockRef.current;
+      if (now - state.lastStep < 520) return;
+      const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      state.accum += delta;
+      if (Math.abs(state.accum) >= 60) {
+        goToWork(currentIdxRef.current + (state.accum > 0 ? 1 : -1));
+        state.accum = 0;
+        state.lastStep = now;
       }
     };
 
@@ -211,6 +340,7 @@ export default function VirtualGallery({
     };
 
     canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('keydown', onKeyDown);
@@ -224,6 +354,19 @@ export default function VirtualGallery({
       raf = requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
+
+      // Advance along multi-waypoint arch transitions seamlessly
+      if (modeRef.current === 'guided' && waypointQueueRef.current.length > 1) {
+        const curWp = waypointQueueRef.current[0];
+        const dist = Math.hypot(curWp.x - camStateRef.current.x, curWp.z - camStateRef.current.z);
+        if (dist < 0.85) {
+          waypointQueueRef.current.shift();
+          const next = waypointQueueRef.current[0];
+          if (next) {
+            targetRef.current = { x: next.x, z: next.z, yaw: next.yaw, pitch: 0 };
+          }
+        }
+      }
 
       // Free walk movement with simple 2D AABB sliding collision
       if (modeRef.current === 'free') {
@@ -254,14 +397,24 @@ export default function VirtualGallery({
           targetRef.current.x = moved.x;
           targetRef.current.z = moved.z;
         }
+      } else {
+        floorMarker.visible = false;
       }
 
-      // Smooth damping
-      const smooth = 1 - Math.exp(-5.5 * dt);
-      camStateRef.current.x += (targetRef.current.x - camStateRef.current.x) * smooth;
-      camStateRef.current.z += (targetRef.current.z - camStateRef.current.z) * smooth;
-      camStateRef.current.yaw = lerpAngle(camStateRef.current.yaw, targetRef.current.yaw, smooth);
-      camStateRef.current.pitch += (targetRef.current.pitch - camStateRef.current.pitch) * smooth;
+      // Smooth damped camera motion (gentle glide, never jarring)
+      const isPassingWaypoint = waypointQueueRef.current.length > 1;
+      const posRate = reducedMotion ? 1 : 1 - Math.exp(-(isPassingWaypoint ? 4.4 : 4.2) * dt);
+      const angRate = reducedMotion ? 1 : 1 - Math.exp(-(isPassingWaypoint ? 3.2 : 4.6) * dt);
+
+      camStateRef.current.x += (targetRef.current.x - camStateRef.current.x) * posRate;
+      camStateRef.current.z += (targetRef.current.z - camStateRef.current.z) * posRate;
+      camStateRef.current.yaw = lerpAngle(
+        camStateRef.current.yaw,
+        targetRef.current.yaw + parallaxRef.current.yaw,
+        angRate,
+      );
+      camStateRef.current.pitch +=
+        (targetRef.current.pitch + parallaxRef.current.pitch - camStateRef.current.pitch) * angRate;
 
       camera.position.set(camStateRef.current.x, EYE_Y, camStateRef.current.z);
       camera.rotation.set(camStateRef.current.pitch, camStateRef.current.yaw, 0);
@@ -289,6 +442,7 @@ export default function VirtualGallery({
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
       canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('wheel', onWheel);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('keydown', onKeyDown);
@@ -297,9 +451,6 @@ export default function VirtualGallery({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout]);
-
-  const currentIdxRef = useRef(currentIdx);
-  currentIdxRef.current = currentIdx;
 
   const currentPlaced = layout.placed[currentIdx];
 
@@ -336,7 +487,7 @@ export default function VirtualGallery({
   }
 
   return (
-    <div className="animate-fade-in fixed inset-0 z-50 overflow-hidden bg-[#F2EDE4]">
+    <div className="animate-fade-in fixed inset-0 z-50 overflow-hidden bg-[#EFE7DA]">
       <canvas ref={canvasRef} className="block h-full w-full touch-none" />
 
       {/* Loading hairline */}
@@ -373,9 +524,7 @@ export default function VirtualGallery({
                 type="button"
                 onClick={() => goToRoom(room.index)}
                 className={`cursor-pointer px-3 py-1.5 text-[12px] transition-colors ${
-                  active
-                    ? 'bg-ink/90 font-medium text-surface'
-                    : 'text-ink/70 hover:text-ink'
+                  active ? 'bg-ink/90 font-medium text-surface' : 'text-ink/70 hover:text-ink'
                 }`}
               >
                 {room.meta.name}
@@ -386,7 +535,10 @@ export default function VirtualGallery({
 
         <button
           type="button"
-          onClick={() => setMode((m) => (m === 'guided' ? 'free' : 'guided'))}
+          onClick={() => {
+            waypointQueueRef.current = [];
+            setMode((m) => (m === 'guided' ? 'free' : 'guided'));
+          }}
           className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 border border-ink/12 bg-[#F8F5F0]/78 px-3.5 py-2 text-[12.5px] font-medium text-ink backdrop-blur-md transition-colors hover:border-accent/60 hover:text-accent"
         >
           {mode === 'guided' ? (
@@ -403,10 +555,10 @@ export default function VirtualGallery({
         </button>
       </div>
 
-      {/* Free mode hint */}
+      {/* Mode hint */}
       {mode === 'free' && (
-        <div className="pointer-events-none fixed left-1/2 top-20 z-10 -translate-x-1/2 border border-ink/10 bg-[#F8F5F0]/80 px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink/70 backdrop-blur-md">
-          Glisser pour regarder · ZQSD / Flèches pour marcher
+        <div className="pointer-events-none fixed left-1/2 top-20 z-10 -translate-x-1/2 whitespace-nowrap border border-ink/10 bg-[#F8F5F0]/80 px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink/70 backdrop-blur-md">
+          Cliquer au sol · Glisser pour regarder · ZQSD / Flèches
         </div>
       )}
 
@@ -419,6 +571,9 @@ export default function VirtualGallery({
                 <p className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-accent">
                   Salle {currentPlaced.roomIndex + 1}/{layout.rooms.length} ·{' '}
                   {currentPlaced.roomName}
+                  <span className="ml-1.5 opacity-60">
+                    ({currentPlaced.side === 'left' ? 'mur gauche' : 'mur droit'})
+                  </span>
                 </p>
                 <h2 className="mt-0.5 truncate font-serif text-[23px] font-normal leading-tight text-ink">
                   {currentPlaced.work.title}

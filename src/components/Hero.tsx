@@ -24,23 +24,23 @@ export function Hero({
   return (
     <section
       id="top"
-      className="mx-auto max-w-[1440px] px-6 pb-20 pt-8 sm:px-10 sm:pb-28 sm:pt-12 lg:px-14 lg:pb-36 lg:pt-14"
+      className="mx-auto flex max-w-[1440px] flex-col justify-between px-6 pb-12 pt-5 sm:px-10 sm:pb-16 sm:pt-7 lg:min-h-[calc(100svh-72px)] lg:px-14 lg:pb-10 lg:pt-6"
     >
       {/* Monumental quiet monograph masthead */}
-      <div className="animate-fade-in-up grid grid-cols-1 items-end gap-8 border-b border-line pb-8 lg:grid-cols-12 lg:pb-12">
+      <div className="animate-fade-in-up grid grid-cols-1 items-end gap-5 border-b border-line pb-5 lg:grid-cols-12 lg:pb-6">
         <div className="lg:col-span-8">
-          <p className="font-mono text-[10.5px] uppercase tracking-[0.22em] text-muted">
+          <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted">
             {tagline || 'Huile sur toile & aquarelle'} — {workCount} œuvres · {roomCount} séries
           </p>
-          <h1 className="mt-3 font-serif text-[clamp(3.2rem,8.4vw,7.4rem)] font-normal leading-[0.94] tracking-[-0.028em] text-ink">
+          <h1 className="mt-2 font-serif text-[clamp(3rem,7.2vw,6.2rem)] font-normal leading-[0.94] tracking-[-0.028em] text-ink">
             {artistName}
           </h1>
         </div>
 
-        <div className="flex flex-col gap-5 lg:col-span-4 lg:items-end lg:pb-2 lg:text-right">
-          <p className="max-w-sm text-[14.5px] leading-relaxed text-muted">
-            Peintures de lumière, d’eau et d’architectures silencieuses — à contempler ici à cru sur
-            le papier, ou au fil des salles de la galerie virtuelle.
+        <div className="flex flex-col gap-3.5 lg:col-span-4 lg:items-end lg:pb-1.5 lg:text-right">
+          <p className="max-w-sm text-[14px] leading-relaxed text-muted">
+            Peintures de lumière, d’eau et d’architectures silencieuses — à parcourir à cru sur le
+            papier, ou dans la galerie virtuelle.
           </p>
           <div className="flex flex-wrap items-center gap-6 lg:justify-end">
             <a
@@ -70,29 +70,32 @@ export function Hero({
         </div>
       </div>
 
-      {/* Featured painting resting bare on the alabaster ground — zero card box */}
+      {/* Featured painting completely visible above the fold on 1440×900 with its museum caption */}
       {featuredWork && (
-        <figure className="animate-fade-in mt-12 sm:mt-16 lg:mt-20">
+        <figure className="animate-fade-in mt-7 flex flex-1 flex-col items-center justify-center lg:mt-6">
           <button
             id="hero-featured-work"
             type="button"
             onClick={() => onSelectWork(featuredWork)}
-            className="group block w-full cursor-pointer text-left"
+            className="group flex w-full cursor-pointer flex-col items-center text-left"
           >
-            <div className="mx-auto max-w-[780px] overflow-hidden lg:max-w-[820px]">
+            <div
+              className="w-full max-w-[min(560px,55vh)] overflow-hidden lg:max-w-[min(600px,54vh)]"
+            >
               <ArtworkImage
                 work={featuredWork}
-                sizes="(max-width: 768px) 100vw, 820px"
+                sizes="(max-width: 768px) 92vw, 560px"
                 priority
-                imgClassName="transition-transform duration-[900ms] ease-out group-hover:scale-[1.018]"
+                bleedCrop
+                imgClassName="transition-transform duration-[900ms] ease-out group-hover:scale-[1.05]"
               />
             </div>
 
-            <figcaption className="mx-auto mt-4 flex max-w-[820px] flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-              <span className="font-serif text-xl font-normal text-ink transition-colors group-hover:text-accent">
+            <figcaption className="mt-3.5 flex w-full max-w-[min(560px,55vh)] flex-wrap items-baseline justify-between gap-x-5 gap-y-1 lg:max-w-[min(600px,54vh)]">
+              <span className="font-serif text-[20px] font-normal text-ink transition-colors group-hover:text-accent">
                 {featuredWork.title}
               </span>
-              <span className="font-mono text-[11px] text-muted">
+              <span className="font-mono text-[10.5px] text-muted">
                 01 / {String(workCount).padStart(2, '0')} — {featuredWork.medium}
                 {featuredWork.dimensions ? `, ${featuredWork.dimensions}` : ''}
               </span>

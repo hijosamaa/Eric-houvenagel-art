@@ -8,6 +8,8 @@ interface ArtworkImageProps {
   className?: string;
   imgClassName?: string;
   priority?: boolean;
+  /** Subtle inner crop (~2%) to hide thin photographic table/edge slivers on raw oil photos */
+  bleedCrop?: boolean;
   onClick?: () => void;
 }
 
@@ -17,6 +19,7 @@ export function ArtworkImage({
   className = '',
   imgClassName = '',
   priority = false,
+  bleedCrop = false,
   onClick,
 }: ArtworkImageProps) {
   const [loaded, setLoaded] = useState(false);
@@ -60,8 +63,8 @@ export function ArtworkImage({
             }
           }}
           className={`relative block h-full w-full object-cover transition-opacity duration-500 ${
-            loaded ? 'opacity-100' : 'opacity-0'
-          } ${imgClassName}`}
+            bleedCrop ? 'scale-[1.03]' : ''
+          } ${loaded ? 'opacity-100' : 'opacity-0'} ${imgClassName}`}
         />
       </picture>
     </div>

@@ -1,5 +1,7 @@
+import { ArrowUpRight } from 'lucide-react';
 import type { MediumCategory, RoomMeta, Work } from '../types';
 import { getMediumCategory, getRoomName } from '../lib/data';
+import { useReveal } from '../hooks/useReveal';
 import { ArtworkImage } from './ArtworkImage';
 
 interface CatalogueProps {
@@ -32,9 +34,15 @@ function EditorialWork({
   sizes?: string;
 }) {
   const isWatercolor = getMediumCategory(work.medium) === 'aquarelle';
+  const { ref, visible } = useReveal<HTMLElement>(0.1);
 
   return (
-    <article className={`group ${className}`}>
+    <article
+      ref={ref}
+      className={`group transition-all duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        visible ? 'translate-y-0 opacity-100' : 'translate-y-6 opacity-0'
+      } ${className}`}
+    >
       <button
         type="button"
         onClick={() => onSelect(work)}
@@ -44,14 +52,21 @@ function EditorialWork({
           <ArtworkImage
             work={work}
             sizes={sizes}
-            imgClassName="transition-transform duration-[850ms] ease-out group-hover:scale-[1.02]"
+            bleedCrop={!isWatercolor}
+            imgClassName={`transition-transform duration-[900ms] ease-out ${
+              !isWatercolor ? 'group-hover:scale-[1.05]' : 'group-hover:scale-[1.022]'
+            }`}
           />
         </div>
 
-        <div className="mt-3.5 flex items-baseline justify-between gap-4 border-b border-line/60 pb-2.5">
+        <div className="mt-3.5 flex items-baseline justify-between gap-4 border-b border-line/60 pb-2.5 transition-colors group-hover:border-ink/40">
           <div className="min-w-0">
-            <h3 className="font-serif text-[23px] font-normal leading-tight text-ink transition-colors group-hover:text-accent">
-              {work.title}
+            <h3 className="inline-flex items-center gap-1.5 font-serif text-[23px] font-normal leading-tight text-ink transition-colors group-hover:text-accent">
+              <span>{work.title}</span>
+              <ArrowUpRight
+                className="h-3.5 w-3.5 opacity-0 transition-all duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:opacity-80"
+                strokeWidth={1.6}
+              />
             </h3>
             <p className="mt-0.5 font-mono text-[10.5px] text-muted">
               {work.medium}
@@ -112,12 +127,10 @@ export function Catalogue({
   });
 
   const sortedRooms = [...rooms].sort((a, b) => a.order - b.order);
+  const hasOddTail = filtered.length > 1 && filtered.length % 2 === 1;
 
   return (
-    <section
-      id="oeuvres"
-      className="border-t border-line py-20 sm:py-28 lg:py-36"
-    >
+    <section id="oeuvres" className="border-t border-line py-20 sm:py-28 lg:py-36">
       <div className="mx-auto max-w-[1440px] px-6 sm:px-10 lg:px-14">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
@@ -134,9 +147,13 @@ export function Catalogue({
           </p>
         </div>
 
-        {/* Minimalist hairline typographic filters — zero boxy pills */}
+        {/* Minimalist hairline typographic filters */}
         <div className="mt-10 flex flex-col gap-6 border-b border-line pb-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5" role="tablist" aria-label="Filtrer par série">
+          <div
+            className="flex flex-wrap items-center gap-x-6 gap-y-2.5"
+            role="tablist"
+            aria-label="Filtrer par série"
+          >
             <button
               type="button"
               role="tab"
@@ -201,7 +218,9 @@ export function Catalogue({
                 type="button"
                 onClick={() => onViewModeChange('grid')}
                 className={`cursor-pointer font-mono text-[10.5px] uppercase tracking-[0.14em] transition-colors ${
-                  viewMode === 'grid' ? 'text-ink underline underline-offset-4' : 'text-muted hover:text-ink'
+                  viewMode === 'grid'
+                    ? 'text-ink underline underline-offset-4'
+                    : 'text-muted hover:text-ink'
                 }`}
               >
                 Éditorial
@@ -210,7 +229,9 @@ export function Catalogue({
                 type="button"
                 onClick={() => onViewModeChange('grouped')}
                 className={`cursor-pointer font-mono text-[10.5px] uppercase tracking-[0.14em] transition-colors ${
-                  viewMode === 'grouped' ? 'text-ink underline underline-offset-4' : 'text-muted hover:text-ink'
+                  viewMode === 'grouped'
+                    ? 'text-ink underline underline-offset-4'
+                    : 'text-muted hover:text-ink'
                 }`}
               >
                 Par séries
@@ -239,7 +260,13 @@ export function Catalogue({
         ) : viewMode === 'grid' ? (
           <div className="mt-16 grid grid-cols-1 items-start gap-x-8 gap-y-16 sm:grid-cols-2 lg:mt-20 lg:grid-cols-12 lg:gap-y-24">
             {filtered.map((work, i) => {
-              const slot = EDITORIAL_SLOTS[i % EDITORIAL_SLOTS.length];
+              const isClosingPlate = hasOddTail && i === filtered.length - 1;
+              const slot = isClosingPlate
+                ? {
+                    span: 'sm:col-span-2 lg:col-span-6 lg:col-start-4 lg:mt-8',
+                    sizes: '(max-width: 1024px) 92vw, 48vw',
+                  }
+                : EDITORIAL_SLOTS[i % EDITORIAL_SLOTS.length];
               return (
                 <EditorialWork
                   key={work.id}

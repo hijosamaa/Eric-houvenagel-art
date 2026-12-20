@@ -15,13 +15,23 @@ const NAV_LINKS = [
 
 export function Header({ artistName, onOpenGallery }: HeaderProps) {
   const [scrolled, setScrolled] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
+    const onScroll = () => {
+      const y = window.scrollY;
+      setScrolled(y > 24);
+      const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      setProgress(Math.min(1, Math.max(0, y / max)));
+    };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
   }, []);
 
   return (
@@ -29,10 +39,21 @@ export function Header({ artistName, onOpenGallery }: HeaderProps) {
       className={`sticky top-0 z-40 border-b transition-colors duration-300 ${
         scrolled
           ? 'border-line/90 bg-paper/92 backdrop-blur-md'
-          : 'border-transparent bg-paper/85 backdrop-blur-sm'
+          : 'border-transparent bg-paper/88 backdrop-blur-sm'
       }`}
     >
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-6 sm:h-[76px] sm:px-10 lg:px-14">
+      {/* Ultra-fine 1.5px reading progress hairline */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[1.5px] bg-transparent"
+      >
+        <div
+          className="h-full bg-accent transition-[width] duration-100 ease-out"
+          style={{ width: `${(progress * 100).toFixed(2)}%` }}
+        />
+      </div>
+
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-6 sm:h-[72px] sm:px-10 lg:px-14">
         <a
           href="#top"
           className="font-serif text-[22px] font-normal tracking-[-0.01em] text-ink transition-opacity hover:opacity-65 sm:text-2xl"
