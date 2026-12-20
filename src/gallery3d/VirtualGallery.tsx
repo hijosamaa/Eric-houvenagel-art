@@ -79,7 +79,8 @@ export default function VirtualGallery({
     };
   }, [firstTarget, initialRoom, layout.entrancePose]);
 
-  const [webglError, setWebglError] = useState(false);
+  const [webglError, setWebglError] = useState<null | 'unsupported' | 'context-lost'>(null);
+  const [retryKey, setRetryKey] = useState(0);
   const [loadedRatio, setLoadedRatio] = useState(0);
   const [mode, setMode] = useState<Mode>('guided');
   const [currentIdx, setCurrentIdx] = useState(initialIndex);
@@ -157,20 +158,6 @@ export default function VirtualGallery({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // Test WebGL support on a DISPOSABLE canvas so we never lock context attributes on the live canvas
-    let ok = false;
-    try {
-      const probe = document.createElement('canvas');
-      const gl = probe.getContext('webgl2') || probe.getContext('webgl');
-      ok = Boolean(gl);
-    } catch {
-      ok = false;
-    }
-    if (!ok) {
-      setWebglError(true);
-      return;
-    }
-
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const isTouch = window.matchMedia('(pointer: coarse)').matches;
     if (reducedMotion && firstTarget) {
@@ -184,13 +171,26 @@ export default function VirtualGallery({
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
-      setWebglError(true);
+      setWebglError('context-lost');
+    };
+    const onContextRestored = () => {
+      setWebglError(null);
+      setRetryKey((k) => k + 1);
     };
     canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
 
-    const handle = createGalleryScene(canvas, layout, (done, total) => {
-      setLoadedRatio(total > 0 ? done / total : 1);
-    });
+    let handle: ReturnType<typeof createGalleryScene>;
+    try {
+      handle = createGalleryScene(canvas, layout, (done, total) => {
+        setLoadedRatio(total > 0 ? done / total : 1);
+      });
+    } catch {
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      setWebglError('unsupported');
+      return;
+    }
 
     const { renderer, scene, camera, paintingMeshes, floorMeshes, floorMarker } = handle;
     camera.position.set(camStateRef.current.x, EYE_Y, camStateRef.current.z);
@@ -463,6 +463,7 @@ export default function VirtualGallery({
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('keydown', onKeyDown);
@@ -470,7 +471,7 @@ export default function VirtualGallery({
       handle.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout]);
+  }, [layout, retryKey]);
 
   const currentPlaced = layout.placed[currentIdx];
 
@@ -486,21 +487,39 @@ export default function VirtualGallery({
     pad + ((wz - minZ) / Math.max(1, maxZ - minZ)) * (mapH - pad * 2);
 
   if (webglError) {
+    const isContextLost = webglError === 'context-lost';
     return (
       <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white p-6 text-center">
         <div className="max-w-md border border-line bg-white p-8">
-          <h2 className="font-serif text-3xl text-ink">Galerie 3D indisponible</h2>
+          <h2 className="font-serif text-3xl text-ink">
+            {isContextLost ? 'Affichage 3D interrompu' : 'Galerie 3D indisponible'}
+          </h2>
           <p className="mt-3 text-[15px] leading-relaxed text-muted">
-            Votre navigateur ou appareil ne prend pas en charge WebGL. Vous pouvez parcourir
-            l’ensemble des œuvres depuis le catalogue principal.
+            {isContextLost
+              ? 'La mémoire graphique de votre appareil a interrompu le rendu 3D. Vous pouvez relancer la galerie ou parcourir le catalogue principal.'
+              : 'Votre navigateur ou appareil ne prend pas en charge WebGL (ou WebGL est désactivé dans les paramètres). Vous pouvez parcourir l’ensemble des œuvres depuis le catalogue principal.'}
           </p>
-          <button
-            type="button"
-            onClick={onClose}
-            className="mt-6 cursor-pointer rounded-[3px] bg-ink px-5 py-2.5 text-[14px] font-medium text-white"
-          >
-            Retour au catalogue
-          </button>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {isContextLost && (
+              <button
+                type="button"
+                onClick={() => {
+                  setWebglError(null);
+                  setRetryKey((k) => k + 1);
+                }}
+                className="cursor-pointer rounded-[3px] border border-line px-5 py-2.5 text-[14px] font-medium text-ink"
+              >
+                Réessayer
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="cursor-pointer rounded-[3px] bg-ink px-5 py-2.5 text-[14px] font-medium text-white"
+            >
+              Retour au catalogue
+            </button>
+          </div>
         </div>
       </div>
     );

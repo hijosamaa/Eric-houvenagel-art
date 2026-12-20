@@ -407,12 +407,32 @@ export function createGalleryScene(
   layout: GalleryLayout,
   onTextureProgress?: (loaded: number, total: number) => void,
 ): GallerySceneHandle {
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
-    powerPreference: 'high-performance',
-  });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const isMobile =
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(pointer: coarse)').matches ||
+      Math.min(window.innerWidth, window.innerHeight) < 768);
+
+  const createRenderer = (): THREE.WebGLRenderer => {
+    try {
+      return new THREE.WebGLRenderer({
+        canvas,
+        antialias: !isMobile,
+        powerPreference: isMobile ? 'default' : 'high-performance',
+        failIfMajorPerformanceCaveat: false,
+      });
+    } catch {
+      return new THREE.WebGLRenderer({
+        canvas,
+        antialias: false,
+        powerPreference: 'default',
+        precision: 'mediump',
+        failIfMajorPerformanceCaveat: false,
+      });
+    }
+  };
+
+  const renderer = createRenderer();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
   renderer.setSize(
     canvas.clientWidth || window.innerWidth,
     canvas.clientHeight || window.innerHeight,
@@ -422,7 +442,7 @@ export function createGalleryScene(
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.98;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
 
   const scene = new THREE.Scene();
@@ -430,13 +450,22 @@ export function createGalleryScene(
   scene.fog = new THREE.Fog('#E8E0D4', 24, 58);
 
   // Real PBR environment reflections via RoomEnvironment + PMREMGenerator
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envRoom = new RoomEnvironment();
-  const envRT = pmrem.fromScene(envRoom, 0.04);
-  scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.4;
-  envRoom.dispose();
-  pmrem.dispose();
+  let envRT: THREE.WebGLRenderTarget | null = null;
+  let pmremFailed = false;
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envRoom = new RoomEnvironment();
+    try {
+      envRT = pmrem.fromScene(envRoom, 0.04);
+      scene.environment = envRT.texture;
+      scene.environmentIntensity = 0.4;
+    } finally {
+      envRoom.dispose();
+      pmrem.dispose();
+    }
+  } catch {
+    pmremFailed = true;
+  }
 
   const camera = new THREE.PerspectiveCamera(
     50,
@@ -448,7 +477,7 @@ export function createGalleryScene(
   camera.rotation.order = 'YXZ';
 
   // Sculptural lighting with real shadow contrast (much less flat ambient fill!)
-  const hemi = new THREE.HemisphereLight('#FFFDF7', '#9F917C', 0.62);
+  const hemi = new THREE.HemisphereLight('#FFFDF7', '#9F917C', pmremFailed ? 0.85 : 0.62);
   hemi.position.set(0, WALL_HEIGHT + 4, -layout.totalLength / 2);
   scene.add(hemi);
 
@@ -458,7 +487,7 @@ export function createGalleryScene(
   // Directional afternoon sun streaming diagonally through the recessed oak skylights
   const sunLight = new THREE.DirectionalLight('#FFEED0', 2.0);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
   sunLight.shadow.camera.near = 0.5;
   sunLight.shadow.camera.far = 36;
   const shadowBound = 11.5;
@@ -608,7 +637,6 @@ export function createGalleryScene(
   const archGeo = buildArchPartitionGeometry();
 
   const disposables: { dispose: () => void }[] = [
-    envRT,
     travertine.map,
     travertine.bumpMap,
     travertine.roughnessMap,
@@ -640,6 +668,10 @@ export function createGalleryScene(
     skyPanelMat,
     archGeo,
   ];
+  if (envRT) {
+    disposables.push(envRT);
+  }
+  let disposed = false;
 
   const halfW = ROOM_WIDTH / 2;
   const floorMeshes: THREE.Mesh[] = [];
@@ -1037,12 +1069,16 @@ export function createGalleryScene(
     spot.rotation.z = p.side === 'left' ? -0.46 : 0.46;
     scene.add(spot);
 
-    const url = getBestTextureUrl(p.work, 1080);
+    const url = getBestTextureUrl(p.work, isMobile ? 800 : 1080);
     loader.load(
       url,
       (tex) => {
+        if (disposed) {
+          tex.dispose();
+          return;
+        }
         tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        tex.anisotropy = Math.min(isMobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
         artMat.map = tex;
         artMat.color.set('#FFFFFF');
         artMat.needsUpdate = true;
@@ -1052,6 +1088,7 @@ export function createGalleryScene(
       },
       undefined,
       () => {
+        if (disposed) return;
         loadedCount += 1;
         onTextureProgress?.(loadedCount, totalCount);
       },
@@ -1116,6 +1153,7 @@ export function createGalleryScene(
     floorMarker,
     updateLighting,
     dispose: () => {
+      disposed = true;
       disposables.forEach((d) => {
         try {
           d.dispose();
