@@ -1,15 +1,18 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" class="scroll-smooth">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Eric Houvenagel — Galerie virtuelle</title>
+    <title>Eric Houvenagel — Peintures · Huile &amp; Aquarelle</title>
     <meta
       name="description"
-      content="Galerie virtuelle 3D des tableaux d'Eric Houvenagel (huile et aquarelle). Faites défiler pour visiter, cliquez sur une œuvre pour l'observer."
+      content="Découvrez les peintures à l'huile et aquarelles d'Eric Houvenagel : marines, paysages, figures et architectures. Explorez le catalogue complet ou visitez la galerie virtuelle 3D."
     />
-    <meta property="og:title" content="Eric Houvenagel — Galerie virtuelle" />
-    <meta property="og:description" content="Galerie 3D des tableaux d'Eric Houvenagel (huile &amp; aquarelle)." />
+    <meta property="og:title" content="Eric Houvenagel — Peintures · Huile &amp; Aquarelle" />
+    <meta
+      property="og:description"
+      content="Catalogue des œuvres d'Eric Houvenagel (huiles et aquarelles) et visite de la galerie virtuelle 3D."
+    />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="https://eric-houvenagel.vercel.app/og/eric-houvenagel-1200x630.jpg" />
     <meta property="og:image:width" content="1200" />
@@ -18,264 +21,17 @@
     <meta property="og:url" content="https://eric-houvenagel.vercel.app/" />
     <meta property="og:locale" content="fr_FR" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#faf7f2" />
+    <meta name="theme-color" content="#FAF7F2" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Deux familles, aucun italique : Bodoni Moda (didone, variable 400-600, un seul
-         fichier latin) porte les noms propres et les titres ; IBM Plex Mono (400 + 500)
-         porte les faits, les labels et les commandes. Avant : deux familles à six
-         fichiers, dont un italique. -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400..600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body>
-    <div id="scroll-spacer" aria-hidden="true"></div>
-    <div id="app">
-      <canvas id="scene"></canvas>
-      <div id="cursor-hint" aria-hidden="true"><span>Voir</span></div>
-
-      <!-- amas 1 — identité -->
-      <header id="brand">
-        <span id="brand-name">Eric Houvenagel</span>
-      </header>
-
-      <!-- navigation par salles : un chip par catégorie, clic = saut au début de la salle -->
-      <nav id="rooms-bar" aria-label="Salles de la galerie"></nav>
-
-      <!-- amas 2 + 3 — cartel : légende, rail du hall, commandes -->
-      <footer id="cartel">
-        <div id="cartel-progress" aria-hidden="true"><div id="progress-fill"></div></div>
-
-        <div id="cartel-grid">
-          <div id="caption" aria-live="polite">
-            <p id="cap-room"></p>
-            <p id="cap-title">Galerie</p>
-            <p id="cap-meta"></p>
-            <!-- C3 : depuis la scène, la page de l'artiste et son contact, en un clic. -->
-            <button id="btn-artist" class="c3-cartel-link" type="button">L'artiste, le contact</button>
-          </div>
-
-          <div id="nav">
-            <button id="btn-prev" class="nav-btn" aria-label="Œuvre précédente">
-              <svg viewBox="0 0 7 12" aria-hidden="true"><path d="M6 1 1.4 6 6 11" /></svg>
-            </button>
-            <button id="btn-next" class="nav-btn" aria-label="Œuvre suivante">
-              <svg viewBox="0 0 7 12" aria-hidden="true"><path d="M1 1l4.6 5L1 11" /></svg>
-            </button>
-            <button id="btn-free" class="nav-link">Explorer librement</button>
-            <button id="btn-index" class="nav-link">Index</button>
-          </div>
-        </div>
-      </footer>
-
-      <!-- amas 3 — le plan : un document, posé sur le sol, en bas à droite -->
-      <nav id="minimap" aria-label="Plan de la galerie"></nav>
-
-      <div id="veil" aria-hidden="true"></div>
-
-      <div id="toast" role="status"></div>
-
-      <aside
-        id="panel"
-        role="dialog"
-        aria-modal="false"
-        aria-hidden="true"
-        inert
-        aria-label="Fiche de l’œuvre"
-      >
-        <div id="panel-bar">
-          <button id="panel-back">
-            <svg viewBox="0 0 7 12" aria-hidden="true"><path d="M6 1 1.4 6 6 11" /></svg>
-            <span>Galerie</span>
-          </button>
-          <div id="panel-nav">
-            <button id="panel-prev" aria-label="Œuvre précédente">
-              <svg viewBox="0 0 7 12" aria-hidden="true"><path d="M6 1 1.4 6 6 11" /></svg>
-            </button>
-            <button id="panel-next" aria-label="Œuvre suivante">
-              <svg viewBox="0 0 7 12" aria-hidden="true"><path d="M1 1l4.6 5L1 11" /></svg>
-            </button>
-          </div>
-          <button id="panel-close" aria-label="Fermer la fiche">
-            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11" /></svg>
-          </button>
-        </div>
-
-        <img id="panel-img" alt="" sizes="(max-width: 720px) 100vw, 420px" decoding="async" />
-
-        <div id="panel-body">
-          <h2 id="panel-title"></h2>
-
-          <dl id="panel-meta">
-            <div><dt>Année</dt><dd id="m-year"></dd></div>
-            <div><dt>Technique</dt><dd id="m-medium"></dd></div>
-            <div><dt>Dimensions</dt><dd id="m-dims"></dd></div>
-            <div><dt>Salle</dt><dd id="m-room"></dd></div>
-            <!-- C3 : la fiche permet de décider — disponibilité si l'artiste la fournit. -->
-            <div class="c3-wide"><dt>Disponibilité</dt><dd id="m-availability"></dd></div>
-          </dl>
-
-          <p id="panel-desc"></p>
-
-          <!-- C3 : depuis la fiche, la page de l'artiste. -->
-          <button id="panel-artist" class="c3-more" type="button">
-            L'artiste, la démarche et le contact
-          </button>
-
-          <div id="panel-actions">
-            <button id="panel-zoom" class="btn btn-primary">Voir en grand</button>
-            <button id="panel-index" class="btn">Index</button>
-          </div>
-        </div>
-      </aside>
-
-      <div
-        id="index-overlay"
-        class="hidden"
-        role="dialog"
-        aria-modal="false"
-        aria-hidden="true"
-        aria-label="Index des œuvres"
-      >
-        <div id="index-head">
-          <div id="index-title">
-            <h2>L'index des œuvres</h2>
-            <p id="index-count"></p>
-          </div>
-          <div id="index-head-actions">
-            <!-- C3 : depuis l'index, la page de l'artiste (visible aussi en mobile). -->
-            <button id="index-artist" class="nav-link c3-keep" type="button">L'artiste</button>
-            <button id="index-close" class="nav-btn" aria-label="Fermer l'index">
-              <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11" /></svg>
-            </button>
-          </div>
-        </div>
-        <div id="index-body"></div>
-      </div>
-
-      <div
-        id="lightbox"
-        class="hidden"
-        role="dialog"
-        aria-modal="false"
-        aria-hidden="true"
-        aria-label="Œuvre en grand"
-      >
-        <figure>
-          <img id="lightbox-img" alt="" sizes="92vw" decoding="async" />
-          <figcaption><strong id="lb-title"></strong><span id="lb-meta"></span></figcaption>
-        </figure>
-        <button id="lb-close" class="lb-btn" aria-label="Fermer">
-          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11" /></svg>
-        </button>
-        <button id="lb-prev" class="lb-btn left" aria-label="Œuvre précédente">
-          <svg viewBox="0 0 7 12" aria-hidden="true"><path d="M6 1 1.4 6 6 11" /></svg>
-        </button>
-        <button id="lb-next" class="lb-btn right" aria-label="Œuvre suivante">
-          <svg viewBox="0 0 7 12" aria-hidden="true"><path d="M1 1l4.6 5L1 11" /></svg>
-        </button>
-      </div>
-
-      <!-- C3 — fin de visite : un titre, trois issues dont une hors du site.
-           Rôle « region » et non « dialog » : la bande ne s'ouvre pas sur action, ne prend
-           pas le focus et laisse la scène vivante (pointer-events:none) — elle est une
-           section nommée de la page, pas une fenêtre modale. Le titre porte ce nom.
-           La vignette arbitraire (dernière œuvre du parcours) est remplacée par le plan
-           des salles, construit depuis les données dans src/ui.ts. -->
-      <div id="end" class="hidden" role="region" aria-labelledby="end-title">
-        <div id="end-inner">
-          <p id="end-note">Fin de la visite</p>
-          <h2 id="end-title" tabindex="-1">Merci de votre visite</h2>
-          <p id="end-plan"></p>
-          <div id="end-actions">
-            <!-- Troisième issue, hors du site : remplacée par un lien mailto dès qu'une
-                 adresse est fournie dans data/site.json (voir renderEndContact, ui.ts). -->
-            <button id="end-contact" class="btn btn-primary" type="button">Écrire à l'artiste</button>
-            <button id="end-index" class="btn">Voir l'index des œuvres</button>
-            <button id="end-restart" class="btn">Revoir depuis le début</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Entrée : une œuvre, pas un gabarit. Le bandeau supérieur est l'image de la
-           première œuvre (pleine largeur, non rognée) ; sous elle, le nom sur une ligne,
-           le fait « huile et aquarelle », le filet de chargement et une seule commande.
-           Ont disparu : le trio de vignettes bordées, le sous-titre en capitales
-           espacées et le paragraphe d'aide (la plaque de la scène et le toast le disent). -->
-      <div id="intro">
-        <div id="intro-strip" aria-hidden="true"></div>
-        <div id="intro-inner">
-          <h1 id="intro-name">Eric Houvenagel</h1>
-          <p id="intro-tagline">Huile et aquarelle</p>
-          <div id="loader-bar"><div id="loader-fill"></div></div>
-          <p id="loader-text">Chargement de la galerie…</p>
-          <button id="btn-enter" class="btn" disabled>Entrer dans la galerie</button>
-        </div>
-      </div>
-
-      <div id="nogl" class="hidden">
-        Votre navigateur ne supporte pas WebGL : la galerie 3D n'est pas disponible sur cet appareil.
-      </div>
-
-      <!--
-        C3 — L'artiste : biographie, démarche, repères factuels, contact.
-        Aucun texte n'est écrit ici : tout vient de `data/site.json` (champ `artistPage`),
-        servi par `public/data/artist.json` et rendu par `src/ui.ts`. Tant qu'un champ vaut
-        « TODO: … », l'interface affiche une réserve explicite.
-        TODO C3 : portrait, expositions, presse, adresse e-mail — liste des champs à
-        fournir dans docs/plan/c3-a-remplir.md
-      -->
-      <div
-        id="artist-overlay"
-        class="hidden"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="artist-title"
-      >
-        <div id="artist-head">
-          <div id="artist-head-text">
-            <p id="artist-kicker">L'artiste</p>
-            <h2 id="artist-title"></h2>
-            <p id="artist-place"></p>
-          </div>
-          <button
-            id="artist-close"
-            class="nav-btn"
-            type="button"
-            aria-label="Fermer la page de l'artiste"
-          >
-            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11" /></svg>
-          </button>
-        </div>
-
-        <!-- Le contact est au-dessus de la ligne de flottaison, sur les deux formats. -->
-        <p id="artist-contact"></p>
-
-        <div id="artist-body">
-          <figure id="artist-portrait"></figure>
-          <div id="artist-text">
-            <p id="artist-statement"></p>
-            <div id="artist-bio"></div>
-            <section id="artist-exhibitions">
-              <h3>Expositions</h3>
-              <ul></ul>
-            </section>
-            <section id="artist-press">
-              <h3>Presse</h3>
-              <ul></ul>
-            </section>
-          </div>
-        </div>
-
-        <p id="artist-note" hidden></p>
-      </div>
-
-      <div class="grain" aria-hidden="true"></div>
-    </div>
-    <script type="module" src="/src/main.ts"></script>
+  <body class="bg-paper text-ink antialiased selection:bg-accent/15 selection:text-ink">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
