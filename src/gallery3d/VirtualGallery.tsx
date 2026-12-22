@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { GalleryData, Work } from '../types';
 import { formatWorkIndex, formatYear, getRoomName } from '../lib/data';
 import {
@@ -72,6 +72,11 @@ export default function VirtualGallery({
     pointerId: number;
   } | null>(null);
   const markerFadeRef = useRef(0);
+  const dirtyRef = useRef(true);
+
+  const markDirty = useCallback(() => {
+    dirtyRef.current = true;
+  }, []);
 
   // Ordered artwork list matching the ring walk order (sorted by slot angle!)
   const orderedWorks = useMemo(() => data.works, [data.works]);
@@ -121,6 +126,7 @@ export default function VirtualGallery({
 
       setFocusedIndex(safeIdx);
       setMobileRoomsOpen(false);
+      dirtyRef.current = true;
 
       if (instant) {
         poseRef.current = { ...to };
@@ -183,9 +189,15 @@ export default function VirtualGallery({
         if (cancelled) return;
         manifestRef.current = manifest;
 
-        const handle = await createRotundaScene(container, manifest, data.works, (pct) => {
-          if (!cancelled) setProgress(pct);
-        });
+        const handle = await createRotundaScene(
+          container,
+          manifest,
+          data.works,
+          (pct) => {
+            if (!cancelled) setProgress(pct);
+          },
+          markDirty,
+        );
         if (cancelled) {
           handle.dispose();
           return;
@@ -260,8 +272,10 @@ export default function VirtualGallery({
         resizeObserver = new ResizeObserver(() => {
           if (!mountRef.current || !handleRef.current) return;
           handleRef.current.resize(mountRef.current.clientWidth, mountRef.current.clientHeight);
+          dirtyRef.current = true;
         });
         resizeObserver.observe(container);
+        dirtyRef.current = true;
 
         // Pointer interactions on canvas (drag to look around, click painting to focus, click floor to walk)
         const dom = handle.renderer.domElement;
@@ -301,8 +315,10 @@ export default function VirtualGallery({
             }
             if (d.moved) {
               const sensitivity = e.pointerType === 'touch' ? 0.0046 : 0.0036;
-              poseRef.current.yaw += dx * sensitivity;
+              // Natural look: dragging right rotates gaze right (decreases yaw), dragging left looks left
+              poseRef.current.yaw -= dx * sensitivity;
               poseRef.current.pitch = clamp(poseRef.current.pitch - dy * sensitivity * 0.85, -0.48, 0.56);
+              dirtyRef.current = true;
             }
             return;
           }
@@ -314,7 +330,10 @@ export default function VirtualGallery({
             const artHits = raycaster.intersectObjects(handle.pickables, false);
             if (artHits.length > 0) {
               dom.style.cursor = 'pointer';
-              markerFadeRef.current = 0;
+              if (markerFadeRef.current !== 0) {
+                markerFadeRef.current = 0;
+                dirtyRef.current = true;
+              }
               return;
             }
             if (handle.floorMesh) {
@@ -323,14 +342,18 @@ export default function VirtualGallery({
                 const pt = floorHits[0].point;
                 if (isPointWalkable(pt.x, pt.z, manifest)) {
                   dom.style.cursor = 'pointer';
-                  handle.floorMarker.position.set(pt.x, 0.014, pt.z);
+                  handle.floorMarker.position.set(pt.x, 0.015, pt.z);
                   markerFadeRef.current = 0.55;
+                  dirtyRef.current = true;
                   return;
                 }
               }
             }
             dom.style.cursor = 'grab';
-            markerFadeRef.current = 0;
+            if (markerFadeRef.current !== 0) {
+              markerFadeRef.current = 0;
+              dirtyRef.current = true;
+            }
           }
         };
 
@@ -380,6 +403,7 @@ export default function VirtualGallery({
                   targetIndex: null,
                   revealCartel: false,
                 };
+                dirtyRef.current = true;
               }
             }
           }
@@ -395,12 +419,15 @@ export default function VirtualGallery({
           const dt = Math.min(0.05, Math.max(0.001, (now - lastMs) / 1000));
           lastMs = now;
 
+          let shouldRender = dirtyRef.current;
+
           // Smooth arc camera animation
           const anim = animRef.current;
           if (anim) {
             if (now >= anim.startMs) {
               const rawT = clamp((now - anim.startMs) / anim.durationMs, 0, 1);
               poseRef.current = sampleArcTransition(anim.from, anim.to, rawT, manifest);
+              shouldRender = true;
               if (rawT >= 1) {
                 const reveal = anim.revealCartel;
                 animRef.current = null;
@@ -434,21 +461,31 @@ export default function VirtualGallery({
               const [cx, cz] = resolveCollision(nx, nz, manifest);
               poseRef.current.x = cx;
               poseRef.current.z = cz;
+              shouldRender = true;
             }
           }
 
-          // Smooth floor marker opacity
+          // Smooth floor marker opacity (snaps cleanly when settled so idle frames stay 0% GPU)
           const mMat = handle.floorMarker.material as THREE.MeshBasicMaterial;
-          mMat.opacity += (markerFadeRef.current - mMat.opacity) * Math.min(1, dt * 10);
+          if (Math.abs(markerFadeRef.current - mMat.opacity) > 0.005) {
+            mMat.opacity += (markerFadeRef.current - mMat.opacity) * Math.min(1, dt * 10);
+            shouldRender = true;
+          } else {
+            mMat.opacity = markerFadeRef.current;
+          }
 
-          // Apply camera pose (YXZ order prevents horizon roll)
-          handle.camera.position.set(poseRef.current.x, poseRef.current.y, poseRef.current.z);
-          handle.camera.rotation.order = 'YXZ';
-          handle.camera.rotation.y = poseRef.current.yaw;
-          handle.camera.rotation.x = poseRef.current.pitch;
-          handle.camera.rotation.z = 0;
+          if (shouldRender) {
+            // Apply camera pose (YXZ order prevents horizon roll)
+            handle.camera.position.set(poseRef.current.x, poseRef.current.y, poseRef.current.z);
+            handle.camera.rotation.order = 'YXZ';
+            handle.camera.rotation.y = poseRef.current.yaw;
+            handle.camera.rotation.x = poseRef.current.pitch;
+            handle.camera.rotation.z = 0;
 
-          handle.render();
+            handle.render();
+            dirtyRef.current = false;
+          }
+
           rafId = requestAnimationFrame(tick);
         };
 
@@ -482,12 +519,22 @@ export default function VirtualGallery({
       handleRef.current?.dispose();
       handleRef.current = null;
     };
-  }, [data.works, initialRoomId, initialWorkId, focusPlacedIndex]);
+  }, [data.works, initialRoomId, initialWorkId, focusPlacedIndex, markDirty]);
 
   // Keyboard shortcuts: ArrowLeft/Right = Prev/Next work, ZQSD/WASD = walk, Escape = return
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       keysRef.current.add(e.code);
+      if (
+        e.code === 'KeyW' ||
+        e.code === 'KeyZ' ||
+        e.code === 'KeyS' ||
+        e.code === 'KeyA' ||
+        e.code === 'KeyQ' ||
+        e.code === 'KeyD'
+      ) {
+        markDirty();
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         if (mobileRoomsOpen) setMobileRoomsOpen(false);
@@ -509,7 +556,7 @@ export default function VirtualGallery({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [mobileRoomsOpen, onClose, stepNext, stepPrev]);
+  }, [markDirty, mobileRoomsOpen, onClose, stepNext, stepPrev]);
 
   const currentWork = ringWorks[focusedIndex];
   const catalogIndex = currentWork
@@ -591,14 +638,24 @@ export default function VirtualGallery({
         </div>
       )}
 
-      {/* One-time gentle welcome hint */}
+      {/* One-time gentle welcome hint (explicitly dismissible) */}
       {ready && showHint && (
-        <div className="pointer-events-none fixed left-1/2 top-[76px] z-20 w-[calc(100%-32px)] max-w-md -translate-x-1/2 text-center sm:top-6">
-          <p className="inline-block border border-line bg-bg/94 px-4 py-2 text-[13px] text-ink backdrop-blur-md sm:text-[14px]">
-            {isTouch
-              ? 'Touchez une œuvre ou utilisez les flèches pour avancer'
-              : 'Cliquez sur une œuvre ou utilisez les flèches pour avancer'}
-          </p>
+        <div className="pointer-events-none fixed left-1/2 top-[72px] z-20 w-[calc(100%-32px)] max-w-lg -translate-x-1/2 text-center sm:top-6">
+          <div className="pointer-events-auto inline-flex items-center gap-2 border border-line bg-bg/95 py-1.5 pl-4 pr-1.5 text-[13px] text-ink backdrop-blur-md sm:text-[14px]">
+            <span>
+              {isTouch
+                ? 'Glissez pour regarder · Flèches pour parcourir'
+                : 'Glissez pour regarder · Flèches ou clic pour parcourir'}
+            </span>
+            <button
+              type="button"
+              onClick={dismissHint}
+              aria-label="Fermer l’indication"
+              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-muted transition-colors hover:text-ink"
+            >
+              <X className="h-4 w-4" strokeWidth={1.6} />
+            </button>
+          </div>
         </div>
       )}
 
@@ -675,11 +732,11 @@ export default function VirtualGallery({
           <button
             type="button"
             onClick={stepPrev}
-            aria-label="Œuvre précédente"
+            aria-label="Œuvre précédente (à gauche)"
             className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 px-2 text-[14px] text-ink transition-colors hover:text-accent sm:px-3"
           >
             <ChevronLeft className="h-5 w-5" strokeWidth={1.6} />
-            <span className="hidden lg:inline">Précédent</span>
+            <span className="hidden sm:inline">Précédent</span>
           </button>
 
           {/* Desktop: Direct series tabs + ultra-minimal circular rotunda position dot */}
@@ -712,7 +769,8 @@ export default function VirtualGallery({
               width="24"
               height="24"
               viewBox="0 0 24 24"
-              aria-hidden="true"
+              role="img"
+              aria-label={`Position dans la rotonde : œuvre ${focusedIndex + 1} sur ${ringCount}`}
               className="shrink-0 text-line"
             >
               <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1" />
@@ -739,10 +797,10 @@ export default function VirtualGallery({
           <button
             type="button"
             onClick={stepNext}
-            aria-label="Œuvre suivante"
+            aria-label="Œuvre suivante (à droite)"
             className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 px-2 text-[14px] text-ink transition-colors hover:text-accent sm:px-3"
           >
-            <span className="hidden lg:inline">Suivant</span>
+            <span className="hidden sm:inline">Suivant</span>
             <ChevronRight className="h-5 w-5" strokeWidth={1.6} />
           </button>
         </nav>

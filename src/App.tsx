@@ -4,6 +4,7 @@ import { cleanText, fetchArtistData, fetchGalleryData } from './lib/data';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
 import { SeriesChapters } from './components/SeriesChapters';
+import { RotundaBanner } from './components/RotundaBanner';
 import { ArtistSection } from './components/ArtistSection';
 import { ArtworkModal } from './components/ArtworkModal';
 import { Footer } from './components/Footer';
@@ -87,6 +88,15 @@ export default function App() {
     return data.works.find((w) => w.id === 'marina-bleue') ?? data.works[0];
   }, [data]);
 
+  const secondaryHeroWork = useMemo(() => {
+    if (!data || data.works.length < 2) return undefined;
+    return (
+      data.works.find((w) => w.room === 'architectures' && w.id !== heroWork?.id) ??
+      data.works.find((w) => w.id === 'ferme-chaume') ??
+      data.works.find((w) => w.id !== heroWork?.id)
+    );
+  }, [data, heroWork]);
+
   const contactEmail = cleanText(artist?.contact?.email);
 
   const openGallery = (opts?: { workId?: string; roomId?: string }) => {
@@ -126,7 +136,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-bg text-ink">
+    <div className="paper-grain min-h-screen bg-bg text-ink">
       <Header artistName={data.artist} onOpenGallery={() => openGallery()} />
 
       <main>
@@ -134,6 +144,7 @@ export default function App() {
           artistName={data.artist}
           tagline={data.tagline}
           featuredWork={heroWork}
+          secondaryWork={secondaryHeroWork}
           workCount={data.works.length}
           roomCount={data.rooms.length}
           onSelectWork={setSelectedWork}
@@ -147,6 +158,13 @@ export default function App() {
           onMediumChange={setActiveMedium}
           onSelectWork={setSelectedWork}
           onVisitRoom3D={(roomId) => openGallery({ roomId })}
+          onVisitWork3D={(workId) => openGallery({ workId })}
+        />
+
+        <RotundaBanner
+          workCount={data.works.length}
+          roomCount={data.rooms.length}
+          onOpenGallery={() => openGallery()}
         />
 
         <ArtistSection

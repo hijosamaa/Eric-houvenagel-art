@@ -355,7 +355,7 @@ async function buildTerracotta() {
   console.log('[textures] terracotta_albedo/roughness/normal ready');
 }
 
-// 6) Desaturated Sage-Olive Foliage Texture for Sculptural Trees
+// 6) Desaturated Sage-Olive Foliage Texture for Sculptural Trees (kept for compatibility)
 async function buildFoliage() {
   const size = 256;
   const cloud = fbm(size, [4, 12, 24], 1031);
@@ -363,13 +363,128 @@ async function buildFoliage() {
   for (let i = 0; i < size * size; i++) {
     const f = 0.86 + cloud[i] * 0.28;
     const idx = i * 3;
-    // Muted sage-olive #6D7A63
     albedo[idx] = clampByte(109 * f);
     albedo[idx + 1] = clampByte(122 * f);
     albedo[idx + 2] = clampByte(99 * f);
   }
   await saveRGB('foliage_albedo.png', albedo, size);
   console.log('[textures] foliage_albedo ready');
+}
+
+// 7) Woven Sandy-Linen Architectural Rug (tactile basket weave, subtle tonal depth)
+async function buildRug() {
+  const size = 512;
+  const cloud = fbm(size, [6, 16, 32], 1211);
+  const micro = makePeriodicNoise(size, 128, 1299);
+  const albedo = Buffer.alloc(size * size * 3);
+  const rough = Buffer.alloc(size * size);
+  const height = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idxPix = y * size + x;
+      const cellX = Math.floor(x / 6);
+      const cellY = Math.floor(y / 6);
+      const fx = (x % 6) / 6;
+      const fy = (y % 6) / 6;
+      const isWarp = ((cellX + cellY) & 1) === 0;
+      const strand = isWarp ? Math.sin(fx * Math.PI) : Math.sin(fy * Math.PI);
+      const twist = isWarp ? 0.5 + 0.5 * Math.sin(y * 1.4) : 0.5 + 0.5 * Math.sin(x * 1.4);
+      const weave = 0.55 * strand + 0.45 * strand * twist;
+      const tone = 0.90 + weave * 0.13 + (cloud[idxPix] - 0.5) * 0.07 + (micro[idxPix] - 0.5) * 0.04;
+
+      const idx = idxPix * 3;
+      // Warm oatmeal-sand #E0D6C6
+      albedo[idx] = clampByte(224 * tone);
+      albedo[idx + 1] = clampByte(214 * tone);
+      albedo[idx + 2] = clampByte(198 * tone);
+      height[idxPix] = weave * 0.8 + cloud[idxPix] * 0.2;
+      rough[idxPix] = clampByte((0.92 + (1 - weave) * 0.06) * 255);
+    }
+  }
+  await saveRGB('rug_albedo.png', albedo, size);
+  await saveGray('rug_roughness.png', rough, size);
+  await saveRGB('rug_normal.png', heightToNormal(height, size, 2.8), size);
+  console.log('[textures] rug_albedo/roughness/normal ready');
+}
+
+// 8) Matte Speckled Stoneware Ceramics (cream & soft terracotta)
+async function buildCeramics() {
+  const size = 256;
+  const macro = fbm(size, [4, 12], 1409);
+  const speck = makePeriodicNoise(size, 64, 1499);
+  const cream = Buffer.alloc(size * size * 3);
+  const terra = Buffer.alloc(size * size * 3);
+  const rough = Buffer.alloc(size * size);
+  const height = new Float32Array(size * size);
+
+  for (let i = 0; i < size * size; i++) {
+    const f = 0.95 + (macro[i] - 0.5) * 0.10;
+    const isSpeck = speck[i] < 0.06 ? 0.72 : 1.0;
+    const idx = i * 3;
+    // Matte cream stoneware #EAE3D6
+    cream[idx] = clampByte(234 * f * isSpeck);
+    cream[idx + 1] = clampByte(227 * f * isSpeck);
+    cream[idx + 2] = clampByte(214 * f * isSpeck);
+    // Soft muted clay terracotta #B97E62
+    terra[idx] = clampByte(185 * f * (isSpeck < 1 ? 0.82 : 1.0));
+    terra[idx + 1] = clampByte(126 * f * (isSpeck < 1 ? 0.80 : 1.0));
+    terra[idx + 2] = clampByte(98 * f * (isSpeck < 1 ? 0.78 : 1.0));
+    height[i] = 0.5 + (macro[i] - 0.5) * 0.25 + (isSpeck < 1 ? -0.18 : 0.0);
+    rough[i] = clampByte((0.76 + (macro[i] - 0.5) * 0.12) * 255);
+  }
+  await saveRGB('ceramic_cream_albedo.png', cream, size);
+  await saveRGB('ceramic_terra_albedo.png', terra, size);
+  await saveGray('ceramic_roughness.png', rough, size);
+  await saveRGB('ceramic_normal.png', heightToNormal(height, size, 1.1), size);
+  console.log('[textures] ceramic textures ready');
+}
+
+// 9) Pale Mediterranean River Pebbles & Gravel
+async function buildPebbles() {
+  const size = 256;
+  const macro = fbm(size, [8, 24], 1601);
+  const fine = makePeriodicNoise(size, 48, 1699);
+  const albedo = Buffer.alloc(size * size * 3);
+  for (let i = 0; i < size * size; i++) {
+    const f = 0.84 + macro[i] * 0.24 + (fine[i] - 0.5) * 0.12;
+    const idx = i * 3;
+    albedo[idx] = clampByte(214 * f);
+    albedo[idx + 1] = clampByte(208 * f);
+    albedo[idx + 2] = clampByte(196 * f);
+  }
+  await saveRGB('pebbles_albedo.png', albedo, size);
+  console.log('[textures] pebbles_albedo ready');
+}
+
+// 10) Gnarled Silvery-Grey Olive Bark
+async function buildBark() {
+  const size = 256;
+  const macro = fbm(size, [4, 8, 16], 1801);
+  const fine = makePeriodicNoise(size, 64, 1899);
+  const albedo = Buffer.alloc(size * size * 3);
+  const rough = Buffer.alloc(size * size);
+  const height = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idxPix = y * size + x;
+      const ridge = samplePeriodic(macro, size, x * 2.8, y * 0.28);
+      const fissure = samplePeriodic(fine, size, x * 3.5, y * 0.45);
+      const v = 0.72 + ridge * 0.34 - (fissure < 0.25 ? 0.18 : 0.0);
+      const idx = idxPix * 3;
+      // Silvery warm olive-grey bark #7F7669
+      albedo[idx] = clampByte(127 * v);
+      albedo[idx + 1] = clampByte(118 * v);
+      albedo[idx + 2] = clampByte(105 * v);
+      height[idxPix] = ridge * 0.7 + fissure * 0.3;
+      rough[idxPix] = clampByte((0.88 + (1 - ridge) * 0.1) * 255);
+    }
+  }
+  await saveRGB('bark_albedo.png', albedo, size);
+  await saveGray('bark_roughness.png', rough, size);
+  await saveRGB('bark_normal.png', heightToNormal(height, size, 2.4), size);
+  console.log('[textures] bark textures ready');
 }
 
 await Promise.all([
@@ -379,5 +494,9 @@ await Promise.all([
   buildLinen(),
   buildTerracotta(),
   buildFoliage(),
+  buildRug(),
+  buildCeramics(),
+  buildPebbles(),
+  buildBark(),
 ]);
 console.log('[textures] All HD PBR textures generated in', OUT);

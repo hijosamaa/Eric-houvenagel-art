@@ -51,11 +51,29 @@
   }
 }
 
+/* Subtle tactile archival paper grain overlay (zero external asset) */
+.paper-grain::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  opacity: 0.034;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+}
+
 /* Soft museum frame shadow reserved strictly for hero & featured canvases */
 .gallery-frame-shadow {
   box-shadow:
-    0 24px 48px -28px rgba(30, 29, 27, 0.22),
-    0 8px 18px -12px rgba(30, 29, 27, 0.14);
+    0 26px 54px -26px rgba(30, 29, 27, 0.24),
+    0 10px 20px -12px rgba(30, 29, 27, 0.14);
+}
+
+.gallery-frame-shadow-sm {
+  box-shadow:
+    0 18px 36px -18px rgba(30, 29, 27, 0.26),
+    0 6px 14px -8px rgba(30, 29, 27, 0.16);
 }
 
 /* Slow, serene museum scroll reveal */

@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "count": 15,
   "outerCount": 11,
   "innerCount": 4,
@@ -25,33 +25,33 @@
     {
       "id": "marines",
       "name": "Marines & Bretagne",
-      "startAngle": -2.2619,
-      "endAngle": 0.0228,
-      "centerAngle": -1.1195,
+      "startAngle": 2.2619,
+      "endAngle": -0.0228,
+      "centerAngle": 1.1195,
       "count": 6
     },
     {
       "id": "paysages",
       "name": "Paysages",
-      "startAngle": 0.594,
-      "endAngle": 1.1652,
-      "centerAngle": 0.8796,
+      "startAngle": -0.594,
+      "endAngle": -1.1652,
+      "centerAngle": -0.8796,
       "count": 4
     },
     {
       "id": "figures",
       "name": "Figures",
-      "startAngle": 1.7364,
-      "endAngle": 2.3076,
-      "centerAngle": 2.022,
+      "startAngle": -1.7364,
+      "endAngle": -2.3076,
+      "centerAngle": -2.022,
       "count": 2
     },
     {
       "id": "architectures",
       "name": "Architectures",
-      "startAngle": 2.8788,
-      "endAngle": 3.45,
-      "centerAngle": 3.1644,
+      "startAngle": -2.8788,
+      "endAngle": -3.45,
+      "centerAngle": -3.1644,
       "count": 3
     }
   ],
@@ -86,6 +86,391 @@
       "x": 0.0,
       "z": -0.0,
       "radius": 0.507
+    },
+    {
+      "x": 1.02,
+      "z": 0.82,
+      "radius": 0.36
+    }
+  ],
+  "oliveAnchors": [
+    {
+      "pos": [
+        2.2872,
+        2.0874,
+        -2.2157
+      ],
+      "radius": 0.24,
+      "tree": 1
+    },
+    {
+      "pos": [
+        2.3629,
+        2.2074,
+        -2.3335
+      ],
+      "radius": 0.19,
+      "tree": 1
+    },
+    {
+      "pos": [
+        2.1852,
+        2.0124,
+        -2.1702
+      ],
+      "radius": 0.2,
+      "tree": 1
+    },
+    {
+      "pos": [
+        1.5872,
+        2.1674,
+        -1.8157
+      ],
+      "radius": 0.24,
+      "tree": 1
+    },
+    {
+      "pos": [
+        1.4474,
+        2.2874,
+        -1.8215
+      ],
+      "radius": 0.19,
+      "tree": 1
+    },
+    {
+      "pos": [
+        1.6602,
+        2.0724,
+        -1.8702
+      ],
+      "radius": 0.2,
+      "tree": 1
+    },
+    {
+      "pos": [
+        2.1472,
+        2.3274,
+        -1.6557
+      ],
+      "radius": 0.24,
+      "tree": 1
+    },
+    {
+      "pos": [
+        2.2128,
+        2.4474,
+        -1.532
+      ],
+      "radius": 0.19,
+      "tree": 1
+    },
+    {
+      "pos": [
+        2.0985,
+        2.2874,
+        -1.7402
+      ],
+      "radius": 0.2,
+      "tree": 1
+    },
+    {
+      "pos": [
+        1.7272,
+        2.4474,
+        -2.2657
+      ],
+      "radius": 0.24,
+      "tree": 1
+    },
+    {
+      "pos": [
+        1.8009,
+        2.5674,
+        -2.3847
+      ],
+      "radius": 0.19,
+      "tree": 1
+    },
+    {
+      "pos": [
+        1.7835,
+        2.3774,
+        -2.1977
+      ],
+      "radius": 0.2,
+      "tree": 1
+    },
+    {
+      "pos": [
+        1.9772,
+        2.6074,
+        -2.0557
+      ],
+      "radius": 0.24,
+      "tree": 1
+    },
+    {
+      "pos": [
+        1.8373,
+        2.7274,
+        -2.0592
+      ],
+      "radius": 0.19,
+      "tree": 1
+    },
+    {
+      "pos": [
+        1.971,
+        2.4974,
+        -2.0402
+      ],
+      "radius": 0.2,
+      "tree": 1
+    },
+    {
+      "pos": [
+        1.9872,
+        1.9674,
+        -1.6757
+      ],
+      "radius": 0.24,
+      "tree": 1
+    },
+    {
+      "pos": [
+        2.0549,
+        2.0874,
+        -1.5531
+      ],
+      "radius": 0.19,
+      "tree": 1
+    },
+    {
+      "pos": [
+        1.9602,
+        1.9224,
+        -1.7652
+      ],
+      "radius": 0.2,
+      "tree": 1
+    },
+    {
+      "pos": [
+        1.6472,
+        2.2474,
+        -2.0157
+      ],
+      "radius": 0.24,
+      "tree": 1
+    },
+    {
+      "pos": [
+        1.7189,
+        2.3674,
+        -2.136
+      ],
+      "radius": 0.19,
+      "tree": 1
+    },
+    {
+      "pos": [
+        1.7235,
+        2.2274,
+        -2.0102
+      ],
+      "radius": 0.2,
+      "tree": 1
+    },
+    {
+      "pos": [
+        -2.2872,
+        2.0874,
+        2.2157
+      ],
+      "radius": 0.24,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -2.3455,
+        2.2074,
+        2.0884
+      ],
+      "radius": 0.19,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -2.1852,
+        2.0124,
+        2.1702
+      ],
+      "radius": 0.2,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -1.5872,
+        2.1674,
+        1.8157
+      ],
+      "radius": 0.24,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -1.6677,
+        2.2874,
+        1.9302
+      ],
+      "radius": 0.19,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -1.6602,
+        2.0724,
+        1.8702
+      ],
+      "radius": 0.2,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -2.1472,
+        2.3274,
+        1.6557
+      ],
+      "radius": 0.24,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -2.0077,
+        2.4474,
+        1.6673
+      ],
+      "radius": 0.19,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -2.0985,
+        2.2874,
+        1.7402
+      ],
+      "radius": 0.2,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -1.7272,
+        2.4474,
+        2.2657
+      ],
+      "radius": 0.24,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -1.7876,
+        2.5674,
+        2.1394
+      ],
+      "radius": 0.19,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -1.7835,
+        2.3774,
+        2.1977
+      ],
+      "radius": 0.2,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -1.9772,
+        2.6074,
+        2.0557
+      ],
+      "radius": 0.24,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -2.0558,
+        2.7274,
+        2.1716
+      ],
+      "radius": 0.19,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -1.971,
+        2.4974,
+        2.0402
+      ],
+      "radius": 0.2,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -1.9872,
+        1.9674,
+        1.6757
+      ],
+      "radius": 0.24,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -1.8476,
+        2.0874,
+        1.685
+      ],
+      "radius": 0.19,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -1.9602,
+        1.9224,
+        1.7652
+      ],
+      "radius": 0.2,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -1.6472,
+        2.2474,
+        2.0157
+      ],
+      "radius": 0.24,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -1.7098,
+        2.3674,
+        1.8904
+      ],
+      "radius": 0.19,
+      "tree": 2
+    },
+    {
+      "pos": [
+        -1.7235,
+        2.2274,
+        2.0102
+      ],
+      "radius": 0.2,
+      "tree": 2
     }
   ],
   "slots": [
@@ -93,264 +478,264 @@
       "surface": "outer",
       "workId": "marina-bleue",
       "room": "marines",
-      "angle": -2.26195,
+      "angle": 2.26195,
       "width": 1.0,
       "height": 1.0,
       "mountRadius": 9.2,
       "position": [
         -5.8337,
         1.56,
-        7.0517
+        -7.0517
       ],
       "normal": [
         0.6374,
         0.0,
-        -0.7705
+        0.7705
       ],
       "spotPosition": [
         -4.9464,
         4.51,
-        5.9792
+        -5.9792
       ]
     },
     {
       "surface": "outer",
       "workId": "ferme-chaume",
       "room": "marines",
-      "angle": -1.69075,
+      "angle": 1.69075,
       "width": 0.55,
       "height": 0.55,
       "mountRadius": 9.2,
       "position": [
         -1.0952,
         1.56,
-        9.0862
+        -9.0862
       ],
       "normal": [
         0.1197,
         0.0,
-        -0.9928
+        0.9928
       ],
       "spotPosition": [
         -0.9286,
         4.51,
-        7.7042
+        -7.7042
       ]
     },
     {
       "surface": "outer",
       "workId": "voilier-ancrage",
       "room": "marines",
-      "angle": -1.11955,
+      "angle": 1.11955,
       "width": 0.55,
       "height": 0.55,
       "mountRadius": 9.2,
       "position": [
         3.9911,
         1.56,
-        8.2359
+        -8.2359
       ],
       "normal": [
         -0.4361,
         0.0,
-        -0.8999
+        0.8999
       ],
       "spotPosition": [
         3.384,
         4.51,
-        6.9833
+        -6.9833
       ]
     },
     {
       "surface": "outer",
       "workId": "voiliers-port",
       "room": "marines",
-      "angle": -0.54835,
+      "angle": 0.54835,
       "width": 0.55,
       "height": 0.55,
       "mountRadius": 9.2,
       "position": [
         7.8102,
         1.56,
-        4.7708
+        -4.7708
       ],
       "normal": [
         -0.8534,
         0.0,
-        -0.5213
+        0.5213
       ],
       "spotPosition": [
         6.6223,
         4.51,
-        4.0451
+        -4.0451
       ]
     },
     {
       "surface": "outer",
       "workId": "littoral-minimal",
       "room": "marines",
-      "angle": 0.02285,
+      "angle": -0.02285,
       "width": 0.55,
       "height": 0.55,
       "mountRadius": 9.2,
       "position": [
         9.1496,
         1.56,
-        -0.2091
+        0.2091
       ],
       "normal": [
         -0.9997,
         0.0,
-        0.0228
+        -0.0228
       ],
       "spotPosition": [
         7.758,
         4.51,
-        -0.1773
+        0.1773
       ]
     },
     {
       "surface": "outer",
       "workId": "deux-arbres",
       "room": "paysages",
-      "angle": 0.59405,
+      "angle": -0.59405,
       "width": 0.55,
       "height": 0.65,
       "mountRadius": 9.2,
       "position": [
         7.5841,
         1.56,
-        -5.1225
+        5.1225
       ],
       "normal": [
         -0.8287,
         0.0,
-        0.5597
+        -0.5597
       ],
       "spotPosition": [
         6.4306,
         4.51,
-        -4.3434
+        4.3434
       ]
     },
     {
       "surface": "outer",
       "workId": "chalet-montagne",
       "room": "paysages",
-      "angle": 1.16525,
+      "angle": -1.16525,
       "width": 0.55,
       "height": 0.55,
       "mountRadius": 9.2,
       "position": [
         3.6107,
         1.56,
-        -8.4096
+        8.4096
       ],
       "normal": [
         -0.3945,
         0.0,
-        0.9189
+        -0.9189
       ],
       "spotPosition": [
         3.0615,
         4.51,
-        -7.1305
+        7.1305
       ]
     },
     {
       "surface": "outer",
       "workId": "baigneuse-piscine",
       "room": "figures",
-      "angle": 1.73644,
+      "angle": -1.73644,
       "width": 0.8,
       "height": 1.0,
       "mountRadius": 9.2,
       "position": [
         -1.5091,
         1.56,
-        -9.0267
+        9.0267
       ],
       "normal": [
         0.1649,
         0.0,
-        0.9863
+        -0.9863
       ],
       "spotPosition": [
         -1.2796,
         4.51,
-        -7.6538
+        7.6538
       ]
     },
     {
       "surface": "outer",
       "workId": "baigneuse-eau-claire",
       "room": "figures",
-      "angle": 2.30764,
+      "angle": -2.30764,
       "width": 0.8,
       "height": 1.0,
       "mountRadius": 9.2,
       "position": [
         -6.1497,
         1.56,
-        -6.7779
+        6.7779
       ],
       "normal": [
         0.672,
         0.0,
-        0.7406
+        -0.7406
       ],
       "spotPosition": [
         -5.2144,
         4.51,
-        -5.747
+        5.747
       ]
     },
     {
       "surface": "outer",
       "workId": "maison-blanche",
       "room": "architectures",
-      "angle": 2.87884,
+      "angle": -2.87884,
       "width": 0.74,
       "height": 0.92,
       "mountRadius": 9.2,
       "position": [
         -8.8379,
         1.56,
-        -2.3771
+        2.3771
       ],
       "normal": [
         0.9657,
         0.0,
-        0.2597
+        -0.2597
       ],
       "spotPosition": [
         -7.4937,
         4.51,
-        -2.0156
+        2.0156
       ]
     },
     {
       "surface": "outer",
       "workId": "architecture-ocre",
       "room": "architectures",
-      "angle": 3.45004,
+      "angle": -3.45004,
       "width": 0.65,
       "height": 0.81,
       "mountRadius": 9.2,
       "position": [
         -8.7201,
         1.56,
-        2.7784
+        -2.7784
       ],
       "normal": [
         0.9528,
         0.0,
-        -0.3036
+        0.3036
       ],
       "spotPosition": [
         -7.3938,
         4.51,
-        2.3558
+        -2.3558
       ]
     },
     {

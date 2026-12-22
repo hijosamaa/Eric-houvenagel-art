@@ -10,6 +10,7 @@ interface SeriesChaptersProps {
   onMediumChange: (medium: MediumCategory) => void;
   onSelectWork: (work: Work) => void;
   onVisitRoom3D: (roomId: string) => void;
+  onVisitWork3D?: (workId: string) => void;
 }
 
 const MEDIUM_OPTIONS: { value: MediumCategory; label: string }[] = [
@@ -22,10 +23,12 @@ function ArtworkPlate({
   work,
   sizes,
   onSelect,
+  onVisitWork3D,
 }: {
   work: Work;
   sizes: string;
   onSelect: (work: Work) => void;
+  onVisitWork3D?: (workId: string) => void;
 }) {
   const { ref, visible } = useReveal<HTMLElement>(0.1);
   const year = formatYear(work);
@@ -33,15 +36,15 @@ function ArtworkPlate({
   return (
     <figure
       ref={ref}
-      className={`reveal ${visible ? 'reveal-visible' : ''}`}
+      className={`reveal group ${visible ? 'reveal-visible' : ''}`}
     >
       <button
         type="button"
         onClick={() => onSelect(work)}
-        className="group block w-full cursor-pointer text-left"
+        className="block w-full cursor-pointer text-left"
         aria-label={`Voir en grand : ${work.title}`}
       >
-        <div className="border border-line bg-wall p-2.5 transition-colors duration-500 group-hover:border-ink/40 sm:p-3">
+        <div className="border border-line bg-wall p-2.5 transition-all duration-500 group-hover:border-ink/40 group-hover:shadow-[0_14px_30px_-20px_rgba(30,29,27,0.28)] sm:p-3">
           <ArtworkImage
             work={work}
             sizes={sizes}
@@ -53,7 +56,13 @@ function ArtworkPlate({
             }
           />
         </div>
-        <figcaption className="mt-3.5 flex flex-col gap-0.5">
+      </button>
+      <figcaption className="mt-3.5 flex items-start justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => onSelect(work)}
+          className="flex cursor-pointer flex-col gap-0.5 text-left"
+        >
           <span className="font-serif text-[21px] leading-snug text-ink transition-colors duration-300 group-hover:text-accent">
             {work.title}
             {year ? <span className="text-muted">, {year}</span> : null}
@@ -62,8 +71,20 @@ function ArtworkPlate({
             {work.medium}
             {work.dimensions ? ` · ${work.dimensions}` : ''}
           </span>
-        </figcaption>
-      </button>
+        </button>
+
+        {onVisitWork3D && (
+          <button
+            type="button"
+            onClick={() => onVisitWork3D(work.id)}
+            aria-label={`Voir « ${work.title} » dans la galerie 3D`}
+            className="mt-1 hidden shrink-0 cursor-pointer items-center gap-1 text-[12px] tracking-[0.04em] text-muted opacity-0 transition-all duration-300 hover:text-accent focus-visible:opacity-100 group-hover:opacity-100 md:inline-flex"
+          >
+            <span>Voir en 3D</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        )}
+      </figcaption>
     </figure>
   );
 }
@@ -73,15 +94,22 @@ function ChapterGrid({
   works,
   reversed,
   onSelectWork,
+  onVisitWork3D,
 }: {
   works: Work[];
   reversed: boolean;
   onSelectWork: (work: Work) => void;
+  onVisitWork3D?: (workId: string) => void;
 }) {
   if (works.length === 1) {
     return (
       <div className="mx-auto max-w-[680px]">
-        <ArtworkPlate work={works[0]} sizes="(max-width: 768px) 100vw, 680px" onSelect={onSelectWork} />
+        <ArtworkPlate
+          work={works[0]}
+          sizes="(max-width: 768px) 100vw, 680px"
+          onSelect={onSelectWork}
+          onVisitWork3D={onVisitWork3D}
+        />
       </div>
     );
   }
@@ -94,6 +122,7 @@ function ChapterGrid({
             work={works[0]}
             sizes={reversed ? '(max-width: 768px) 100vw, 40vw' : '(max-width: 768px) 100vw, 56vw'}
             onSelect={onSelectWork}
+            onVisitWork3D={onVisitWork3D}
           />
         </div>
         <div className={reversed ? 'md:col-span-7' : 'md:col-span-5 md:mt-14'}>
@@ -101,6 +130,7 @@ function ChapterGrid({
             work={works[1]}
             sizes={reversed ? '(max-width: 768px) 100vw, 56vw' : '(max-width: 768px) 100vw, 40vw'}
             onSelect={onSelectWork}
+            onVisitWork3D={onVisitWork3D}
           />
         </div>
       </div>
@@ -116,6 +146,7 @@ function ChapterGrid({
             work={lead}
             sizes="(max-width: 1024px) 100vw, 58vw"
             onSelect={onSelectWork}
+            onVisitWork3D={onVisitWork3D}
           />
         </div>
         <div className={`grid gap-10 sm:grid-cols-2 lg:grid-cols-1 lg:gap-12 ${reversed ? 'lg:order-1 lg:col-span-5' : 'lg:col-span-5'}`}>
@@ -125,6 +156,7 @@ function ChapterGrid({
               work={w}
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 40vw"
               onSelect={onSelectWork}
+              onVisitWork3D={onVisitWork3D}
             />
           ))}
         </div>
@@ -138,6 +170,7 @@ function ChapterGrid({
                 work={w}
                 sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 32vw"
                 onSelect={onSelectWork}
+                onVisitWork3D={onVisitWork3D}
               />
             </div>
           ))}
@@ -154,6 +187,7 @@ export function SeriesChapters({
   onMediumChange,
   onSelectWork,
   onVisitRoom3D,
+  onVisitWork3D,
 }: SeriesChaptersProps) {
   const filteredWorks =
     activeMedium === 'all'
@@ -266,6 +300,7 @@ export function SeriesChapters({
                 works={ch.items}
                 reversed={idx % 2 === 1}
                 onSelectWork={onSelectWork}
+                onVisitWork3D={onVisitWork3D}
               />
             </article>
           ))}

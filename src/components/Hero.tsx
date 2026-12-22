@@ -6,6 +6,7 @@ interface HeroProps {
   artistName: string;
   tagline: string;
   featuredWork: Work | undefined;
+  secondaryWork?: Work;
   workCount: number;
   roomCount: number;
   onSelectWork: (work: Work) => void;
@@ -16,6 +17,7 @@ export function Hero({
   artistName,
   tagline,
   featuredWork,
+  secondaryWork,
   workCount,
   roomCount,
   onSelectWork,
@@ -72,35 +74,59 @@ export function Hero({
         </div>
 
         {featuredWork && (
-          <figure className="order-1 lg:order-2 lg:col-span-7">
-            <button
-              type="button"
-              onClick={() => onSelectWork(featuredWork)}
-              className="group block w-full cursor-pointer text-left"
-              aria-label={`Voir en grand : ${featuredWork.title}`}
-            >
-              <div className="gallery-frame-shadow mx-auto max-w-[640px] border border-line bg-wall p-3 transition-transform duration-700 ease-out group-hover:-translate-y-1 sm:p-4">
-                <ArtworkImage
-                  work={featuredWork}
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                  priority
-                  bleedCrop
-                  imgClassName="transition-transform duration-[900ms] ease-out group-hover:scale-[1.05]"
-                />
-              </div>
+          <div className="order-1 lg:order-2 lg:col-span-7">
+            <div className="relative mx-auto max-w-[660px] sm:pb-12 sm:pr-10 lg:pb-14 lg:pr-12">
+              <figure>
+                <button
+                  type="button"
+                  onClick={() => onSelectWork(featuredWork)}
+                  className="group block w-full cursor-pointer text-left"
+                  aria-label={`Voir en grand : ${featuredWork.title}`}
+                >
+                  <div className="gallery-frame-shadow max-w-[560px] border border-line bg-wall p-3 transition-transform duration-700 ease-out group-hover:-translate-y-1 sm:p-4">
+                    <ArtworkImage
+                      work={featuredWork}
+                      sizes="(max-width: 1024px) 100vw, 46vw"
+                      priority
+                      bleedCrop
+                      imgClassName="transition-transform duration-[900ms] ease-out group-hover:scale-[1.05]"
+                    />
+                  </div>
 
-              <figcaption className="mx-auto mt-4 flex max-w-[640px] flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line/70 pt-3">
-                <span className="font-serif text-[20px] leading-snug text-ink transition-colors group-hover:text-accent">
-                  {featuredWork.title}
-                  {year ? <span className="text-muted">, {year}</span> : null}
-                </span>
-                <span className="text-[13px] text-muted">
-                  {featuredWork.medium}
-                  {featuredWork.dimensions ? ` · ${featuredWork.dimensions}` : ''}
-                </span>
-              </figcaption>
-            </button>
-          </figure>
+                  <figcaption className="mt-4 flex max-w-[560px] flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line/70 pt-3">
+                    <span className="font-serif text-[20px] leading-snug text-ink transition-colors group-hover:text-accent">
+                      {featuredWork.title}
+                      {year ? <span className="text-muted">, {year}</span> : null}
+                    </span>
+                    <span className="text-[13px] text-muted sm:pr-32 lg:pr-40">
+                      {featuredWork.medium}
+                      {featuredWork.dimensions ? ` · ${featuredWork.dimensions}` : ''}
+                    </span>
+                  </figcaption>
+                </button>
+              </figure>
+
+              {secondaryWork && (
+                <button
+                  type="button"
+                  onClick={() => onSelectWork(secondaryWork)}
+                  aria-label={`Voir en grand : ${secondaryWork.title}`}
+                  className="group absolute bottom-0 right-0 hidden w-[195px] cursor-pointer text-left sm:block lg:w-[225px]"
+                >
+                  <div className="gallery-frame-shadow-sm border border-line bg-wall p-2.5 transition-transform duration-700 ease-out group-hover:-translate-y-1.5">
+                    <ArtworkImage
+                      work={secondaryWork}
+                      sizes="240px"
+                      imgClassName="transition-transform duration-[900ms] ease-out group-hover:scale-[1.04]"
+                    />
+                  </div>
+                  <span className="mt-2 block text-right font-serif text-[14.5px] leading-tight text-muted transition-colors group-hover:text-accent">
+                    {secondaryWork.title}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </section>

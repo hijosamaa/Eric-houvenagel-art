@@ -43,6 +43,12 @@ export interface ManifestSlot {
   spotPosition: [number, number, number];
 }
 
+export interface ManifestOliveAnchor {
+  pos: [number, number, number];
+  radius: number;
+  tree: number;
+}
+
 export interface RotundaManifest {
   version: number;
   count: number;
@@ -60,6 +66,7 @@ export interface RotundaManifest {
   rooms: ManifestRoom[];
   benches: ManifestBench[];
   obstacles?: ManifestObstacle[];
+  oliveAnchors?: ManifestOliveAnchor[];
   slots: ManifestSlot[];
   assets: {
     glb: string;
