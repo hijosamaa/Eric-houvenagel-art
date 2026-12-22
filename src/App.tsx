@@ -3,8 +3,7 @@ import type { ArtistContent, GalleryData, MediumCategory, Work } from './types';
 import { cleanText, fetchArtistData, fetchGalleryData } from './lib/data';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
-import { Catalogue } from './components/Catalogue';
-import { SeriesSection } from './components/SeriesSection';
+import { SeriesChapters } from './components/SeriesChapters';
 import { ArtistSection } from './components/ArtistSection';
 import { ArtworkModal } from './components/ArtworkModal';
 import { Footer } from './components/Footer';
@@ -24,9 +23,9 @@ class GalleryErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white p-6 text-center">
-          <div className="max-w-md border border-line bg-white p-8">
-            <h2 className="font-serif text-3xl text-ink">Galerie 3D momentanément indisponible</h2>
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-bg p-6 text-center">
+          <div className="max-w-md border border-line bg-wall p-8">
+            <h2 className="font-serif text-3xl text-ink">Galerie 3D indisponible</h2>
             <p className="mt-3 text-[15px] leading-relaxed text-muted">
               Le module 3D n’a pas pu être chargé. Vous pouvez réessayer ou revenir au catalogue.
             </p>
@@ -34,16 +33,16 @@ class GalleryErrorBoundary extends Component<
               <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="cursor-pointer rounded-[3px] bg-ink px-5 py-2.5 text-[14px] font-medium text-white"
+                className="min-h-[44px] cursor-pointer bg-ink px-5 text-[14px] font-medium text-bg"
               >
                 Recharger
               </button>
               <button
                 type="button"
                 onClick={this.props.onClose}
-                className="cursor-pointer rounded-[3px] border border-line-strong px-5 py-2.5 text-[14px] font-medium text-ink"
+                className="min-h-[44px] cursor-pointer border border-ink px-5 text-[14px] font-medium text-ink"
               >
-                Retour au site
+                Retour au catalogue
               </button>
             </div>
           </div>
@@ -59,9 +58,7 @@ export default function App() {
   const [artist, setArtist] = useState<ArtistContent | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [activeRoom, setActiveRoom] = useState<string>('all');
   const [activeMedium, setActiveMedium] = useState<MediumCategory>('all');
-  const [viewMode, setViewMode] = useState<'grid' | 'grouped'>('grid');
   const [selectedWork, setSelectedWork] = useState<Work | null>(null);
 
   const [galleryOpen, setGalleryOpen] = useState(false);
@@ -85,19 +82,9 @@ export default function App() {
     };
   }, []);
 
-  const featuredWorks = useMemo(() => {
-    if (!data || data.works.length === 0) return [];
-    const preferredIds = ['marina-bleue', 'baigneuse-piscine', 'architecture-ocre'];
-    const picked = preferredIds
-      .map((id) => data.works.find((w) => w.id === id))
-      .filter((w): w is Work => Boolean(w));
-    if (picked.length >= 3) return picked;
-    const seen = new Set(picked.map((w) => w.id));
-    for (const w of data.works) {
-      if (picked.length >= 3) break;
-      if (!seen.has(w.id)) picked.push(w);
-    }
-    return picked;
+  const heroWork = useMemo(() => {
+    if (!data || data.works.length === 0) return undefined;
+    return data.works.find((w) => w.id === 'marina-bleue') ?? data.works[0];
   }, [data]);
 
   const contactEmail = cleanText(artist?.contact?.email);
@@ -109,21 +96,16 @@ export default function App() {
     setGalleryOpen(true);
   };
 
-  const handleFilterRoom = (roomId: string) => {
-    setActiveRoom(roomId);
-    document.getElementById('oeuvres')?.scrollIntoView({ behavior: 'smooth' });
-  };
-
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-white px-6 text-center">
-        <div className="max-w-md border border-line bg-white p-8">
+      <div className="flex min-h-screen items-center justify-center bg-bg px-6 text-center">
+        <div className="max-w-md border border-line bg-wall p-8">
           <h1 className="font-serif text-3xl text-ink">Catalogue indisponible</h1>
           <p className="mt-3 text-[15px] text-muted">{error}</p>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-6 cursor-pointer rounded-[3px] bg-ink px-5 py-2.5 text-[14px] font-medium text-white"
+            className="mt-6 min-h-[44px] cursor-pointer bg-ink px-6 text-[14px] font-medium text-bg"
           >
             Réessayer
           </button>
@@ -134,7 +116,7 @@ export default function App() {
 
   if (!data) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-white">
+      <div className="flex min-h-screen items-center justify-center bg-bg">
         <div className="text-center">
           <p className="font-serif text-3xl text-ink">Eric Houvenagel</p>
           <p className="mt-2 text-[14px] text-muted">Chargement du catalogue…</p>
@@ -144,44 +126,44 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-white text-ink">
+    <div className="min-h-screen bg-bg text-ink">
       <Header artistName={data.artist} onOpenGallery={() => openGallery()} />
 
       <main>
         <Hero
           artistName={data.artist}
-          featuredWorks={featuredWorks}
+          tagline={data.tagline}
+          featuredWork={heroWork}
+          workCount={data.works.length}
+          roomCount={data.rooms.length}
           onSelectWork={setSelectedWork}
           onOpenGallery={() => openGallery()}
         />
 
-        <Catalogue
-          works={data.works}
+        <SeriesChapters
           rooms={data.rooms}
-          activeRoom={activeRoom}
+          works={data.works}
           activeMedium={activeMedium}
-          viewMode={viewMode}
-          onRoomChange={setActiveRoom}
           onMediumChange={setActiveMedium}
-          onViewModeChange={setViewMode}
           onSelectWork={setSelectedWork}
-        />
-
-        <SeriesSection
-          rooms={data.rooms}
-          works={data.works}
-          onFilterRoom={handleFilterRoom}
           onVisitRoom3D={(roomId) => openGallery({ roomId })}
         />
 
         <ArtistSection
           artistName={data.artist}
+          tagline={data.tagline}
+          workCount={data.works.length}
+          roomCount={data.rooms.length}
           artist={artist}
           onOpenGallery={() => openGallery()}
         />
       </main>
 
-      <Footer artistName={data.artist} onOpenGallery={() => openGallery()} />
+      <Footer
+        artistName={data.artist}
+        tagline={data.tagline}
+        onOpenGallery={() => openGallery()}
+      />
 
       {selectedWork && (
         <ArtworkModal
@@ -199,9 +181,9 @@ export default function App() {
         <GalleryErrorBoundary onClose={() => setGalleryOpen(false)}>
           <Suspense
             fallback={
-              <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white text-center">
+              <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-bg text-center">
                 <p className="font-serif text-3xl text-ink">Galerie virtuelle</p>
-                <p className="mt-2 text-[14px] text-muted">Préparation de la visite 3D…</p>
+                <p className="mt-2 text-[14px] text-muted">Préparation de la rotonde 3D…</p>
               </div>
             }
           >

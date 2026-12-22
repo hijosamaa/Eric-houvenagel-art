@@ -1,42 +1,41 @@
 interface FooterProps {
   artistName: string;
+  tagline: string;
   onOpenGallery: () => void;
 }
 
-export function Footer({ artistName, onOpenGallery }: FooterProps) {
-  const year = new Date().getFullYear();
-
+export function Footer({ artistName, tagline, onOpenGallery }: FooterProps) {
   return (
-    <footer className="border-t border-line bg-white">
-      <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-6 py-10 sm:flex-row sm:items-center sm:px-10 lg:px-12">
+    <footer className="border-t border-line bg-bg">
+      <div className="mx-auto flex max-w-[1360px] flex-col gap-8 px-6 py-12 sm:flex-row sm:items-center sm:justify-between sm:px-10 lg:px-14">
         <div>
-          <p className="font-serif text-[22px] font-normal text-ink">{artistName}</p>
-          <p className="mt-1 text-[13.5px] text-muted">
-            © {year} {artistName}
-          </p>
+          <p className="font-serif text-[22px] text-ink">{artistName}</p>
+          <p className="mt-0.5 text-[13px] text-muted">{tagline}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-7 text-[14.5px] text-muted">
-          <a href="#oeuvres" className="transition-colors hover:text-ink">
+        <nav aria-label="Pied de page" className="flex flex-wrap items-center gap-x-8 gap-y-2">
+          <button
+            type="button"
+            onClick={() => document.getElementById('oeuvres')?.scrollIntoView({ behavior: 'smooth' })}
+            className="flex min-h-[44px] cursor-pointer items-center text-[14px] text-muted transition-colors hover:text-ink"
+          >
             Œuvres
-          </a>
-          <a href="#series" className="transition-colors hover:text-ink">
-            Séries
-          </a>
-          <a href="#artiste" className="transition-colors hover:text-ink">
-            L’artiste
-          </a>
-          <a href="#contact" className="transition-colors hover:text-ink">
-            Contact
-          </a>
+          </button>
           <button
             type="button"
             onClick={onOpenGallery}
-            className="cursor-pointer font-medium text-ink transition-colors hover:text-muted"
+            className="flex min-h-[44px] cursor-pointer items-center text-[14px] text-muted transition-colors hover:text-accent"
           >
             Galerie 3D
           </button>
-        </div>
+          <button
+            type="button"
+            onClick={() => document.getElementById('artiste')?.scrollIntoView({ behavior: 'smooth' })}
+            className="flex min-h-[44px] cursor-pointer items-center text-[14px] text-muted transition-colors hover:text-ink"
+          >
+            L’Artiste
+          </button>
+        </nav>
       </div>
     </footer>
   );

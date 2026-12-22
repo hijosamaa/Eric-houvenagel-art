@@ -31,7 +31,7 @@ export function ArtworkImage({
 
   return (
     <div
-      className={`relative overflow-hidden bg-surface-warm ${className}`}
+      className={`relative overflow-hidden bg-surface ${className}`}
       style={{ aspectRatio: String(ratio) }}
       onClick={onClick}
     >

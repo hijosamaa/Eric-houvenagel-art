@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Menu, X } from 'lucide-react';
 
 interface HeaderProps {
@@ -6,129 +6,101 @@ interface HeaderProps {
   onOpenGallery: () => void;
 }
 
-const NAV_LINKS = [
-  { href: '#oeuvres', label: 'Œuvres' },
-  { href: '#series', label: 'Séries' },
-  { href: '#artiste', label: 'L’artiste' },
-  { href: '#contact', label: 'Contact' },
-];
-
 export function Header({ artistName, onOpenGallery }: HeaderProps) {
-  const [scrolled, setScrolled] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
-  useEffect(() => {
-    const onScroll = () => {
-      const y = window.scrollY;
-      setScrolled(y > 16);
-      const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      setProgress(Math.min(1, Math.max(0, y / max)));
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-    };
-  }, []);
+  const navigateTo = (id: string) => {
+    setMenuOpen(false);
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+  };
 
   return (
-    <header
-      className={`sticky top-0 z-40 border-b transition-colors duration-200 ${
-        scrolled ? 'border-line bg-white/95 backdrop-blur-md' : 'border-line/70 bg-white'
-      }`}
-    >
-      {/* Subtle 1.5px reading progress hairline */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[1.5px] bg-transparent"
-      >
-        <div
-          className="h-full bg-ink transition-[width] duration-100 ease-out"
-          style={{ width: `${(progress * 100).toFixed(2)}%` }}
-        />
-      </div>
-
-      <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-6 sm:px-10 lg:px-12">
+    <header className="sticky top-0 z-40 border-b border-line bg-bg/92 backdrop-blur-md">
+      <div className="mx-auto flex h-[72px] max-w-[1360px] items-center justify-between px-6 sm:px-10 lg:px-14">
         <a
-          href="#top"
-          className="font-serif text-[23px] font-normal tracking-[-0.01em] text-ink transition-opacity hover:opacity-70"
+          href="#accueil"
+          onClick={(e) => {
+            e.preventDefault();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            setMenuOpen(false);
+          }}
+          className="flex min-h-[44px] items-center text-[13px] font-medium uppercase tracking-[0.22em] text-ink transition-colors hover:text-accent sm:text-[14px]"
         >
           {artistName}
         </a>
 
         <nav aria-label="Navigation principale" className="hidden items-center gap-8 md:flex">
-          {NAV_LINKS.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              className="text-[15px] font-normal text-muted transition-colors hover:text-ink"
-            >
-              {item.label}
-            </a>
-          ))}
           <button
-            id="header-open-gallery"
+            type="button"
+            onClick={() => navigateTo('oeuvres')}
+            className="editorial-link cursor-pointer text-[14px] text-ink transition-colors hover:text-accent"
+          >
+            Œuvres
+          </button>
+          <button
             type="button"
             onClick={onOpenGallery}
-            className="cursor-pointer rounded-[3px] bg-ink px-4 py-2 text-[14px] font-medium text-white transition-colors hover:bg-[#2C2C2C]"
+            className="editorial-link cursor-pointer text-[14px] text-ink transition-colors hover:text-accent"
           >
             Galerie 3D
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateTo('artiste')}
+            className="editorial-link cursor-pointer text-[14px] text-ink transition-colors hover:text-accent"
+          >
+            L’Artiste
           </button>
         </nav>
 
-        <div className="flex items-center gap-3 md:hidden">
-          <button
-            id="header-open-gallery-mobile"
-            type="button"
-            onClick={onOpenGallery}
-            className="cursor-pointer rounded-[3px] bg-ink px-3.5 py-2 text-[13px] font-medium text-white"
-          >
-            Galerie 3D
-          </button>
-          <button
-            type="button"
-            aria-label={mobileOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
-            aria-expanded={mobileOpen}
-            onClick={() => setMobileOpen((v) => !v)}
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center text-ink"
-          >
-            {mobileOpen ? (
-              <X className="h-5 w-5" strokeWidth={1.6} />
-            ) : (
-              <Menu className="h-5 w-5" strokeWidth={1.6} />
-            )}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setMenuOpen((v) => !v)}
+          aria-expanded={menuOpen}
+          aria-controls="mobile-nav"
+          aria-label={menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+          className="flex h-[44px] w-[44px] cursor-pointer items-center justify-center border border-line text-ink transition-colors hover:border-ink md:hidden"
+        >
+          {menuOpen ? <X className="h-5 w-5" strokeWidth={1.5} /> : <Menu className="h-5 w-5" strokeWidth={1.5} />}
+        </button>
       </div>
 
-      {mobileOpen && (
-        <div className="animate-fade-in border-t border-line bg-white px-6 py-5 md:hidden">
-          <nav className="flex flex-col" aria-label="Menu mobile">
-            {NAV_LINKS.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className="border-b border-line py-3.5 text-[16px] font-medium text-ink transition-colors hover:text-muted"
-              >
-                {item.label}
-              </a>
-            ))}
+      {menuOpen && (
+        <nav
+          id="mobile-nav"
+          aria-label="Navigation mobile"
+          className="border-t border-line bg-bg px-6 py-4 md:hidden"
+        >
+          <div className="flex flex-col divide-y divide-line">
+            <button
+              type="button"
+              onClick={() => navigateTo('oeuvres')}
+              className="flex min-h-[48px] w-full cursor-pointer items-center justify-between text-left text-[15px] text-ink"
+            >
+              <span>Œuvres</span>
+              <span aria-hidden="true" className="text-muted">→</span>
+            </button>
             <button
               type="button"
               onClick={() => {
-                setMobileOpen(false);
+                setMenuOpen(false);
                 onOpenGallery();
               }}
-              className="mt-5 w-full cursor-pointer rounded-[3px] bg-ink px-4 py-3 text-[15px] font-medium text-white"
+              className="flex min-h-[48px] w-full cursor-pointer items-center justify-between text-left text-[15px] font-medium text-accent"
             >
-              Visiter la galerie 3D
+              <span>Entrer dans la galerie 3D</span>
+              <span aria-hidden="true">→</span>
             </button>
-          </nav>
-        </div>
+            <button
+              type="button"
+              onClick={() => navigateTo('artiste')}
+              className="flex min-h-[48px] w-full cursor-pointer items-center justify-between text-left text-[15px] text-ink"
+            >
+              <span>L’Artiste</span>
+              <span aria-hidden="true" className="text-muted">→</span>
+            </button>
+          </div>
+        </nav>
       )}
     </header>
   );
