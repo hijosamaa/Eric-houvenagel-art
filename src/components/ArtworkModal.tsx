@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 import {
   ArrowLeft,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Maximize2,
   Minimize2,
   Minus,
@@ -52,6 +54,7 @@ export function ArtworkModal({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [contemplationOnly, setContemplationOnly] = useState(false);
+  const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [useFallback, setUseFallback] = useState(false);
 
@@ -101,10 +104,11 @@ export function ArtworkModal({
     setPan({ x: 0, y: 0 });
   }, []);
 
-  // Reset zoom/pan when changing artwork
+  // Reset zoom/pan and collapse mobile details drawer when changing artwork
   useEffect(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
+    setMobileDetailsOpen(false);
     setImgLoaded(false);
     setUseFallback(false);
   }, [work.id]);
@@ -264,9 +268,9 @@ export function ArtworkModal({
       </header>
 
       {/* Main Content */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         {/* Artwork Contemplation & HD Zoom Stage */}
-        <div className="relative flex min-h-[54vh] flex-1 flex-col bg-surface/55 lg:min-h-0">
+        <div className="relative flex min-h-0 flex-1 flex-col bg-surface/55">
           <div
             ref={stageRef}
             onWheel={handleWheel}
@@ -290,8 +294,8 @@ export function ArtworkModal({
                 <div
                   className={`relative overflow-hidden bg-surface ${
                     contemplationOnly
-                      ? 'w-[min(82vw,calc(50vh*var(--art-ratio)))] lg:w-[min(86vw,calc(74vh*var(--art-ratio)))]'
-                      : 'w-[min(82vw,calc(50vh*var(--art-ratio)))] lg:w-[min(56vw,calc(68vh*var(--art-ratio)))]'
+                      ? 'w-[min(88vw,calc(62vh*var(--art-ratio)))] lg:w-[min(86vw,calc(74vh*var(--art-ratio)))]'
+                      : 'w-[min(88vw,calc(62vh*var(--art-ratio)))] lg:w-[min(56vw,calc(68vh*var(--art-ratio)))]'
                   }`}
                   style={{
                     aspectRatio: String(work.ratio > 0 ? work.ratio : 1),
@@ -323,8 +327,8 @@ export function ArtworkModal({
             </div>
           </div>
 
-          {/* Accessible Always-Visible Zoom Toolbar */}
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-bg px-4 py-2 sm:px-8">
+          {/* Accessible Zoom Toolbar (ultra-compact on mobile: reset appears only when zoomed) */}
+          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-bg px-4 py-2 sm:px-8">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -338,7 +342,7 @@ export function ArtworkModal({
 
               <span
                 aria-live="polite"
-                className="min-w-[58px] text-center text-[14px] text-ink tabular-nums"
+                className="min-w-[54px] text-center text-[14px] text-ink tabular-nums"
               >
                 {Math.round(zoom * 100)}&nbsp;%
               </span>
@@ -353,16 +357,22 @@ export function ArtworkModal({
                 <Plus className="h-4 w-4" strokeWidth={1.6} />
               </button>
 
-              <button
-                type="button"
-                onClick={resetView}
-                disabled={zoom <= MIN_ZOOM && pan.x === 0 && pan.y === 0}
-                className="ml-1 inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 border border-line px-3.5 text-[13px] text-ink transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-35 sm:text-[14px]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.6} />
-                <span>Réinitialiser</span>
-              </button>
+              {(zoom > MIN_ZOOM || pan.x !== 0 || pan.y !== 0) && (
+                <button
+                  type="button"
+                  onClick={resetView}
+                  aria-label="Réinitialiser le zoom"
+                  className="ml-1 inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 border border-line px-3 text-[13px] text-ink transition-colors hover:border-ink sm:text-[14px]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.6} />
+                  <span className="hidden sm:inline">Réinitialiser</span>
+                </button>
+              )}
             </div>
+
+            <span className="text-[13px] text-muted tabular-nums lg:hidden">
+              {currentIndex >= 0 ? formatWorkIndex(currentIndex, works.length) : ''}
+            </span>
 
             <button
               type="button"
@@ -384,9 +394,88 @@ export function ArtworkModal({
           </div>
         </div>
 
-        {/* Museum Cartel Side Panel */}
+        {/* Mobile Collapsed Bottom Bar / Expandable Details Drawer */}
+        <div className="shrink-0 border-t border-line bg-bg lg:hidden">
+          {mobileDetailsOpen && (
+            <div className="max-h-[54vh] overflow-y-auto border-b border-line px-5 pb-5 pt-4">
+              <p className="text-[12px] uppercase tracking-[0.18em] text-muted">
+                {chapterNum ? `${chapterNum} · ` : ''}
+                {roomName}
+              </p>
+
+              <dl className="mt-4 space-y-2 border-y border-line py-3.5 text-[14px]">
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted">Technique</dt>
+                  <dd className="text-right text-ink">{work.medium}</dd>
+                </div>
+                {work.dimensions && (
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-muted">Format</dt>
+                    <dd className="text-right text-ink tabular-nums">{work.dimensions}</dd>
+                  </div>
+                )}
+                {year && (
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-muted">Année</dt>
+                    <dd className="text-right text-ink tabular-nums">{year}</dd>
+                  </div>
+                )}
+                {availability && (
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-muted">Statut</dt>
+                    <dd className="text-right text-ink">{availability}</dd>
+                  </div>
+                )}
+              </dl>
+
+              {description && (
+                <p className="mt-4 text-[14px] leading-[1.7] text-ink/85">{description}</p>
+              )}
+
+              <div className="mt-5 flex flex-col gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenInGallery(work)}
+                  className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center bg-ink px-6 text-[14px] font-medium tracking-[0.02em] text-bg transition-colors hover:bg-accent"
+                >
+                  Voir dans la galerie 3D
+                </button>
+                {contactEmail && (
+                  <a
+                    href={`mailto:${contactEmail}?subject=${encodeURIComponent(`Demande d'information — ${work.title}`)}`}
+                    className="inline-flex min-h-[44px] w-full items-center justify-center border border-line px-6 text-[14px] text-ink"
+                  >
+                    Demander des informations
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            aria-expanded={mobileDetailsOpen}
+            onClick={() => setMobileDetailsOpen((v) => !v)}
+            className="flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-4 px-5 text-left"
+          >
+            <span className="truncate font-serif text-[22px] leading-tight text-ink">
+              {work.title}
+              {year ? <span className="text-muted">, {year}</span> : null}
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1.5 border border-line px-3 py-1.5 text-[13px] font-medium text-ink">
+              <span>{mobileDetailsOpen ? 'Fermer' : 'Détails & 3D'}</span>
+              {mobileDetailsOpen ? (
+                <ChevronDown className="h-4 w-4 text-muted" strokeWidth={1.6} />
+              ) : (
+                <ChevronUp className="h-4 w-4 text-muted" strokeWidth={1.6} />
+              )}
+            </span>
+          </button>
+        </div>
+
+        {/* Desktop Museum Cartel Side Panel */}
         {!contemplationOnly && (
-          <aside className="flex shrink-0 flex-col justify-between border-t border-line bg-bg px-6 py-8 sm:px-10 lg:w-[390px] lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-10 lg:py-12">
+          <aside className="hidden shrink-0 flex-col justify-between overflow-y-auto border-l border-line bg-bg px-10 py-12 lg:flex lg:w-[390px]">
             <div>
               <p className="text-[13px] uppercase tracking-[0.18em] text-muted">
                 {chapterNum ? `${chapterNum} · ` : ''}
@@ -449,32 +538,6 @@ export function ArtworkModal({
                   Demander des informations
                 </a>
               )}
-
-              <div className="mt-2 flex items-center justify-between border-t border-line pt-4 sm:hidden">
-                <span className="text-[13px] text-muted tabular-nums">
-                  {currentIndex >= 0 ? formatWorkIndex(currentIndex, works.length) : ''}
-                </span>
-                <div className="flex items-center gap-2">
-                  {prevWork && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate(prevWork)}
-                      className="min-h-[44px] cursor-pointer border border-line px-4 text-[14px] text-ink"
-                    >
-                      Précédent
-                    </button>
-                  )}
-                  {nextWork && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate(nextWork)}
-                      className="min-h-[44px] cursor-pointer border border-line px-4 text-[14px] text-ink"
-                    >
-                      Suivant
-                    </button>
-                  )}
-                </div>
-              </div>
             </div>
           </aside>
         )}

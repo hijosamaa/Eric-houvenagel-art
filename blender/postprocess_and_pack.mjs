@@ -177,9 +177,9 @@ const lmAoRaw = path.join(dir, 'lightmap-ao-raw.png');
 
 await processLightmap(lmDayRaw, lmAoRaw, path.join(dir, 'lightmap-day.webp'), {
   blurRadius: 6,
-  aoStrength: 0.22,
-  exposure: 1.12,
-  minLum: 0.14,
+  aoStrength: 0.28,
+  exposure: 1.02,
+  minLum: 0.10,
 });
 
 console.log(`[pack] Compressing ${path.basename(rawGlb)} (${await fileKb(rawGlb)}) -> ${path.basename(finalGlb)} ...`);

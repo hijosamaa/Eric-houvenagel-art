@@ -115,12 +115,12 @@ async function buildWallPlaster() {
     const b = broad[i] - 0.5;
     const m = micro[i] - 0.5;
     const t = trowel[i] - 0.5;
-    // Ultra-subtle creamy alabaster #F7F6F2 (+/- 1.5% mineral variation, zero beige/grey shift)
-    const lum = 1.0 + b * 0.022 + m * 0.012 + t * 0.008;
+    // Subtle warm alabaster-stone #F4F0E8 (+/- 1.8% mineral clouding, never clinical white or grey)
+    const lum = 1.0 + b * 0.026 + m * 0.014 + t * 0.010;
     const idx = i * 3;
-    albedo[idx] = clampByte(247 * lum);
-    albedo[idx + 1] = clampByte(246 * lum);
-    albedo[idx + 2] = clampByte(242 * lum);
+    albedo[idx] = clampByte(244 * lum);
+    albedo[idx + 1] = clampByte(240 * lum);
+    albedo[idx + 2] = clampByte(232 * lum);
 
     height[i] = 0.5 + b * 0.25 + m * 0.45 + t * 0.3;
     rough[i] = clampByte((0.86 + m * 0.09 + b * 0.05) * 255);
@@ -223,10 +223,10 @@ async function buildParquet() {
       // Very fine dark oak pore flecks
       const poreMark = pore < 0.16 ? 0.935 : 1.0;
 
-      // Combine subtly for refined Parisian bleached oak
+      // Combine subtly for warm luminous natural European oak
       const grainShade =
         p.tone *
-        (0.91 + ring * 0.055 + streakA * 0.055 + streakB * 0.03) *
+        (0.88 + ring * 0.08 + streakA * 0.065 + streakB * 0.035) *
         poreMark *
         knotDark;
 
@@ -234,15 +234,15 @@ async function buildParquet() {
       const seamY = edgeY < 1.5 ? edgeY / 1.5 : 1.0;
       const seamX = edgeX < 1.3 ? edgeX / 1.3 : 1.0;
       const seam = Math.min(seamY, seamX);
-      const seamDark = 0.8 + seam * 0.2;
+      const seamDark = 0.74 + seam * 0.26;
 
       // Slightly darker edge vignette inside plank for tactile realism
-      const plankCrown = 0.985 + 0.015 * Math.sin(lyNorm * Math.PI);
+      const plankCrown = 0.98 + 0.02 * Math.sin(lyNorm * Math.PI);
 
-      // Warm pale bleached oak (#E8DFD1 mean — luminous, fresh, natural)
-      const rCol = (232 + p.warm * 9) * grainShade * seamDark * plankCrown;
-      const gCol = (222 + p.warm * 6) * grainShade * seamDark * plankCrown;
-      const bCol = (205 - p.warm * 4) * grainShade * seamDark * plankCrown;
+      // Warm luminous natural European oak (#DFD0BA mean — inviting contrast against alabaster walls)
+      const rCol = (224 + p.warm * 12) * grainShade * seamDark * plankCrown;
+      const gCol = (206 + p.warm * 8) * grainShade * seamDark * plankCrown;
+      const bCol = (182 - p.warm * 6) * grainShade * seamDark * plankCrown;
 
       const idx = (y * size + x) * 3;
       albedo[idx] = clampByte(rCol);
@@ -325,5 +325,59 @@ async function buildLinen() {
   console.log('[textures] linen_albedo/roughness/normal ready');
 }
 
-await Promise.all([buildWallPlaster(), buildParquet(), buildOak(), buildLinen()]);
+// 5) Matte Warm Travertine / Pale Stone for Sculptural Planters
+async function buildTerracotta() {
+  const size = 512;
+  const macro = fbm(size, [4, 8, 16], 881);
+  const fine = fbm(size, [32, 64], 991);
+  const albedo = Buffer.alloc(size * size * 3);
+  const rough = Buffer.alloc(size * size);
+  const height = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idxPix = y * size + x;
+      const strata = samplePeriodic(macro, size, x * 0.4, y * 2.2) - 0.5;
+      const grain = fine[idxPix] - 0.5;
+      const f = 1.0 + strata * 0.08 + grain * 0.05;
+      const idx = idxPix * 3;
+      // Warm travertine stone #D9CEBF
+      albedo[idx] = clampByte(217 * f);
+      albedo[idx + 1] = clampByte(206 * f);
+      albedo[idx + 2] = clampByte(191 * f);
+      height[idxPix] = 0.5 + strata * 0.4 + grain * 0.35;
+      rough[idxPix] = clampByte((0.82 + grain * 0.1) * 255);
+    }
+  }
+  await saveRGB('terracotta_albedo.png', albedo, size);
+  await saveGray('terracotta_roughness.png', rough, size);
+  await saveRGB('terracotta_normal.png', heightToNormal(height, size, 1.5), size);
+  console.log('[textures] terracotta_albedo/roughness/normal ready');
+}
+
+// 6) Desaturated Sage-Olive Foliage Texture for Sculptural Trees
+async function buildFoliage() {
+  const size = 256;
+  const cloud = fbm(size, [4, 12, 24], 1031);
+  const albedo = Buffer.alloc(size * size * 3);
+  for (let i = 0; i < size * size; i++) {
+    const f = 0.86 + cloud[i] * 0.28;
+    const idx = i * 3;
+    // Muted sage-olive #6D7A63
+    albedo[idx] = clampByte(109 * f);
+    albedo[idx + 1] = clampByte(122 * f);
+    albedo[idx + 2] = clampByte(99 * f);
+  }
+  await saveRGB('foliage_albedo.png', albedo, size);
+  console.log('[textures] foliage_albedo ready');
+}
+
+await Promise.all([
+  buildWallPlaster(),
+  buildParquet(),
+  buildOak(),
+  buildLinen(),
+  buildTerracotta(),
+  buildFoliage(),
+]);
 console.log('[textures] All HD PBR textures generated in', OUT);

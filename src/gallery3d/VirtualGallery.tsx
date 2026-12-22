@@ -6,6 +6,7 @@ import { formatWorkIndex, formatYear, getRoomName } from '../lib/data';
 import {
   EYE_Y,
   buildArrivalPose,
+  computeTransitionDurationMs,
   fetchRotundaManifest,
   isPointWalkable,
   resolveCollision,
@@ -24,7 +25,6 @@ interface VirtualGalleryProps {
   onSelectWork: (work: Work) => void;
 }
 
-const TRANSITION_MS = 1200;
 const WALK_SPEED = 2.6; // m/s for gentle comfortable keyboard walking
 
 function clamp(v: number, min: number, max: number): number {
@@ -113,6 +113,12 @@ export default function VirtualGallery({
         item.displayHeight,
       );
 
+      // Position dynamic warm gallery spotlight over the focused artwork
+      const [sx, sy, sz] = item.slot.spotPosition;
+      const [px, py, pz] = item.slot.position;
+      h.activeSpot.position.set(sx, sy - 0.12, sz);
+      h.activeSpotTarget.position.set(px, py, pz);
+
       setFocusedIndex(safeIdx);
       setMobileRoomsOpen(false);
 
@@ -124,11 +130,12 @@ export default function VirtualGallery({
       }
 
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const promenadeMs = computeTransitionDurationMs(poseRef.current, to);
       animRef.current = {
         from: { ...poseRef.current },
         to,
         startMs: performance.now(),
-        durationMs: reducedMotion ? 160 : TRANSITION_MS,
+        durationMs: reducedMotion ? 160 : promenadeMs,
         targetIndex: safeIdx,
         revealCartel: true,
       };
@@ -202,6 +209,16 @@ export default function VirtualGallery({
 
         if (handle.placed.length > 0) {
           const first = handle.placed[startIdx];
+          handle.activeSpot.position.set(
+            first.slot.spotPosition[0],
+            first.slot.spotPosition[1] - 0.12,
+            first.slot.spotPosition[2],
+          );
+          handle.activeSpotTarget.position.set(
+            first.slot.position[0],
+            first.slot.position[1],
+            first.slot.position[2],
+          );
           const targetPose = slotFocusPose(
             first.slot,
             manifest,

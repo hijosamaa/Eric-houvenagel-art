@@ -22,6 +22,8 @@ export interface GallerySceneHandle {
   floorMesh: THREE.Mesh | null;
   pickables: THREE.Object3D[];
   floorMarker: THREE.Mesh;
+  activeSpot: THREE.SpotLight;
+  activeSpotTarget: THREE.Object3D;
   resize: (width: number, height: number) => void;
   render: () => void;
   dispose: () => void;
@@ -36,7 +38,7 @@ function createSoftShadowTexture(): THREE.CanvasTexture {
   ctx.clearRect(0, 0, size, size);
 
   // Soft museum drop shadow strictly contained inside canvas bounds (zero hard edges)
-  ctx.fillStyle = 'rgba(28, 25, 22, 0.22)';
+  ctx.fillStyle = 'rgba(28, 24, 20, 0.28)';
   ctx.filter = 'blur(18px)';
   ctx.fillRect(58, 64, size - 116, size - 116);
   ctx.filter = 'none';
@@ -54,17 +56,20 @@ function createSpotlightWashTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, size, size);
 
-  // Strictly-contained soft circular radial gallery wash (reaches alpha=0 well before edges!)
-  const cx = size * 0.5;
-  const cy = size * 0.44;
-  const radius = size * 0.38;
-  const grad = ctx.createRadialGradient(cx, cy, size * 0.02, cx, cy, radius);
-  grad.addColorStop(0.0, 'rgba(255, 252, 246, 0.26)');
-  grad.addColorStop(0.35, 'rgba(255, 251, 244, 0.14)');
-  grad.addColorStop(0.7, 'rgba(255, 250, 242, 0.04)');
-  grad.addColorStop(1.0, 'rgba(255, 250, 242, 0.0)');
+  // Warm 3000K museum scalloped spotlight cone strictly inside canvas bounds (zero edge clip)
+  ctx.save();
+  ctx.translate(size * 0.5, size * 0.44);
+  ctx.scale(0.88, 1.12);
+  const grad = ctx.createRadialGradient(0, -size * 0.08, size * 0.015, 0, 0, size * 0.35);
+  grad.addColorStop(0.0, 'rgba(255, 244, 222, 0.62)');
+  grad.addColorStop(0.28, 'rgba(255, 240, 212, 0.34)');
+  grad.addColorStop(0.62, 'rgba(255, 236, 204, 0.10)');
+  grad.addColorStop(1.0, 'rgba(255, 236, 204, 0.0)');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
+  ctx.beginPath();
+  ctx.arc(0, 0, size * 0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -137,40 +142,67 @@ function buildFramedArtwork(
   const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
   group.quaternion.copy(quat);
 
-  // 1) Soft radial drop shadow hugging the curved alabaster wall (zero GPU shadow cost)
-  const shGeo = new THREE.PlaneGeometry(outerW + 0.56, outerH + 0.58);
+  // Bends a subdivided local quad cleanly onto the exact concentric curved wall radius
+  // (eliminates vertical intersection seams on concave outer and convex inner walls!)
+  const bendToSlotWall = (geo: THREE.PlaneGeometry, wallOffset: number) => {
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const R = slot.mountRadius;
+    const isOuter = slot.surface === 'outer';
+    const cleat = 0.048;
+    for (let i = 0; i < pos.count; i++) {
+      const lx = pos.getX(i);
+      const clampedX = Math.max(-R * 0.9, Math.min(R * 0.9, lx));
+      const sag = R - Math.sqrt(R * R - clampedX * clampedX);
+      // Outer concave wall curves forward (+Z) as |x| grows; inner convex curves back (-Z)
+      const zCurve = isOuter ? -cleat + sag : -cleat - sag;
+      pos.setZ(i, zCurve + wallOffset);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  };
+
+  // 1) Soft radial drop shadow hugging the curved alabaster wall (zero GPU shadow cost, zero clipping)
+  const shGeo = new THREE.PlaneGeometry(outerW + 0.56, outerH + 0.58, 12, 2);
+  bendToSlotWall(shGeo, 0.015);
   const shMat = new THREE.MeshBasicMaterial({
     map: shadowTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.80,
+    opacity: 0.78,
   });
   const shMesh = new THREE.Mesh(shGeo, shMat);
-  shMesh.position.set(0, -0.024, -0.028);
+  shMesh.position.set(0, -0.024, 0);
   group.add(shMesh);
   disposables.push(shGeo, shMat);
 
-  // 2) Subtle feathered museum spotlight pool on the curved wall directly above & around the work
-  const washSize = Math.max(outerW, outerH) + 2.1;
-  const washGeo = new THREE.PlaneGeometry(washSize, washSize * 1.12);
+  // 2) Warm 3000K museum spotlight pool smoothly conforming to the curved wall
+  const washSize = Math.max(outerW, outerH) + 2.5;
+  const washGeo = new THREE.PlaneGeometry(washSize, washSize * 1.15, 20, 4);
+  bendToSlotWall(washGeo, 0.009);
   const washMat = new THREE.MeshBasicMaterial({
     map: washTex,
     transparent: true,
     depthWrite: false,
-    blending: THREE.NormalBlending,
-    opacity: 0.36,
+    blending: THREE.AdditiveBlending,
+    opacity: 0.34,
   });
   const washMesh = new THREE.Mesh(washGeo, washMat);
-  washMesh.position.set(0, 0.42, -0.030);
+  washMesh.position.set(0, 0.52, 0);
   group.add(washMesh);
   disposables.push(washGeo, washMat);
 
-  // 3) Invisible rear museum cleat (allows crisp shadow-gap floating on smooth curved walls)
-  const cleatGeo = new THREE.BoxGeometry(outerW * 0.78, outerH * 0.72, 0.032);
+  // 3) Invisible rear museum cleat + solid opaque backing panel (zero transparency from any angle!)
+  const cleatGeo = new THREE.BoxGeometry(outerW * 0.78, outerH * 0.72, 0.034);
   const cleatMesh = new THREE.Mesh(cleatGeo, revealMat);
-  cleatMesh.position.set(0, 0, -0.016);
+  cleatMesh.position.set(0, 0, -0.017);
   group.add(cleatMesh);
   disposables.push(cleatGeo);
+
+  const backGeo = new THREE.BoxGeometry(outerW + frameFace * 2, outerH + frameFace * 2, 0.014);
+  const backMesh = new THREE.Mesh(backGeo, revealMat);
+  backMesh.position.set(0, 0, -0.005);
+  group.add(backMesh);
+  disposables.push(backGeo);
 
   // 4) Artwork canvas / paper texture (subtle inner crop on raw oil photos)
   const texUrl = getBestTextureUrl(work, 1200);
@@ -306,32 +338,39 @@ export async function createRotundaScene(
   renderer.setSize(width, height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
+  renderer.toneMappingExposure = 1.08;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#F7F5F0');
-  scene.fog = new THREE.Fog('#F7F5F0', 24, 52);
+  scene.background = new THREE.Color('#EFEAE1');
+  scene.fog = new THREE.Fog('#EFEAE1', 26, 56);
 
-  const camera = new THREE.PerspectiveCamera(58, width / Math.max(1, height), 0.1, 80);
+  const camera = new THREE.PerspectiveCamera(58, width / Math.max(1, height), 0.15, 85);
 
-  // Subtle neutral interior environment reflection (for bleached oak sheen & watercolor glass)
+  // Subtle neutral interior environment reflection (for warm oak sheen, bronze track & watercolor glass)
   const pmrem = new THREE.PMREMGenerator(renderer);
   const roomEnv = new RoomEnvironment();
   const envRT = pmrem.fromScene(roomEnv, 0.04);
   scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.28;
+  scene.environmentIntensity = 0.26;
   roomEnv.dispose();
   pmrem.dispose();
   disposables.push(envRT);
 
-  // Soft warm gallery daylight rig for dynamic artworks & oak frames
-  const hemi = new THREE.HemisphereLight('#FFFDF8', '#EFE7DA', 1.35);
+  // Soft warm gallery daylight rig for dynamic artworks, olive foliage & oak frames
+  const hemi = new THREE.HemisphereLight('#FFF8EC', '#E3D6C3', 1.15);
   scene.add(hemi);
 
-  const keyDir = new THREE.DirectionalLight('#FFFBF4', 0.56);
-  keyDir.position.set(2, 6, 3);
+  const keyDir = new THREE.DirectionalLight('#FFF1D6', 0.65);
+  keyDir.position.set(4, 7, 3);
   scene.add(keyDir);
+
+  // One lightweight dynamic warm 3000K museum spotlight gliding onto the focused artwork
+  const activeSpot = new THREE.SpotLight('#FFF0D4', 6.5, 9.5, Math.PI / 5.4, 0.72, 1.4);
+  const activeSpotTarget = new THREE.Object3D();
+  scene.add(activeSpot);
+  scene.add(activeSpotTarget);
+  activeSpot.target = activeSpotTarget;
 
   const texLoader = new THREE.TextureLoader();
   const gltfLoader = new GLTFLoader();
@@ -382,38 +421,47 @@ export async function createRotundaScene(
     if (!(obj instanceof THREE.Mesh)) return;
     const mat = obj.material as THREE.MeshStandardMaterial;
     const hasUV1 = Boolean(obj.geometry.getAttribute('uv1'));
+    const lower = obj.name.toLowerCase();
 
-    if (obj.name.toLowerCase().includes('covelight')) {
-      const coveMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#FFFFFF') });
+    if (lower.includes('covelight')) {
+      const coveMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#FFFBF2') });
       obj.material = coveMat;
       disposables.push(coveMat);
       return;
     }
 
-    if (obj.name.toLowerCase().includes('floor')) {
+    if (lower.includes('floor')) {
       floorMesh = obj;
     }
 
     if (mat && hasUV1) {
-      const lower = obj.name.toLowerCase();
       const isFloor = lower.includes('floor');
       const isGap = lower.includes('base');
-      const isTrim = lower.includes('spottrim');
+      const isTrack = lower.includes('spottrim') || lower.includes('ceilingtrack');
       const isWall = lower.includes('wall') || lower.includes('arc') || lower.includes('ceiling');
       const tuned = mat.clone();
       tuned.lightMap = lightmapTex;
-      // Three.js divides lightMap by PI in PBR diffuse; PI * 1.28 gives true bright sunlit alabaster
-      tuned.lightMapIntensity = isGap ? 1.75 : isFloor ? Math.PI * 0.94 : isTrim ? 1.15 : Math.PI * 1.26;
-      tuned.envMapIntensity = isFloor ? 0.30 : 0.16;
+      // Preserve true cove gradients, sunlit floor warmth, and soft shadows of trees/benches
+      tuned.lightMapIntensity = isGap
+        ? 1.5
+        : isFloor
+          ? Math.PI * 0.92
+          : isTrack
+            ? 1.05
+            : isWall
+              ? Math.PI * 0.98
+              : Math.PI * 0.95;
+      tuned.envMapIntensity = isFloor ? 0.34 : isTrack ? 0.55 : 0.16;
       if (tuned.map) tuned.map.anisotropy = Math.min(8, maxAnisotropy);
       if (tuned.normalMap) tuned.normalMap.anisotropy = Math.min(4, maxAnisotropy);
-      if (isWall) {
-        tuned.color.set('#FFFFFF');
-      } else if (isFloor) {
-        tuned.color.set('#F5EBDC');
-      }
       obj.material = tuned;
       disposables.push(tuned);
+    } else if (mat) {
+      // Olive trunks & foliage keep warm natural shading
+      const cloned = mat.clone();
+      cloned.envMapIntensity = 0.18;
+      obj.material = cloned;
+      disposables.push(cloned);
     }
     disposables.push(obj.geometry);
   });
@@ -521,6 +569,8 @@ export async function createRotundaScene(
     floorMesh,
     pickables: placed.map((p) => p.hitMesh),
     floorMarker,
+    activeSpot,
+    activeSpotTarget,
     resize,
     render,
     dispose,

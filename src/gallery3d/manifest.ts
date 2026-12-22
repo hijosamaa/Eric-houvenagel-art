@@ -15,6 +15,12 @@ export interface ManifestBench {
   a1?: number;
 }
 
+export interface ManifestObstacle {
+  x: number;
+  z: number;
+  radius: number;
+}
+
 export interface ManifestRoom {
   id: string;
   name: string;
@@ -53,6 +59,7 @@ export interface RotundaManifest {
   arcs: ManifestArc[];
   rooms: ManifestRoom[];
   benches: ManifestBench[];
+  obstacles?: ManifestObstacle[];
   slots: ManifestSlot[];
   assets: {
     glb: string;
@@ -68,10 +75,12 @@ export interface CameraPose {
   pitch: number;
 }
 
-export const EYE_Y = 1.54;
-const OUTER_CLEARANCE = 0.72;
-const ISLAND_CLEARANCE = 0.56;
-const BENCH_CLEARANCE = 0.48;
+export const EYE_Y = 1.56;
+// Generous safety margins prevent touching or clipping through paintings on either wall
+const OUTER_CLEARANCE = 1.05;
+const ISLAND_CLEARANCE = 1.05;
+const BENCH_CLEARANCE = 0.68;
+const OBSTACLE_CLEARANCE = 0.55;
 
 export async function fetchRotundaManifest(): Promise<RotundaManifest> {
   const res = await fetch(withBase('models/rotunda-manifest.json'));
@@ -94,11 +103,10 @@ export function lerpAngle(a: number, b: number, t: number): number {
 
 /**
  * Computes distance from point (x, z) to an inner curved island arc in Three.js Y-up space.
- * Note: Blender angle theta corresponds to Three.js (x = r cos(theta), z = -r sin(theta)).
+ * Blender angle theta maps to Three.js (x = r cos(theta), z = -r sin(theta)).
  */
 function closestPointOnArcXZ(x: number, z: number, arc: ManifestArc, rMid: number): [number, number] {
   const theta = Math.atan2(-z, x);
-  // Map theta into the arc's periodic interval
   let bestT = arc.a0;
   let minDiff = Infinity;
   const checkAngle = (a: number) => {
@@ -108,7 +116,6 @@ function closestPointOnArcXZ(x: number, z: number, arc: ManifestArc, rMid: numbe
       bestT = a;
     }
   };
-  // Check whether theta lies directly within [a0, a1]
   const span = arc.a1 - arc.a0;
   const delta = ((theta - arc.a0) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
   if (delta <= span) {
@@ -121,8 +128,8 @@ function closestPointOnArcXZ(x: number, z: number, arc: ManifestArc, rMid: numbe
 }
 
 /**
- * Keeps camera position safely inside the circular gallery, outside the curved island arcs,
- * and outside sculptural benches.
+ * Keeps camera safely inside the circular gallery, generously clear of the inner island walls
+ * (impossible to clip into paintings or see their backs), benches, planters, and central plinth.
  */
 export function resolveCollision(x: number, z: number, manifest: RotundaManifest): [number, number] {
   let px = x;
@@ -150,7 +157,6 @@ export function resolveCollision(x: number, z: number, manifest: RotundaManifest
           px = cx + (dx / d) * minDist;
           pz = cz + (dz / d) * minDist;
         } else {
-          // Push radially outward
           const cr = Math.hypot(cx, cz) || 1;
           px = cx + (cx / cr) * minDist;
           pz = cz + (cz / cr) * minDist;
@@ -185,6 +191,20 @@ export function resolveCollision(x: number, z: number, manifest: RotundaManifest
     }
   }
 
+  // 4) Planters & central plinth circular obstacles
+  if (manifest.obstacles) {
+    for (const obs of manifest.obstacles) {
+      const dx = px - obs.x;
+      const dz = pz - obs.z;
+      const d = Math.hypot(dx, dz);
+      const minD = obs.radius + OBSTACLE_CLEARANCE;
+      if (d < minD && d > 1e-4) {
+        px = obs.x + (dx / d) * minD;
+        pz = obs.z + (dz / d) * minD;
+      }
+    }
+  }
+
   return [px, pz];
 }
 
@@ -195,7 +215,7 @@ export function isPointWalkable(x: number, z: number, manifest: RotundaManifest)
 
 /**
  * Computes the ideal museum-reading pose squarely facing an artwork slot.
- * Automatically adjusts distance for narrow portrait mobile vs wide desktop screens.
+ * Generous distance shows floor parquet, curved alabaster wall, ceiling lighting track, and cove.
  */
 export function slotFocusPose(
   slot: ManifestSlot,
@@ -209,14 +229,13 @@ export function slotFocusPose(
   const hFov = 2 * Math.atan(Math.tan(vFov * 0.5) * Math.max(0.45, aspect));
 
   const isPortrait = aspect < 0.85;
-  const fillV = isPortrait ? 0.32 : 0.31;
-  const fillH = isPortrait ? 0.58 : 0.42;
+  const fillV = isPortrait ? 0.30 : 0.30;
+  const fillH = isPortrait ? 0.56 : 0.40;
   const dVert = displayHeight / (2 * Math.tan(vFov * 0.5) * fillV);
   const dHorz = displayWidth / (2 * Math.tan(hFov * 0.5) * fillH);
 
-  // Use generous gallery distance showing floor, curve, and daylight cove
-  const maxDist = Math.max(2.6, manifest.walkwayWidth - 0.65);
-  const minDist = isPortrait ? 2.5 : 2.85;
+  const maxDist = Math.max(3.0, manifest.walkwayWidth - 1.15);
+  const minDist = isPortrait ? 2.75 : 3.15;
   const dist = Math.max(minDist, Math.min(maxDist, Math.max(dVert, dHorz)));
 
   const [px, py, pz] = slot.position;
@@ -228,11 +247,11 @@ export function slotFocusPose(
 
   // Three.js camera looks along (-sin(yaw), 0, -cos(yaw)); match -normal
   const yaw = Math.atan2(nx, nz);
-  return { x: cx, y: py || EYE_Y, z: cz, yaw, pitch: -0.015 };
+  return { x: cx, y: py || EYE_Y, z: cz, yaw, pitch: -0.02 };
 }
 
 /**
- * Calm opening overview pose facing toward the first artwork with the smooth curve and central island visible.
+ * Calm architectural opening pose revealing the smooth curve, warm oak parquet, olive trees, and island portal.
  */
 export function buildArrivalPose(
   targetSlot: ManifestSlot,
@@ -243,22 +262,36 @@ export function buildArrivalPose(
   displayHeight = targetSlot.height,
 ): CameraPose {
   const focus = slotFocusPose(targetSlot, manifest, fovDeg, aspect, displayWidth, displayHeight);
-  // Step slightly back along the ring curve for a calm architectural establishing shot
-  const rMid = manifest.rInner + manifest.walkwayWidth * 0.54;
+  const rMid = manifest.rInner + manifest.walkwayWidth * 0.52;
   const curTheta = Math.atan2(-focus.z, focus.x);
-  const offsetTheta = curTheta - 0.34;
+  const offsetTheta = curTheta - 0.36;
   let x = rMid * Math.cos(offsetTheta);
   let z = -rMid * Math.sin(offsetTheta);
   [x, z] = resolveCollision(x, z, manifest);
   const dx = targetSlot.position[0] - x;
   const dz = targetSlot.position[2] - z;
   const yaw = Math.atan2(-dx, -dz);
-  return { x, y: EYE_Y + 0.04, z, yaw, pitch: -0.02 };
+  return { x, y: EYE_Y + 0.04, z, yaw, pitch: -0.03 };
 }
 
 /**
- * Evaluates a smooth circular-arc camera interpolation that naturally glides around the ring
- * walkway without ever clipping straight through the central curved island walls.
+ * Distance-scaled promenade duration:
+ *   neighbor artwork (<= 0.7 rad) -> ~1.25 s
+ *   half-rotunda sweep (pi rad)   -> ~3.6 s
+ */
+export function computeTransitionDurationMs(from: CameraPose, to: CameraPose): number {
+  const thFrom = Math.atan2(-from.z, from.x);
+  const thTo = Math.atan2(-to.z, to.x);
+  const dTheta = Math.abs(normalizeAngle(thTo - thFrom));
+  if (dTheta <= 0.7) return 1250;
+  const t = Math.min(1, (dTheta - 0.7) / (Math.PI - 0.7));
+  return Math.round(1250 + t * 2350);
+}
+
+/**
+ * Smooth circular-arc promenade around the gallery ring.
+ * On longer category transitions (|dTheta| > 0.85 rad), the camera gently turns its gaze
+ * toward the forward tangent of the circular walkway before settling squarely on the target painting.
  */
 export function sampleArcTransition(
   from: CameraPose,
@@ -266,7 +299,7 @@ export function sampleArcTransition(
   t: number,
   manifest: RotundaManifest,
 ): CameraPose {
-  // Smooth ease-in-out cubic
+  // Gentle ease-in-out cubic
   const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
   const rFrom = Math.hypot(from.x, from.z);
@@ -274,25 +307,42 @@ export function sampleArcTransition(
   const thFrom = Math.atan2(-from.z, from.x);
   const thTo = Math.atan2(-to.z, to.x);
   const dTheta = normalizeAngle(thTo - thFrom);
+  const absD = Math.abs(dTheta);
 
-  // If moving across a significant arc around the ring, bow smoothly toward the center of the walkway
-  const rWalkMid = manifest.rInner + manifest.walkwayWidth * 0.56;
-  const bowStrength = Math.min(1, Math.max(0, (Math.abs(dTheta) - 0.35) / 1.1));
+  // Bow gracefully along the middle of the spacious circular walkway (never clips inner island)
+  const rWalkMid = manifest.rInner + manifest.walkwayWidth * 0.54;
+  const bowStrength = Math.min(1, Math.max(0, (absD - 0.32) / 0.85));
   const arcBell = Math.sin(e * Math.PI) * bowStrength;
 
   const rLinear = rFrom + (rTo - rFrom) * e;
-  const r = rLinear + (rWalkMid - rLinear) * arcBell * 0.72;
+  const r = rLinear + (rWalkMid - rLinear) * arcBell * 0.85;
   const theta = thFrom + dTheta * e;
 
   const rawX = r * Math.cos(theta);
   const rawZ = -r * Math.sin(theta);
   const [x, z] = resolveCollision(rawX, rawZ, manifest);
 
+  // Base yaw interpolation
+  const baseYaw = lerpAngle(from.yaw, to.yaw, e);
+  let yaw = baseYaw;
+
+  // Natural promenade gaze: during long sweeps, look gently ahead along the curved walkway
+  if (absD > 0.85) {
+    const dirSign = dTheta >= 0 ? 1 : -1;
+    // Tangent to circle (x = r cos th, z = -r sin th) along dirSign * d(theta)
+    const tx = -Math.sin(theta) * dirSign;
+    const tz = -Math.cos(theta) * dirSign;
+    // Camera looks along (-sin(yaw), -cos(yaw)) => yaw = atan2(-tx, -tz)
+    const tangentYaw = Math.atan2(-tx, -tz);
+    const gazeWeight = Math.pow(Math.sin(e * Math.PI), 0.9) * Math.min(0.88, (absD - 0.85) / 1.15);
+    yaw = lerpAngle(baseYaw, tangentYaw, gazeWeight);
+  }
+
   return {
     x,
     y: from.y + (to.y - from.y) * e,
     z,
-    yaw: lerpAngle(from.yaw, to.yaw, e),
+    yaw,
     pitch: from.pitch + (to.pitch - from.pitch) * e,
   };
 }
