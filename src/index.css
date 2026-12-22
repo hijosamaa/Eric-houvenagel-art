@@ -1,26 +1,26 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #F8F5F0;
-  --color-surface: #EFEBE3;
-  --color-wall: #F7F6F2;
-  --color-ink: #1E1D1B;
-  --color-muted: #5F5A52;
-  --color-line: #DDD6C9;
-  --color-accent: #33566E;
+  --color-bg: #FFFFFF;
+  --color-surface: #F5F5F3;
+  --color-wall: #FFFFFF;
+  --color-ink: #111111;
+  --color-muted: #595956;
+  --color-line: #E6E6E2;
+  --color-accent: #1E425E;
 
-  --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-serif: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
   --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 :root {
-  --bg: #F8F5F0;
-  --surface: #EFEBE3;
-  --wall: #F7F6F2;
-  --ink: #1E1D1B;
-  --muted: #5F5A52;
-  --line: #DDD6C9;
-  --accent: #33566E;
+  --bg: #FFFFFF;
+  --surface: #F5F5F3;
+  --wall: #FFFFFF;
+  --ink: #111111;
+  --muted: #595956;
+  --line: #E6E6E2;
+  --accent: #1E425E;
 }
 
 @layer base {
@@ -42,7 +42,8 @@
 
   h1, h2, h3, h4 {
     font-family: var(--font-serif);
-    font-weight: 400;
+    font-weight: 500;
+    letter-spacing: -0.025em;
   }
 
   :focus-visible {
@@ -51,29 +52,17 @@
   }
 }
 
-/* Subtle tactile archival paper grain overlay (zero external asset) */
-.paper-grain::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  pointer-events: none;
-  opacity: 0.034;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
-  mix-blend-mode: multiply;
-}
-
-/* Soft museum frame shadow reserved strictly for hero & featured canvases */
+/* Crisp gallery shadows giving real depth to paintings against white walls */
 .gallery-frame-shadow {
   box-shadow:
-    0 26px 54px -26px rgba(30, 29, 27, 0.24),
-    0 10px 20px -12px rgba(30, 29, 27, 0.14);
+    0 28px 60px -24px rgba(17, 17, 17, 0.22),
+    0 8px 20px -10px rgba(17, 17, 17, 0.12);
 }
 
-.gallery-frame-shadow-sm {
+.plate-artwork-shadow {
   box-shadow:
-    0 18px 36px -18px rgba(30, 29, 27, 0.26),
-    0 6px 14px -8px rgba(30, 29, 27, 0.16);
+    0 12px 26px -12px rgba(17, 17, 17, 0.24),
+    0 3px 8px -4px rgba(17, 17, 17, 0.12);
 }
 
 /* Slow, serene museum scroll reveal */

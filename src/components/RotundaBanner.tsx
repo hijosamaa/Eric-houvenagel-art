@@ -8,8 +8,8 @@ interface RotundaBannerProps {
 }
 
 /**
- * Editorial architectural interlude showcasing the real upgraded 3D Rotunda
- * between the catalogue chapters and the artist biography.
+ * High-contrast dark obsidian architectural interlude showcasing the 3D Rotunda
+ * between the bright white catalogue and the artist biography.
  */
 export function RotundaBanner({ workCount, roomCount, onOpenGallery }: RotundaBannerProps) {
   const { ref, visible } = useReveal<HTMLElement>(0.12);
@@ -19,59 +19,48 @@ export function RotundaBanner({ workCount, roomCount, onOpenGallery }: RotundaBa
       ref={ref}
       id="rotonde"
       aria-label="Aperçu de la galerie virtuelle 3D"
-      className="border-t border-line bg-surface"
+      className="bg-[#141413] text-white"
     >
       <div
-        className={`reveal mx-auto max-w-[1360px] px-6 py-20 sm:px-10 sm:py-28 lg:px-14 ${
+        className={`reveal mx-auto max-w-[1360px] px-6 py-24 sm:px-10 sm:py-32 lg:px-14 ${
           visible ? 'reveal-visible' : ''
         }`}
       >
-        <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-14">
+        <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
           <div className="lg:col-span-7">
             <button
               type="button"
               onClick={onOpenGallery}
               aria-label="Entrer dans la galerie virtuelle 3D"
-              className="group relative block w-full cursor-pointer overflow-hidden border border-line bg-wall text-left"
+              className="group relative block w-full cursor-pointer overflow-hidden border border-white/12 bg-[#1D1D1B] text-left"
             >
-              <div className="gallery-frame-shadow aspect-[16/10] w-full overflow-hidden bg-[#EAE3D7]">
+              <div className="aspect-[16/10] w-full overflow-hidden">
                 <img
                   src={withBase('og/rotonde-preview.webp')}
-                  alt="Vue intérieure de la galerie circulaire virtuelle 3D — parquet chêne clair, oliviers et tableaux encadrés"
+                  alt="Vue intérieure de la galerie circulaire virtuelle 3D — parquet chêne clair, cylindre central, plafond à double niveau et tableaux encadrés"
                   loading="lazy"
                   decoding="async"
-                  className="h-full w-full object-cover transition-transform duration-[1100ms] ease-out group-hover:scale-[1.035]"
+                  className="h-full w-full object-cover transition-transform duration-[1100ms] ease-out group-hover:scale-[1.03]"
                 />
               </div>
-              <span className="pointer-events-none absolute bottom-4 right-4 inline-flex min-h-[38px] items-center gap-2 border border-line bg-bg/92 px-3.5 text-[12.5px] uppercase tracking-[0.14em] text-ink backdrop-blur-sm transition-colors group-hover:border-ink group-hover:text-accent">
-                Visite 3D interactive →
-              </span>
             </button>
           </div>
 
           <div className="lg:col-span-5">
-            <p className="text-[12.5px] uppercase tracking-[0.2em] text-muted">
-              Galerie virtuelle · Lumière du jour
+            <p className="text-[12px] font-medium uppercase tracking-[0.18em] text-white/60">
+              Galerie virtuelle 3D
             </p>
-            <h2 className="mt-4 font-serif text-[clamp(2.2rem,4vw,3.35rem)] leading-[1.06] tracking-[-0.015em] text-ink">
-              Déambuler au cœur des œuvres
+            <h2 className="mt-4 font-serif text-[clamp(2rem,3.6vw,3rem)] font-medium leading-[1.06] tracking-[-0.03em] text-white">
+              Visiter l’exposition à échelle réelle
             </h2>
-            <p className="mt-5 max-w-[40ch] text-[15px] leading-[1.75] text-muted">
-              Une rotonde lumineuse où les {workCount} tableaux répartis en {roomCount} séries se découvrent à hauteur de regard, autour d’un jardin d’oliviers et d’une bibliothèque de monographies.
+            <p className="mt-5 max-w-[38ch] text-[15.5px] leading-[1.7] text-white/72">
+              Parcourez les {workCount} œuvres réparties en {roomCount} séries dans une rotonde lumineuse, sur ordinateur comme sur mobile.
             </p>
-
-            <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line/80 pt-5 text-[13px] text-muted">
-              <span>{workCount} œuvres accrochées</span>
-              <span aria-hidden="true" className="text-line">·</span>
-              <span>PC &amp; mobile</span>
-              <span aria-hidden="true" className="text-line">·</span>
-              <span>Navigation guidée ou libre</span>
-            </div>
 
             <button
               type="button"
               onClick={onOpenGallery}
-              className="mt-8 inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2.5 bg-ink px-7 text-[14px] font-medium tracking-[0.02em] text-bg transition-colors duration-300 hover:bg-accent"
+              className="mt-8 inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2.5 bg-white px-7 text-[14px] font-medium text-[#111111] transition-colors duration-200 hover:bg-[#E6E6E2]"
             >
               <span>Entrer dans la galerie 3D</span>
               <span aria-hidden="true">→</span>
