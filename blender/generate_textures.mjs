@@ -147,30 +147,27 @@ function samplePeriodic(buf, size, fx, fy) {
   return top * (1 - ty) + bot * ty;
 }
 
-// 2) Pale Bleached Matte European Light-Oak Parquet (photorealistic wide staggered planks)
+// 2) Warm Natural Oiled European Oak Parquet (sleek long museum planks, harmonious tones)
 async function buildParquet() {
   const size = 1024;
-  const planksY = 8; // 8 planks per 2.2m => ~27.5cm wide boards
-  const planksX = 2;
+  const planksY = 12; // 12 planks per 3.2m => ~26.5cm wide boards
+  const planksX = 2; // ~1.60m board length
   const plankH = size / planksY;
   const plankW = size / planksX;
   const rng = mulberry32(420);
 
   const plankMeta = [];
   for (let r = 0; r < planksY; r++) {
-    const offX = ((r * 0.41 + (r % 2) * 0.5) % 1) * size;
+    const offX = ((r * 0.37 + (r % 2) * 0.5) % 1) * size;
     const cols = [];
     for (let c = 0; c < planksX; c++) {
       cols.push({
-        tone: 0.94 + rng() * 0.11,
-        warm: (rng() - 0.45) * 0.55,
+        tone: 0.945 + rng() * 0.095,
+        warm: (rng() - 0.5) * 0.45,
         sx: rng() * size,
         sy: rng() * size,
         cathedralY: (rng() - 0.5) * plankH * 1.4,
         cathedralScale: 0.35 + rng() * 0.65,
-        knotX: rng() > 0.72 ? (0.18 + rng() * 0.64) * plankW : -1,
-        knotY: (0.25 + rng() * 0.5) * plankH,
-        knotR: 4 + rng() * 6,
       });
     }
     plankMeta.push({ offX, cols });
@@ -187,7 +184,7 @@ async function buildParquet() {
   const height = new Float32Array(size * size);
 
   for (let y = 0; y < size; y++) {
-    const row = Math.floor(y / plankH);
+    const row = Math.floor(y / plankH) % planksY;
     const lyPx = y - row * plankH;
     const lyNorm = lyPx / plankH;
     const edgeY = Math.min(lyPx, plankH - lyPx);
@@ -200,64 +197,59 @@ async function buildParquet() {
       const edgeX = Math.min(lxPx, plankW - lxPx);
       const p = plankMeta[row].cols[col];
 
-      // Domain-warped organic wood growth rings (very subtle European oak)
-      const warp = samplePeriodic(macro, size, (lxPx + p.sx) * 0.45, (lyPx + p.sy) * 1.1) - 0.5;
-      const fineWarp = samplePeriodic(medium, size, (lxPx + p.sx) * 1.2, (lyPx + p.sy) * 2.5) - 0.5;
+      // Domain-warped organic wood growth rings (subtle natural European oak)
+      const warp = samplePeriodic(macro, size, (lxPx + p.sx) * 0.42, (lyPx + p.sy) * 1.15) - 0.5;
+      const fineWarp = samplePeriodic(medium, size, (lxPx + p.sx) * 1.1, (lyPx + p.sy) * 2.6) - 0.5;
 
-      // Very stretched horizontal wood fibers (20:1 aspect ratio)
-      const streakA = samplePeriodic(medium, size, (lxPx + p.sx) * 0.14, (lyPx + p.sy) * 3.8);
-      const streakB = samplePeriodic(microFibers, size, (lxPx + p.sx) * 0.08, (lyPx + p.sy) * 6.5);
-      const pore = samplePeriodic(finePores, size, (lxPx + p.sx) * 0.35, (lyPx + p.sy) * 2.2);
+      // Stretched horizontal wood fibers
+      const streakA = samplePeriodic(medium, size, (lxPx + p.sx) * 0.14, (lyPx + p.sy) * 4.2);
+      const streakB = samplePeriodic(microFibers, size, (lxPx + p.sx) * 0.08, (lyPx + p.sy) * 7.0);
+      const pore = samplePeriodic(finePores, size, (lxPx + p.sx) * 0.35, (lyPx + p.sy) * 2.4);
 
       // Gentle cathedral arc distortion near plank center
       const dxC = (lxPx - plankW * 0.5) / plankW;
       const dyC = (lyPx - plankH * 0.5 - p.cathedralY) / plankH;
-      const ringDist = Math.sqrt(dyC * dyC * 16.0 + dxC * dxC * 0.35 * p.cathedralScale) + warp * 0.38 + fineWarp * 0.09;
-      const ringFrac = ringDist * 5.2 - Math.floor(ringDist * 5.2);
-      // Soft latewood/earlywood transition (sharp-ish dark side, broad pale side)
+      const ringDist = Math.sqrt(dyC * dyC * 15.0 + dxC * dxC * 0.35 * p.cathedralScale) + warp * 0.36 + fineWarp * 0.08;
+      const ringFrac = ringDist * 5.0 - Math.floor(ringDist * 5.0);
       const ring = Math.pow(Math.sin(ringFrac * Math.PI), 0.65);
 
-      // Premier-grade museum oak (no dark knot spots)
-      const knotDark = 1.0;
+      // Subtle dark oak pore flecks
+      const poreMark = pore < 0.16 ? 0.94 : 1.0;
 
-      // Very fine dark oak pore flecks
-      const poreMark = pore < 0.16 ? 0.935 : 1.0;
-
-      // Combine subtly for warm luminous natural European oak
+      // Combine subtly for warm authentic oiled European oak
       const grainShade =
         p.tone *
-        (0.88 + ring * 0.08 + streakA * 0.065 + streakB * 0.035) *
-        poreMark *
-        knotDark;
+        (0.89 + ring * 0.075 + streakA * 0.06 + streakB * 0.03) *
+        poreMark;
 
-      // Subtle bevelled hairline plank seam
-      const seamY = edgeY < 1.5 ? edgeY / 1.5 : 1.0;
-      const seamX = edgeX < 1.3 ? edgeX / 1.3 : 1.0;
+      // Very fine, soft micro-bevelled plank seams (no harsh black lines)
+      const seamY = edgeY < 1.2 ? edgeY / 1.2 : 1.0;
+      const seamX = edgeX < 1.1 ? edgeX / 1.1 : 1.0;
       const seam = Math.min(seamY, seamX);
-      const seamDark = 0.74 + seam * 0.26;
+      const seamDark = 0.84 + seam * 0.16;
 
-      // Slightly darker edge vignette inside plank for tactile realism
-      const plankCrown = 0.98 + 0.02 * Math.sin(lyNorm * Math.PI);
+      // Subtle tonal crown inside each board
+      const plankCrown = 0.985 + 0.015 * Math.sin(lyNorm * Math.PI);
 
-      // Warm luminous natural European oak (#DFD0BA mean — inviting contrast against alabaster walls)
-      const rCol = (224 + p.warm * 12) * grainShade * seamDark * plankCrown;
-      const gCol = (206 + p.warm * 8) * grainShade * seamDark * plankCrown;
-      const bCol = (182 - p.warm * 6) * grainShade * seamDark * plankCrown;
+      // Warm natural oiled European oak (#BC9A72 mean — rich architectural warmth against sunlit white walls)
+      const rCol = (192 + p.warm * 10) * grainShade * seamDark * plankCrown;
+      const gCol = (158 + p.warm * 7) * grainShade * seamDark * plankCrown;
+      const bCol = (118 - p.warm * 4) * grainShade * seamDark * plankCrown;
 
       const idx = (y * size + x) * 3;
       albedo[idx] = clampByte(rCol);
       albedo[idx + 1] = clampByte(gCol);
       albedo[idx + 2] = clampByte(bCol);
 
-      height[y * size + x] = seam * 0.72 + streakA * 0.14 + (poreMark < 1 ? -0.14 : 0.08) + ring * 0.06;
-      const rVal = seam < 0.75 ? 0.86 : poreMark < 1 ? 0.72 : 0.48 + (1 - ring) * 0.08 + (1 - streakA) * 0.06;
+      height[y * size + x] = seam * 0.72 + streakA * 0.14 + (poreMark < 1 ? -0.12 : 0.08) + ring * 0.06;
+      const rVal = seam < 0.75 ? 0.80 : poreMark < 1 ? 0.64 : 0.42 + (1 - ring) * 0.08 + (1 - streakA) * 0.06;
       rough[y * size + x] = clampByte(rVal * 255);
     }
   }
 
   await saveRGB('floor_albedo.png', albedo, size);
   await saveGray('floor_roughness.png', rough, size);
-  await saveRGB('floor_normal.png', heightToNormal(height, size, 2.1), size);
+  await saveRGB('floor_normal.png', heightToNormal(height, size, 1.85), size);
   console.log('[textures] floor_albedo/roughness/normal ready');
 }
 

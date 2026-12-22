@@ -47,6 +47,7 @@ export interface ManifestOliveAnchor {
   pos: [number, number, number];
   radius: number;
   tree: number;
+  scale?: number;
 }
 
 export interface RotundaManifest {

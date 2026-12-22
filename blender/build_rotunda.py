@@ -172,7 +172,7 @@ def compute_layout(rooms, works):
             r_mount = r_outer - wall_cleat_offset
             pos = [r_mount * math.cos(a), r_mount * math.sin(a), eye_center_z]
             r_spot = r_outer - 1.48
-            spot_pos = [r_spot * math.cos(a), r_spot * math.sin(a), ceiling_h - 0.16]
+            spot_pos = [r_spot * math.cos(a), r_spot * math.sin(a), ceiling_h - 0.04]
             outer_slots.append({
                 "surface": "outer",
                 "workId": w["id"],
@@ -198,7 +198,7 @@ def compute_layout(rooms, works):
             r_mount = r_inner + wall_cleat_offset
             pos = [r_mount * math.cos(a), r_mount * math.sin(a), eye_center_z]
             r_spot = r_inner + 1.48
-            spot_pos = [r_spot * math.cos(a), r_spot * math.sin(a), ceiling_h - 0.16]
+            spot_pos = [r_spot * math.cos(a), r_spot * math.sin(a), ceiling_h - 0.04]
             inner_slots.append({
                 "surface": "inner",
                 "workId": w["id"],
@@ -244,29 +244,39 @@ def compute_layout(rooms, works):
         reveal_angles.append(round(cur_last + diff * 0.5, 5))
 
     # Furnishings cleanly tucked along 45° diagonals hugging the solid central drum
-    # (never blocking inner paintings at 90°/0°/-90°/-180° and leaving >4m clear promenade!)
     b_rad = r_inner + 1.35
     benches = [
         {"type": "curved", "radius": b_rad, "a0": -math.pi * 0.25 - 0.20, "a1": -math.pi * 0.25 + 0.20, "depth": 0.58},
         {"type": "curved", "radius": b_rad, "a0": math.pi * 0.75 - 0.20, "a1": math.pi * 0.75 + 0.20, "depth": 0.58},
     ]
 
-    # Low travertine plinth with open monograph + stacked books beside Bench 1
-    pl_a = -math.pi * 0.25 + 0.34
-    pl_r = r_inner + 1.25
-    plinth = {"x": pl_r * math.cos(pl_a), "y": pl_r * math.sin(pl_a), "size": 0.72, "height": 0.56}
-
-    # Cylindrical travertine side pedestal with matte ceramic vessels beside Bench 2
-    sp_a = math.pi * 0.75 + 0.34
-    sp_r = r_inner + 1.25
-    side_plinth = {"x": sp_r * math.cos(sp_a), "y": sp_r * math.sin(sp_a), "radius": 0.23, "height": 0.68}
-
-    # Two travertine planters with realistic olive trees flanking the other two 45° diagonals
-    pr = r_inner + 0.76
+    # One slender travertine olive planter near the central drum for organic rhythm
+    pr = r_inner + 0.78
     planters = [
-        {"x": pr * math.cos(math.pi * 0.25), "y": pr * math.sin(math.pi * 0.25), "radius": 0.38, "height": 0.68, "seed": 1},
-        {"x": pr * math.cos(-math.pi * 0.75), "y": pr * math.sin(-math.pi * 0.75), "radius": 0.38, "height": 0.68, "seed": 2},
+        {"x": pr * math.cos(math.pi * 0.25), "y": pr * math.sin(math.pi * 0.25), "radius": 0.36, "height": 0.66, "seed": 3},
     ]
+
+    # 4 natural botanical & sculptural separators between series along the outer wall
+    # (replaces harsh vertical black lines!)
+    r_sep = r_outer - 0.76
+    sep_specs = [
+        ("olive", 0.40, 0.72, 1),
+        ("ceramics", 0.28, 0.78, 10),
+        ("olive", 0.40, 0.72, 2),
+        ("books", 0.68, 0.62, 11),
+    ]
+    category_separators = []
+    for idx_s, ang in enumerate(reveal_angles):
+        stype, rad_or_size, height_s, seed_s = sep_specs[idx_s % len(sep_specs)]
+        category_separators.append({
+            "type": stype,
+            "angle": ang,
+            "x": r_sep * math.cos(ang),
+            "y": r_sep * math.sin(ang),
+            "size": rad_or_size,
+            "height": height_s,
+            "seed": seed_s,
+        })
 
     return {
         "count": n,
@@ -287,12 +297,13 @@ def compute_layout(rooms, works):
         "shadowGapD": shadow_gap_d,
         "arcs": [],
         "revealAngles": reveal_angles,
+        "categorySeparators": category_separators,
         "outerSlots": outer_slots,
         "innerSlots": inner_slots,
         "rooms": room_meta,
         "benches": benches,
-        "plinth": plinth,
-        "sidePlinth": side_plinth,
+        "plinth": None,
+        "sidePlinth": None,
         "planters": planters,
     }
 
@@ -428,18 +439,17 @@ def finalize_bmesh(name, bm, mat, smooth=True):
     return obj
 
 
-def build_outer_wall(layout, mat_wall, mat_gap):
+def build_outer_wall(layout, mat_wall, mat_skirting):
+    """Smooth continuous alabaster outer wall with natural chamfered plaster skirting (no dark stripes or vertical bars)."""
     r_out = layout["rOuter"]
     h = layout["ceilingH"]
     h_top = h + layout["coveRise"]
-    gap_h = layout["shadowGapH"]
-    gap_d = layout["shadowGapD"]
     segs = 192
 
-    # Main smooth alabaster outer cylinder (inward facing normals)
+    # Continuous smooth plaster cylinder straight to z=0.0 (zero dark floor gap!)
     bm = bmesh.new()
     rings = []
-    for z in [gap_h, h_top]:
+    for z in [0.0, h_top]:
         ring = []
         for i in range(segs):
             a = (i / segs) * 2.0 * math.pi
@@ -451,69 +461,23 @@ def build_outer_wall(layout, mat_wall, mat_gap):
     add_cylindrical_uv(bm, r_out, tile_m=2.6)
     outer_obj = finalize_bmesh("OuterWall", bm, mat_wall, smooth=True)
 
-    # Bottom recessed shadow-gap baseboard + upper cornice reveal ring (breaks vertical flatness!)
-    bm_g = bmesh.new()
-    r_back = r_out + gap_d
-    g0 = [bm_g.verts.new((r_back * math.cos((i / segs) * 2 * math.pi), r_back * math.sin((i / segs) * 2 * math.pi), 0.0)) for i in range(segs)]
-    g1 = [bm_g.verts.new((r_back * math.cos((i / segs) * 2 * math.pi), r_back * math.sin((i / segs) * 2 * math.pi), gap_h)) for i in range(segs)]
-    g2 = [bm_g.verts.new((r_out * math.cos((i / segs) * 2 * math.pi), r_out * math.sin((i / segs) * 2 * math.pi), gap_h)) for i in range(segs)]
+    # Low-profile warm alabaster plaster skirting (h=0.085m, projects 0.015m with crisp 45° chamfer)
+    bm_sk = bmesh.new()
+    r_face = r_out - 0.015
+    s0 = [bm_sk.verts.new((r_face * math.cos((i / segs) * 2 * math.pi), r_face * math.sin((i / segs) * 2 * math.pi), 0.0)) for i in range(segs)]
+    s1 = [bm_sk.verts.new((r_face * math.cos((i / segs) * 2 * math.pi), r_face * math.sin((i / segs) * 2 * math.pi), 0.072)) for i in range(segs)]
+    s2 = [bm_sk.verts.new((r_out * math.cos((i / segs) * 2 * math.pi), r_out * math.sin((i / segs) * 2 * math.pi), 0.085)) for i in range(segs)]
     for i in range(segs):
         j = (i + 1) % segs
-        bm_g.faces.new((g0[j], g0[i], g1[i], g1[j]))
-        bm_g.faces.new((g1[j], g1[i], g2[i], g2[j]))
-
-    # Subtle upper horizontal shadow-reveal band at z = h - 0.28
-    z_rev0 = h - 0.296
-    z_rev1 = h - 0.264
-    r_rev = r_out - 0.008
-    rv0 = [bm_g.verts.new((r_rev * math.cos((i / segs) * 2 * math.pi), r_rev * math.sin((i / segs) * 2 * math.pi), z_rev0)) for i in range(segs)]
-    rv1 = [bm_g.verts.new((r_rev * math.cos((i / segs) * 2 * math.pi), r_rev * math.sin((i / segs) * 2 * math.pi), z_rev1)) for i in range(segs)]
-    for i in range(segs):
-        j = (i + 1) % segs
-        bm_g.faces.new((rv0[j], rv0[i], rv1[i], rv1[j]))
-
-    add_cylindrical_uv(bm_g, r_back, tile_m=2.0)
-    gap_obj = finalize_bmesh("OuterBaseboard", bm_g, mat_gap, smooth=True)
-
-    # 4 crisp vertical architectural reveal joints separating series quadrants
-    bm_rv = bmesh.new()
-    bm_mold = bmesh.new()
-    rev_h = z_rev0 - gap_h
-    rev_z_mid = gap_h + rev_h * 0.5
-    for ang in layout.get("revealAngles", []):
-        nx, ny = -math.cos(ang), -math.sin(ang)
-        rot_z = math.atan2(ny, nx) - math.pi * 0.5
-        # Dark recessed center joint channel
-        m_ch = (
-            Matrix.Translation(((r_out - 0.005) * math.cos(ang), (r_out - 0.005) * math.sin(ang), rev_z_mid))
-            @ Euler((0, 0, rot_z)).to_matrix().to_4x4()
-            @ Matrix.Diagonal((0.036, 0.012, rev_h, 1.0))
-        )
-        bmesh.ops.create_cube(bm_rv, size=1.0, matrix=m_ch)
-        # Flanking subtle plaster chamfer pilasters (relief depth catches soft light!)
-        tx, ty = -ny, nx
-        for side in (-1.0, 1.0):
-            off_t = side * 0.044
-            m_m = (
-                Matrix.Translation((
-                    (r_out - 0.010) * math.cos(ang) + tx * off_t,
-                    (r_out - 0.010) * math.sin(ang) + ty * off_t,
-                    rev_z_mid,
-                ))
-                @ Euler((0, 0, rot_z)).to_matrix().to_4x4()
-                @ Matrix.Diagonal((0.048, 0.022, rev_h, 1.0))
-            )
-            bmesh.ops.create_cube(bm_mold, size=1.0, matrix=m_m)
-
-    add_box_uv(bm_rv, 0.8, 0.8)
-    add_box_uv(bm_mold, 0.5, 0.5)
-    rev_obj = finalize_bmesh("WallReveals", bm_rv, mat_gap, smooth=False)
-    mold_obj = finalize_bmesh("WallMoldings", bm_mold, mat_wall, smooth=False)
-    return outer_obj, gap_obj, rev_obj, mold_obj
+        bm_sk.faces.new((s0[j], s0[i], s1[i], s1[j]))
+        bm_sk.faces.new((s1[j], s1[i], s2[i], s2[j]))
+    add_cylindrical_uv(bm_sk, r_face, tile_m=2.4)
+    skirt_obj = finalize_bmesh("OuterSkirting", bm_sk, mat_skirting, smooth=True)
+    return outer_obj, skirt_obj
 
 
 def build_floor(layout, mat_floor):
-    r = layout["rOuter"] + layout["shadowGapD"] + 0.08
+    r = layout["rOuter"] + 0.08
     segs = 144
     bm = bmesh.new()
     center = bm.verts.new((0.0, 0.0, 0.0))
@@ -524,7 +488,7 @@ def build_floor(layout, mat_floor):
     uv_layer = bm.loops.layers.uv.verify()
     for f in bm.faces:
         for l in f.loops:
-            l[uv_layer].uv = (l.vert.co.x / 2.4, l.vert.co.y / 2.4)
+            l[uv_layer].uv = (l.vert.co.x / 3.2, l.vert.co.y / 3.2)
     return finalize_bmesh("Floor", bm, mat_floor, smooth=False)
 
 
@@ -645,18 +609,16 @@ def extrude_closed_loop(name, pts_2d, z0, z1, mat, cap_top=True, cap_bottom=Fals
     return obj
 
 
-def build_central_drum(layout, mat_wall, mat_gap):
+def build_central_drum(layout, mat_wall, mat_skirting):
     """Solid closed cylindrical museum drum anchoring the center of the wide circular gallery."""
     r_in = layout["rInner"]
     h = layout["ceilingH"]
     h_top = h + layout["coveRise"]
-    gap_h = layout["shadowGapH"]
-    gap_d = layout["shadowGapD"]
     segs = 144
 
-    # Smooth alabaster central drum rising cleanly into the inner skylight cove (outward normals)
+    # Continuous smooth alabaster central drum from floor z=0.0 straight into the inner skylight cove
     bm = bmesh.new()
-    r0 = [bm.verts.new((r_in * math.cos((i / segs) * 2 * math.pi), r_in * math.sin((i / segs) * 2 * math.pi), gap_h)) for i in range(segs)]
+    r0 = [bm.verts.new((r_in * math.cos((i / segs) * 2 * math.pi), r_in * math.sin((i / segs) * 2 * math.pi), 0.0)) for i in range(segs)]
     r1 = [bm.verts.new((r_in * math.cos((i / segs) * 2 * math.pi), r_in * math.sin((i / segs) * 2 * math.pi), h_top)) for i in range(segs)]
     for i in range(segs):
         j = (i + 1) % segs
@@ -664,29 +626,19 @@ def build_central_drum(layout, mat_wall, mat_gap):
     add_cylindrical_uv(bm, r_in, tile_m=2.6)
     drum_obj = finalize_bmesh("CentralDrum", bm, mat_wall, smooth=True)
 
-    # Recessed shadow-gap baseboard + matching upper horizontal reveal band at z = h - 0.28
-    bm_g = bmesh.new()
-    r_b = r_in - gap_d
-    g0 = [bm_g.verts.new((r_b * math.cos((i / segs) * 2 * math.pi), r_b * math.sin((i / segs) * 2 * math.pi), 0.0)) for i in range(segs)]
-    g1 = [bm_g.verts.new((r_b * math.cos((i / segs) * 2 * math.pi), r_b * math.sin((i / segs) * 2 * math.pi), gap_h)) for i in range(segs)]
-    g2 = [bm_g.verts.new((r_in * math.cos((i / segs) * 2 * math.pi), r_in * math.sin((i / segs) * 2 * math.pi), gap_h)) for i in range(segs)]
+    # Matching low-profile warm alabaster plaster skirting (h=0.085m, projects outward 0.015m with 45° chamfer)
+    bm_sk = bmesh.new()
+    r_face = r_in + 0.015
+    s0 = [bm_sk.verts.new((r_face * math.cos((i / segs) * 2 * math.pi), r_face * math.sin((i / segs) * 2 * math.pi), 0.0)) for i in range(segs)]
+    s1 = [bm_sk.verts.new((r_face * math.cos((i / segs) * 2 * math.pi), r_face * math.sin((i / segs) * 2 * math.pi), 0.072)) for i in range(segs)]
+    s2 = [bm_sk.verts.new((r_in * math.cos((i / segs) * 2 * math.pi), r_in * math.sin((i / segs) * 2 * math.pi), 0.085)) for i in range(segs)]
     for i in range(segs):
         j = (i + 1) % segs
-        bm_g.faces.new((g0[i], g0[j], g1[j], g1[i]))
-        bm_g.faces.new((g1[i], g1[j], g2[j], g2[i]))
-
-    z_rev0 = h - 0.296
-    z_rev1 = h - 0.264
-    r_rev = r_in + 0.008
-    rv0 = [bm_g.verts.new((r_rev * math.cos((i / segs) * 2 * math.pi), r_rev * math.sin((i / segs) * 2 * math.pi), z_rev0)) for i in range(segs)]
-    rv1 = [bm_g.verts.new((r_rev * math.cos((i / segs) * 2 * math.pi), r_rev * math.sin((i / segs) * 2 * math.pi), z_rev1)) for i in range(segs)]
-    for i in range(segs):
-        j = (i + 1) % segs
-        bm_g.faces.new((rv0[i], rv0[j], rv1[j], rv1[i]))
-
-    add_cylindrical_uv(bm_g, r_in, tile_m=2.0)
-    base_obj = finalize_bmesh("CentralBaseboard", bm_g, mat_gap, smooth=True)
-    return [drum_obj, base_obj]
+        bm_sk.faces.new((s0[i], s0[j], s1[j], s1[i]))
+        bm_sk.faces.new((s1[i], s1[j], s2[j], s2[i]))
+    add_cylindrical_uv(bm_sk, r_face, tile_m=2.4)
+    skirt_obj = finalize_bmesh("CentralSkirting", bm_sk, mat_skirting, smooth=True)
+    return [drum_obj, skirt_obj]
 
 
 def build_bench_straight(name, b, mat_oak, mat_linen):
@@ -752,64 +704,16 @@ def build_benches(layout, mat_oak, mat_linen):
     return objs
 
 
-def build_track_and_spots(layout, mat_bronze, mat_spot_lens):
-    """Suspended architectural circular lighting tracks with hanger rods, coffer trim rings,
-    detailed museum spotlight canisters, and warm glowing optical lenses."""
+def build_recessed_spots(layout, mat_spot_white, mat_spot_lens):
+    """Discreet flush/semi-recessed matte alabaster-white architectural spotlights aimed at each artwork
+    (no black double ceiling track rails, no hanger rods, no dark coffer trim rings)."""
     objs = []
     h = layout["ceilingH"]
     r_ceil = layout["rCeil"]
     r_ceil_in = layout["rCeilIn"]
     r_mid = (r_ceil_in + r_ceil) * 0.5
-    coffer_half = min(1.18, (r_ceil - r_ceil_in) * 0.23)
     coffer_h = h + 0.24
 
-    track_h = 0.036
-    track_w = 0.032
-    drop = 0.055
-    track_z = h - drop - track_h * 0.5
-
-    # Twin suspended circular track rings (outer wall + central drum)
-    ring_radii = [layout["rOuter"] - 1.48]
-    if layout["innerCount"] > 0:
-        ring_radii.append(layout["rInner"] + 1.48)
-
-    bm_t = bmesh.new()
-    segs = 144
-
-    def add_ring(rad, w, th, z_center):
-        r0 = rad - w * 0.5
-        r1 = rad + w * 0.5
-        z0 = z_center - th * 0.5
-        z1 = z_center + th * 0.5
-        v00 = [bm_t.verts.new((r0 * math.cos(i / segs * 2 * math.pi), r0 * math.sin(i / segs * 2 * math.pi), z0)) for i in range(segs)]
-        v10 = [bm_t.verts.new((r1 * math.cos(i / segs * 2 * math.pi), r1 * math.sin(i / segs * 2 * math.pi), z0)) for i in range(segs)]
-        v11 = [bm_t.verts.new((r1 * math.cos(i / segs * 2 * math.pi), r1 * math.sin(i / segs * 2 * math.pi), z1)) for i in range(segs)]
-        v01 = [bm_t.verts.new((r0 * math.cos(i / segs * 2 * math.pi), r0 * math.sin(i / segs * 2 * math.pi), z1)) for i in range(segs)]
-        for i in range(segs):
-            j = (i + 1) % segs
-            bm_t.faces.new((v00[i], v00[j], v10[j], v10[i]))  # bottom
-            bm_t.faces.new((v10[i], v10[j], v11[j], v11[i]))  # outer
-            bm_t.faces.new((v01[i], v01[j], v00[j], v00[i]))  # inner
-            bm_t.faces.new((v01[i], v11[i], v11[j], v01[j]))  # top
-
-    for rad in ring_radii:
-        add_ring(rad, track_w, track_h, track_z)
-        # Slim vertical hanger rods every 30° connecting track cleanly to ceiling soffit
-        for k in range(12):
-            ang = (k / 12.0) * 2.0 * math.pi
-            rx = rad * math.cos(ang)
-            ry = rad * math.sin(ang)
-            m_rod = Matrix.Translation((rx, ry, h - drop * 0.5))
-            bmesh.ops.create_cone(bm_t, cap_ends=True, segments=6, radius1=0.008, radius2=0.008, depth=drop + 0.01, matrix=m_rod)
-
-    # Twin delicate bronze trim bands framing the stepped central ceiling coffer
-    add_ring(r_mid - coffer_half + 0.014, 0.028, 0.022, h + 0.004)
-    add_ring(r_mid + coffer_half - 0.014, 0.028, 0.022, h + 0.004)
-
-    add_box_uv(bm_t, 1.0, 1.0)
-    objs.append(finalize_bmesh("CeilingTrack", bm_t, mat_bronze, smooth=True))
-
-    # Detailed museum spotlights (adapter box, stem, bevelled canister) + separate glowing lens disks
     bm_s = bmesh.new()
     bm_lens = bmesh.new()
 
@@ -821,44 +725,33 @@ def build_track_and_spots(layout, mat_bronze, mat_spot_lens):
         direction = (target - origin).normalized()
         rot_q = direction.to_track_quat("Z", "Y")
         rot_m = rot_q.to_matrix().to_4x4()
+
+        # Subtle flush matte-white ceiling bezel ring seated tightly against ceiling soffit
+        m_bezel = Matrix.Translation((sx, sy, h - 0.008))
+        bmesh.ops.create_cone(bm_s, cap_ends=True, segments=18, radius1=0.068, radius2=0.060, depth=0.016, matrix=m_bezel)
+
+        # Compact angled matte-white directional optical head
         m_can = Matrix.Translation(origin) @ rot_m
+        bmesh.ops.create_cone(bm_s, cap_ends=True, segments=16, radius1=0.032, radius2=0.037, depth=0.088, matrix=m_can)
 
-        # Track adapter box hugging underside of track rail
-        ang_s = math.atan2(sy, sx)
-        m_adp = (
-            Matrix.Translation((sx, sy, track_z - track_h * 0.5 - 0.014))
-            @ Euler((0, 0, ang_s)).to_matrix().to_4x4()
-            @ Matrix.Diagonal((0.038, 0.088, 0.028, 1.0))
-        )
-        bmesh.ops.create_cube(bm_s, size=1.0, matrix=m_adp)
-
-        # Slim mounting stem from adapter down to canister yoke
-        stem_top = track_z - track_h * 0.5 - 0.026
-        stem_len = max(0.03, stem_top - sz)
-        m_stem = Matrix.Translation((sx, sy, sz + stem_len * 0.5))
-        bmesh.ops.create_cone(bm_s, cap_ends=True, segments=8, radius1=0.010, radius2=0.010, depth=stem_len, matrix=m_stem)
-
-        # Sculpted cylindrical canister body + slim front snoot ring
-        bmesh.ops.create_cone(bm_s, cap_ends=True, segments=14, radius1=0.042, radius2=0.048, depth=0.16, matrix=m_can)
-
-        # Emissive warm glass optical lens disk seated at the front opening of the canister
-        lens_pos = origin + direction * 0.081
+        # Warm glowing optical lens seated at the front opening of the directional head
+        lens_pos = origin + direction * 0.045
         m_lens = Matrix.Translation(lens_pos) @ rot_m
-        bmesh.ops.create_cone(bm_lens, cap_ends=True, segments=14, radius1=0.039, radius2=0.039, depth=0.008, matrix=m_lens)
+        bmesh.ops.create_cone(bm_lens, cap_ends=True, segments=16, radius1=0.031, radius2=0.031, depth=0.007, matrix=m_lens)
 
-    # 12 discreet recessed downlight trims + warm glowing lenses inside the raised central coffer
+    # 12 discreet flush matte-white coffer downlight bezels + warm glowing lenses
     for i in range(12):
         ang = (i / 12.0) * 2.0 * math.pi + math.pi / 12.0
         dlx = r_mid * math.cos(ang)
         dly = r_mid * math.sin(ang)
-        m_dl = Matrix.Translation((dlx, dly, coffer_h - 0.008))
-        bmesh.ops.create_cone(bm_s, cap_ends=True, segments=16, radius1=0.068, radius2=0.052, depth=0.018, matrix=m_dl)
-        m_dl_lens = Matrix.Translation((dlx, dly, coffer_h - 0.018))
-        bmesh.ops.create_cone(bm_lens, cap_ends=True, segments=14, radius1=0.042, radius2=0.042, depth=0.006, matrix=m_dl_lens)
+        m_dl = Matrix.Translation((dlx, dly, coffer_h - 0.007))
+        bmesh.ops.create_cone(bm_s, cap_ends=True, segments=18, radius1=0.064, radius2=0.050, depth=0.014, matrix=m_dl)
+        m_dl_lens = Matrix.Translation((dlx, dly, coffer_h - 0.015))
+        bmesh.ops.create_cone(bm_lens, cap_ends=True, segments=16, radius1=0.040, radius2=0.040, depth=0.006, matrix=m_dl_lens)
 
     add_box_uv(bm_s, 1.0, 1.0)
     add_box_uv(bm_lens, 1.0, 1.0)
-    objs.append(finalize_bmesh("SpotTrims", bm_s, mat_bronze, smooth=True))
+    objs.append(finalize_bmesh("SpotTrims", bm_s, mat_spot_white, smooth=True))
     objs.append(finalize_bmesh("SpotLenses", bm_lens, mat_spot_lens, smooth=True))
     return objs
 
@@ -905,223 +798,345 @@ def build_lathe_vessel(name, cx, cy, z0, profile_rz, segs, mat):
     return finalize_bmesh(name, bm, mat, smooth=True)
 
 
-def build_ceramics_and_pedestal(layout, mat_stone, mat_cream, mat_terra):
-    """Low cylindrical travertine side pedestal holding two matte ceramic vessels."""
-    objs = []
-    sp = layout["sidePlinth"]
-    sx, sy, sr, sh = sp["x"], sp["y"], sp["radius"], sp["height"]
+def add_tapered_branch_to_bm(bm_wood, pts, radii, b_segs=8):
+    b_rings = []
+    for pt, rr in zip(pts, radii):
+        ring = []
+        for k in range(b_segs):
+            ang = (k / b_segs) * 2 * math.pi
+            ring.append(bm_wood.verts.new((pt[0] + rr * math.cos(ang), pt[1] + rr * math.sin(ang), pt[2])))
+        b_rings.append(ring)
+    for m in range(len(b_rings) - 1):
+        for k in range(b_segs):
+            kn = (k + 1) % b_segs
+            bm_wood.faces.new((b_rings[m][k], b_rings[m][kn], b_rings[m + 1][kn], b_rings[m + 1][k]))
 
-    # Cylindrical travertine pedestal with crisp chamfered top lip
-    ped_prof = [
-        (sr * 0.98, 0.0),
-        (sr, 0.02),
-        (sr, sh - 0.015),
-        (sr - 0.012, sh),
-        (0.002, sh),
+
+def add_olive_planter_and_tree(name_prefix, px, py, r_max, ph, seed, tree_id, mat_stone, mat_pebbles, mat_bark, bake_objs, stem_objs, olive_anchors, spread_scale=1.0):
+    """Sculptural travertine lathe planter with pale river pebbles & gnarled olive trunk/limbs."""
+    # 1) Graceful curved lathe planter
+    bm_pot = bmesh.new()
+    profile = [
+        (r_max * 0.68, 0.0),
+        (r_max * 0.88, ph * 0.20),
+        (r_max * 1.00, ph * 0.48),
+        (r_max * 0.94, ph * 0.78),
+        (r_max * 0.82, ph * 1.00),
+        (r_max * 0.74, ph * 1.00),
+        (r_max * 0.70, ph * 0.86),
     ]
-    objs.append(build_lathe_vessel("SidePlinth", sx, sy, 0.0, ped_prof, 28, mat_stone))
+    segs = 24
+    rings = []
+    for rad, z in profile:
+        rings.append([
+            bm_pot.verts.new((px + rad * math.cos(i / segs * 2 * math.pi), py + rad * math.sin(i / segs * 2 * math.pi), z))
+            for i in range(segs)
+        ])
+    for k in range(len(rings) - 1):
+        for i in range(segs):
+            j = (i + 1) % segs
+            bm_pot.faces.new((rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]))
+    add_box_uv(bm_pot, 1.1, 1.1)
+    bake_objs.append(finalize_bmesh(f"Planter_{name_prefix}", bm_pot, mat_stone, smooth=True))
 
-    # Tall matte cream stoneware amphora
-    vase_tall = [
-        (0.058, 0.0),
-        (0.088, 0.08),
-        (0.112, 0.19),
-        (0.098, 0.30),
-        (0.048, 0.37),
-        (0.042, 0.43),
-        (0.052, 0.47),
-        (0.044, 0.47),
-        (0.036, 0.42),
-    ]
-    objs.append(build_lathe_vessel("CeramicAmphora", sx - 0.055, sy + 0.03, sh, vase_tall, 24, mat_cream))
-
-    # Smaller soft muted terracotta rounded pot beside it
-    vase_low = [
-        (0.048, 0.0),
-        (0.078, 0.055),
-        (0.088, 0.115),
-        (0.068, 0.175),
-        (0.046, 0.21),
-        (0.054, 0.228),
-        (0.046, 0.228),
-        (0.038, 0.19),
-    ]
-    objs.append(build_lathe_vessel("CeramicVessel", sx + 0.085, sy - 0.055, sh, vase_low, 22, mat_terra))
-    return objs
-
-
-def build_plinth_and_book(layout, mat_stone, mat_book_pages, mat_book_cover, mat_book_sand, mat_book_charcoal):
-    """Low architectural travertine plinth with stacked art monographs & an open book at courtyard center."""
-    objs = []
-    p = layout["plinth"]
-    px, py, sz, ph = p["x"], p["y"], p["size"], p["height"]
-
-    # Plinth body with soft bevel
-    bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    bmesh.ops.scale(bm, vec=(sz, sz, ph), verts=bm.verts)
-    bmesh.ops.translate(bm, vec=(px, py, ph * 0.5), verts=bm.verts)
-    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.010, segments=2, affect="EDGES")
-    add_box_uv(bm, 0.9, 0.9)
-    objs.append(finalize_bmesh("CenterPlinth", bm, mat_stone, smooth=True))
-
-    # Open monograph book slightly forward-left
-    ox, oy = px - 0.05, py + 0.05
-    bw, bd, bh = 0.42, 0.30, 0.014
-    bm_c = bmesh.new()
-    m_c = Matrix.Translation((ox, oy, ph + bh * 0.5)) @ Euler((0, 0, math.radians(14))).to_matrix().to_4x4() @ Matrix.Diagonal((bw, bd, bh, 1.0))
-    bmesh.ops.create_cube(bm_c, size=1.0, matrix=m_c)
-    add_box_uv(bm_c, 2.0, 2.0)
-    objs.append(finalize_bmesh("ArtBookCover", bm_c, mat_book_cover, smooth=False))
-
-    bm_p = bmesh.new()
-    for sx in (-1, 1):
-        tilt = sx * math.radians(-5.5)
+    # 2) Pale gravel mulch mound + organic river pebbles inside pot
+    bm_peb = bmesh.new()
+    bmesh.ops.create_cone(
+        bm_peb,
+        cap_ends=True,
+        segments=20,
+        radius1=r_max * 0.73,
+        radius2=r_max * 0.71,
+        depth=0.05,
+        matrix=Matrix.Translation((px, py, ph * 0.89)),
+    )
+    for pi in range(20):
+        ang = pi * 2.39996 + seed * 0.9
+        pr = r_max * (0.18 + 0.44 * ((pi * 37 % 19) / 19.0))
+        sx_p = 0.032 + 0.024 * ((pi * 13 % 7) / 7.0)
+        sy_p = 0.026 + 0.018 * ((pi * 17 % 7) / 7.0)
+        sz_p = 0.014 + 0.008 * ((pi * 11 % 5) / 5.0)
         m_p = (
-            Matrix.Translation((ox, oy, ph + bh + 0.010))
-            @ Euler((0, 0, math.radians(14))).to_matrix().to_4x4()
-            @ Matrix.Translation((sx * bw * 0.23, 0, 0))
-            @ Euler((0, tilt, 0)).to_matrix().to_4x4()
-            @ Matrix.Diagonal((bw * 0.45, bd - 0.018, 0.014, 1.0))
+            Matrix.Translation((px + pr * math.cos(ang), py + pr * math.sin(ang), ph * 0.925))
+            @ Euler((0.08 * math.sin(pi), 0.08 * math.cos(pi), ang)).to_matrix().to_4x4()
+            @ Matrix.Diagonal((sx_p, sy_p, sz_p, 1.0))
         )
-        bmesh.ops.create_cube(bm_p, size=1.0, matrix=m_p)
-    add_box_uv(bm_p, 2.0, 2.0)
-    objs.append(finalize_bmesh("ArtBookPages", bm_p, mat_book_pages, smooth=False))
+        bmesh.ops.create_icosphere(bm_peb, subdivisions=1, radius=1.0, matrix=m_p)
+    add_box_uv(bm_peb, 2.2, 2.2)
+    bake_objs.append(finalize_bmesh(f"PlanterPebbles_{name_prefix}", bm_peb, mat_pebbles, smooth=True))
 
-    # Neat stack of 2 museum catalogues beside the open book
-    stack_defs = [
-        ("ArtBookStack_1", px + 0.16, py - 0.17, ph + 0.013, 0.26, 0.20, 0.026, -18.0, mat_book_charcoal),
-        ("ArtBookStack_2", px + 0.15, py - 0.16, ph + 0.036, 0.23, 0.18, 0.020, -10.0, mat_book_sand),
+    # 3) Gnarled Mediterranean olive trunk + 7 delicate branching limbs
+    bm_wood = bmesh.new()
+    sgn = 1.0 if (seed % 2 == 1) else -1.0
+    rot_s = seed * 1.15
+    cos_r, sin_r = math.cos(rot_s), math.sin(rot_s)
+
+    def off(dx, dy, dz):
+        return (
+            px + (dx * cos_r - dy * sin_r) * spread_scale,
+            py + (dx * sin_r + dy * cos_r) * spread_scale,
+            dz,
+        )
+
+    base_z = ph * 0.89
+    trunk_pts = [
+        (px, py, base_z),
+        off(0.055 * sgn, -0.032 * sgn, base_z + 0.40),
+        off(-0.048 * sgn, 0.058 * sgn, base_z + 0.86),
+        off(0.025 * sgn, 0.018 * sgn, base_z + 1.24),
     ]
-    for bname, bx, by, bz, sw, sd, sh_b, rot_deg, bmat in stack_defs:
-        bm_s = bmesh.new()
-        m_s = Matrix.Translation((bx, by, bz)) @ Euler((0, 0, math.radians(rot_deg))).to_matrix().to_4x4() @ Matrix.Diagonal((sw, sd, sh_b, 1.0))
-        bmesh.ops.create_cube(bm_s, size=1.0, matrix=m_s)
-        bmesh.ops.bevel(bm_s, geom=list(bm_s.edges), offset=0.002, segments=1, affect="EDGES")
-        add_box_uv(bm_s, 2.0, 2.0)
-        objs.append(finalize_bmesh(bname, bm_s, bmat, smooth=False))
+    add_tapered_branch_to_bm(bm_wood, trunk_pts, [0.056, 0.043, 0.033, 0.023], b_segs=9)
 
-    return objs
+    branch_defs = [
+        (trunk_pts[2], off(0.36 * sgn, 0.24 * sgn, base_z + 1.50), 0.025, 0.009),
+        (trunk_pts[2], off(-0.34 * sgn, -0.16 * sgn, base_z + 1.58), 0.023, 0.008),
+        (trunk_pts[3], off(0.22 * sgn, -0.32 * sgn, base_z + 1.74), 0.021, 0.008),
+        (trunk_pts[3], off(-0.20 * sgn, 0.29 * sgn, base_z + 1.86), 0.020, 0.007),
+        (trunk_pts[3], off(0.05 * sgn, 0.08 * sgn, base_z + 2.02), 0.018, 0.007),
+        (trunk_pts[2], off(0.06 * sgn, -0.30 * sgn, base_z + 1.38), 0.018, 0.007),
+        (trunk_pts[3], off(-0.28 * sgn, 0.04 * sgn, base_z + 1.66), 0.016, 0.006),
+    ]
+    for bi, (p0, p1, r0, r1) in enumerate(branch_defs):
+        mid = ((p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, (p0[2] + p1[2]) * 0.5 + 0.07)
+        add_tapered_branch_to_bm(bm_wood, [p0, mid, p1], [r0, (r0 + r1) * 0.56, r1], b_segs=7)
+        twig_end = (
+            p1[0] + 0.13 * spread_scale * math.cos(bi * 2.1 + seed),
+            p1[1] + 0.13 * spread_scale * math.sin(bi * 2.1 + seed),
+            p1[2] + 0.12,
+        )
+        add_tapered_branch_to_bm(bm_wood, [mid, twig_end], [(r0 + r1) * 0.35, 0.004], b_segs=5)
+        olive_anchors.append({"pos": to_three(*p1), "radius": round(0.24 * spread_scale, 3), "tree": tree_id, "scale": 1.0})
+        olive_anchors.append({"pos": to_three(*twig_end), "radius": round(0.19 * spread_scale, 3), "tree": tree_id, "scale": 1.0})
+        olive_anchors.append({
+            "pos": to_three((mid[0] + p1[0]) * 0.5, (mid[1] + p1[1]) * 0.5, (mid[2] + p1[2]) * 0.5 + 0.05),
+            "radius": round(0.20 * spread_scale, 3),
+            "tree": tree_id,
+            "scale": 1.0,
+        })
+
+    add_box_uv(bm_wood, 2.0, 2.0)
+    stem_objs.append(finalize_bmesh(f"OliveTrunk_{name_prefix}", bm_wood, mat_bark, smooth=True))
 
 
 def build_planters_and_trees(layout, mat_stone, mat_pebbles, mat_bark):
-    """Two sculptural travertine lathe planters with pale river pebbles & gnarled olive trunks/limbs.
-    Foliage is mounted dynamically in Three.js via alpha-cutout InstancedMesh olive sprigs using oliveAnchors!"""
-    objs = []
+    """Build inner travertine olive planter(s) near the central drum.
+    Foliage is mounted dynamically in Three.js via alpha-cutout InstancedMesh olive sprigs using oliveAnchors."""
+    bake_objs = []
+    stem_objs = []
     olive_anchors = []
 
     for idx, pl in enumerate(layout["planters"]):
-        px, py, r_max, ph, seed = pl["x"], pl["y"], pl["radius"], pl["height"], pl["seed"]
-
-        # 1) Graceful curved lathe planter
-        bm_pot = bmesh.new()
-        profile = [
-            (r_max * 0.68, 0.0),
-            (r_max * 0.88, ph * 0.20),
-            (r_max * 1.00, ph * 0.48),
-            (r_max * 0.94, ph * 0.78),
-            (r_max * 0.82, ph * 1.00),
-            (r_max * 0.74, ph * 1.00),
-            (r_max * 0.70, ph * 0.86),
-        ]
-        segs = 24
-        rings = []
-        for rad, z in profile:
-            rings.append([
-                bm_pot.verts.new((px + rad * math.cos(i / segs * 2 * math.pi), py + rad * math.sin(i / segs * 2 * math.pi), z))
-                for i in range(segs)
-            ])
-        for k in range(len(rings) - 1):
-            for i in range(segs):
-                j = (i + 1) % segs
-                bm_pot.faces.new((rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]))
-        add_box_uv(bm_pot, 1.1, 1.1)
-        objs.append(finalize_bmesh(f"Planter_{idx + 1}", bm_pot, mat_stone, smooth=True))
-
-        # 2) Pale gravel mulch mound + organic river pebbles inside pot
-        bm_peb = bmesh.new()
-        bmesh.ops.create_cone(
-            bm_peb,
-            cap_ends=True,
-            segments=20,
-            radius1=r_max * 0.73,
-            radius2=r_max * 0.71,
-            depth=0.05,
-            matrix=Matrix.Translation((px, py, ph * 0.89)),
+        add_olive_planter_and_tree(
+            f"Inner_{idx + 1}",
+            pl["x"],
+            pl["y"],
+            pl["radius"],
+            pl["height"],
+            pl["seed"],
+            idx + 1,
+            mat_stone,
+            mat_pebbles,
+            mat_bark,
+            bake_objs,
+            stem_objs,
+            olive_anchors,
+            spread_scale=1.0,
         )
-        # 20 varied rounded river pebbles scattered around trunk base
-        for pi in range(20):
-            ang = pi * 2.39996 + seed * 0.9
-            pr = r_max * (0.18 + 0.44 * ((pi * 37 % 19) / 19.0))
-            sx_p = 0.032 + 0.024 * ((pi * 13 % 7) / 7.0)
-            sy_p = 0.026 + 0.018 * ((pi * 17 % 7) / 7.0)
-            sz_p = 0.014 + 0.008 * ((pi * 11 % 5) / 5.0)
-            m_p = (
-                Matrix.Translation((px + pr * math.cos(ang), py + pr * math.sin(ang), ph * 0.925))
-                @ Euler((0.08 * math.sin(pi), 0.08 * math.cos(pi), ang)).to_matrix().to_4x4()
-                @ Matrix.Diagonal((sx_p, sy_p, sz_p, 1.0))
+
+    return bake_objs + stem_objs, olive_anchors
+
+
+def build_category_separators(
+    layout,
+    mat_stone,
+    mat_pebbles,
+    mat_bark,
+    mat_cream,
+    mat_terra,
+    mat_book_pages,
+    mat_book_cover,
+    mat_book_sand,
+    mat_book_charcoal,
+    start_tree_id=2,
+):
+    """4 varied natural botanical & sculptural gallery separators replacing harsh vertical divider lines."""
+    bake_objs = []
+    stem_objs = []
+    olive_anchors = []
+    tree_id = start_tree_id
+
+    for idx, sep in enumerate(layout.get("categorySeparators", [])):
+        stype = sep["type"]
+        ang = sep["angle"]
+        sx, sy = sep["x"], sep["y"]
+        sz = sep["size"]
+        sh = sep["height"]
+        seed = sep["seed"]
+        cos_a, sin_a = math.cos(ang), math.sin(ang)
+        # Tangent unit vector along outer wall curve (left/right facing the room)
+        tx, ty = -sin_a, cos_a
+
+        if stype == "olive":
+            add_olive_planter_and_tree(
+                f"Sep_{idx + 1}",
+                sx,
+                sy,
+                sz,
+                sh,
+                seed,
+                tree_id,
+                mat_stone,
+                mat_pebbles,
+                mat_bark,
+                bake_objs,
+                stem_objs,
+                olive_anchors,
+                spread_scale=0.86,
             )
-            bmesh.ops.create_icosphere(bm_peb, subdivisions=1, radius=1.0, matrix=m_p)
-        add_box_uv(bm_peb, 2.2, 2.2)
-        objs.append(finalize_bmesh(f"PlanterPebbles_{idx + 1}", bm_peb, mat_pebbles, smooth=True))
+            tree_id += 1
 
-        # 3) Gnarled Mediterranean olive trunk + 7 delicate branching limbs
-        bm_wood = bmesh.new()
+        elif stype == "ceramics":
+            # Cylindrical travertine pedestal with crisp chamfered top lip
+            ped_prof = [
+                (sz * 0.98, 0.0),
+                (sz, 0.02),
+                (sz, sh - 0.015),
+                (sz - 0.012, sh),
+                (0.002, sh),
+            ]
+            bake_objs.append(build_lathe_vessel(f"SepPedestal_{idx + 1}", sx, sy, 0.0, ped_prof, 28, mat_stone))
 
-        def add_tapered_branch(pts, radii, b_segs=8):
-            b_rings = []
-            for pt, rr in zip(pts, radii):
-                ring = []
-                for k in range(b_segs):
-                    ang = (k / b_segs) * 2 * math.pi
-                    ring.append(bm_wood.verts.new((pt[0] + rr * math.cos(ang), pt[1] + rr * math.sin(ang), pt[2])))
-                b_rings.append(ring)
-            for m in range(len(b_rings) - 1):
-                for k in range(b_segs):
-                    kn = (k + 1) % b_segs
-                    bm_wood.faces.new((b_rings[m][k], b_rings[m][kn], b_rings[m + 1][kn], b_rings[m + 1][k]))
+            # Tall matte cream stoneware amphora offset along tangent
+            ax = sx - tx * 0.068 - cos_a * 0.02
+            ay = sy - ty * 0.068 - sin_a * 0.02
+            vase_tall = [
+                (0.058, 0.0),
+                (0.090, 0.08),
+                (0.114, 0.19),
+                (0.100, 0.30),
+                (0.050, 0.37),
+                (0.044, 0.43),
+                (0.054, 0.47),
+                (0.045, 0.47),
+                (0.036, 0.41),
+            ]
+            bake_objs.append(build_lathe_vessel(f"CeramicAmphora_{idx + 1}", ax, ay, sh, vase_tall, 24, mat_cream))
 
-        sgn = 1.0 if seed == 1 else -1.0
-        base_z = ph * 0.89
-        trunk_pts = [
-            (px, py, base_z),
-            (px + 0.055 * sgn, py - 0.032 * sgn, base_z + 0.40),
-            (px - 0.048 * sgn, py + 0.058 * sgn, base_z + 0.86),
-            (px + 0.025 * sgn, py + 0.018 * sgn, base_z + 1.24),
-        ]
-        add_tapered_branch(trunk_pts, [0.056, 0.043, 0.033, 0.023], b_segs=9)
+            # Smaller soft muted terracotta rounded pot beside it
+            vx = sx + tx * 0.092 + cos_a * 0.025
+            vy = sy + ty * 0.092 + sin_a * 0.025
+            vase_low = [
+                (0.048, 0.0),
+                (0.078, 0.055),
+                (0.088, 0.115),
+                (0.068, 0.175),
+                (0.046, 0.21),
+                (0.054, 0.228),
+                (0.046, 0.228),
+                (0.038, 0.19),
+            ]
+            bake_objs.append(build_lathe_vessel(f"CeramicVessel_{idx + 1}", vx, vy, sh, vase_low, 22, mat_terra))
 
-        branch_defs = [
-            (trunk_pts[2], (px + 0.36 * sgn, py + 0.24 * sgn, base_z + 1.50), 0.025, 0.009),
-            (trunk_pts[2], (px - 0.34 * sgn, py - 0.16 * sgn, base_z + 1.58), 0.023, 0.008),
-            (trunk_pts[3], (px + 0.22 * sgn, py - 0.32 * sgn, base_z + 1.74), 0.021, 0.008),
-            (trunk_pts[3], (px - 0.20 * sgn, py + 0.29 * sgn, base_z + 1.86), 0.020, 0.007),
-            (trunk_pts[3], (px + 0.05 * sgn, py + 0.08 * sgn, base_z + 2.02), 0.018, 0.007),
-            (trunk_pts[2], (px + 0.06 * sgn, py - 0.30 * sgn, base_z + 1.38), 0.018, 0.007),
-            (trunk_pts[3], (px - 0.28 * sgn, py + 0.04 * sgn, base_z + 1.66), 0.016, 0.006),
-        ]
-        for bi, (p0, p1, r0, r1) in enumerate(branch_defs):
-            mid = ((p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, (p0[2] + p1[2]) * 0.5 + 0.07)
-            add_tapered_branch([p0, mid, p1], [r0, (r0 + r1) * 0.56, r1], b_segs=7)
-            # Fork one delicate twig off outer third
-            twig_end = (
-                p1[0] + 0.14 * math.cos(bi * 2.1 + seed),
-                p1[1] + 0.14 * math.sin(bi * 2.1 + seed),
-                p1[2] + 0.12,
-            )
-            add_tapered_branch([mid, twig_end], [(r0 + r1) * 0.35, 0.004], b_segs=5)
-            olive_anchors.append({"pos": to_three(*p1), "radius": 0.24, "tree": idx + 1})
-            olive_anchors.append({"pos": to_three(*twig_end), "radius": 0.19, "tree": idx + 1})
-            olive_anchors.append({
-                "pos": to_three((mid[0] + p1[0]) * 0.5, (mid[1] + p1[1]) * 0.5, (mid[2] + p1[2]) * 0.5 + 0.05),
-                "radius": 0.20,
-                "tree": idx + 1,
-            })
+            # 3 slender curved woody olive stems emerging organically from the amphora mouth
+            bm_st = bmesh.new()
+            mouth_z = sh + 0.40
+            stem_specs = [
+                ((ax, ay, mouth_z), (ax + tx * 0.08 - cos_a * 0.05, ay + ty * 0.08 - sin_a * 0.05, mouth_z + 0.28), (ax + tx * 0.16 - cos_a * 0.08, ay + ty * 0.16 - sin_a * 0.08, mouth_z + 0.56)),
+                ((ax, ay, mouth_z), (ax - tx * 0.09 - cos_a * 0.06, ay - ty * 0.09 - sin_a * 0.06, mouth_z + 0.24), (ax - tx * 0.18 - cos_a * 0.09, ay - ty * 0.18 - sin_a * 0.09, mouth_z + 0.48)),
+                ((ax, ay, mouth_z), (ax + tx * 0.01 - cos_a * 0.03, ay + ty * 0.01 - sin_a * 0.03, mouth_z + 0.34), (ax - tx * 0.04 - cos_a * 0.05, ay - ty * 0.04 - sin_a * 0.05, mouth_z + 0.64)),
+            ]
+            for p0, pm, p1 in stem_specs:
+                add_tapered_branch_to_bm(bm_st, [p0, pm, p1], [0.008, 0.006, 0.004], b_segs=6)
+                olive_anchors.append({"pos": to_three(*p1), "radius": 0.14, "tree": tree_id, "scale": 0.56})
+                olive_anchors.append({"pos": to_three(*pm), "radius": 0.12, "tree": tree_id, "scale": 0.52})
+            add_box_uv(bm_st, 2.0, 2.0)
+            stem_objs.append(finalize_bmesh(f"SepStems_{idx + 1}", bm_st, mat_bark, smooth=True))
+            tree_id += 1
 
-        add_box_uv(bm_wood, 2.0, 2.0)
-        objs.append(finalize_bmesh(f"OliveTrunk_{idx + 1}", bm_wood, mat_bark, smooth=True))
+        elif stype == "books":
+            # Low rectangular travertine book console tangent to outer wall facing the circular walkway
+            pw, pd, ph = sz, 0.48, sh
+            yaw_pl = ang + math.pi * 0.5
+            rot_pl = Euler((0, 0, yaw_pl)).to_matrix().to_4x4()
+            bm_pl = bmesh.new()
+            bmesh.ops.create_cube(bm_pl, size=1.0)
+            bmesh.ops.scale(bm_pl, vec=(pw, pd, ph), verts=bm_pl.verts)
+            bmesh.ops.bevel(bm_pl, geom=list(bm_pl.edges), offset=0.010, segments=2, affect="EDGES")
+            bmesh.ops.transform(bm_pl, matrix=Matrix.Translation((sx, sy, ph * 0.5)) @ rot_pl, verts=bm_pl.verts)
+            add_box_uv(bm_pl, 0.9, 0.9)
+            bake_objs.append(finalize_bmesh(f"SepPlinth_{idx + 1}", bm_pl, mat_stone, smooth=True))
 
-    return objs, olive_anchors
+            # Helper to place objects in plinth local coords (u along tangent, v toward room center)
+            def to_world_xy(u, v):
+                return (sx + tx * u - cos_a * v, sy + ty * u - sin_a * v)
+
+            # Open monograph book slightly left
+            ox, oy = to_world_xy(-0.11, 0.03)
+            bw, bd, bh = 0.36, 0.26, 0.012
+            bm_c = bmesh.new()
+            m_c = Matrix.Translation((ox, oy, ph + bh * 0.5)) @ Euler((0, 0, yaw_pl + math.radians(10))).to_matrix().to_4x4() @ Matrix.Diagonal((bw, bd, bh, 1.0))
+            bmesh.ops.create_cube(bm_c, size=1.0, matrix=m_c)
+            add_box_uv(bm_c, 2.0, 2.0)
+            bake_objs.append(finalize_bmesh(f"ArtBookCover_{idx + 1}", bm_c, mat_book_cover, smooth=False))
+
+            bm_p = bmesh.new()
+            for side_x in (-1, 1):
+                tilt = side_x * math.radians(-5.5)
+                m_p = (
+                    Matrix.Translation((ox, oy, ph + bh + 0.009))
+                    @ Euler((0, 0, yaw_pl + math.radians(10))).to_matrix().to_4x4()
+                    @ Matrix.Translation((side_x * bw * 0.23, 0, 0))
+                    @ Euler((0, tilt, 0)).to_matrix().to_4x4()
+                    @ Matrix.Diagonal((bw * 0.45, bd - 0.016, 0.012, 1.0))
+                )
+                bmesh.ops.create_cube(bm_p, size=1.0, matrix=m_p)
+            add_box_uv(bm_p, 2.0, 2.0)
+            bake_objs.append(finalize_bmesh(f"ArtBookPages_{idx + 1}", bm_p, mat_book_pages, smooth=False))
+
+            # Neat stack of 2 museum catalogues right-front
+            s1x, s1y = to_world_xy(0.18, 0.08)
+            s2x, s2y = to_world_xy(0.17, 0.07)
+            stack_defs = [
+                (f"ArtBookStack_{idx + 1}_1", s1x, s1y, ph + 0.012, 0.24, 0.18, 0.024, yaw_pl - math.radians(12), mat_book_charcoal),
+                (f"ArtBookStack_{idx + 1}_2", s2x, s2y, ph + 0.034, 0.21, 0.16, 0.019, yaw_pl - math.radians(5), mat_book_sand),
+            ]
+            for bname, bx, by, bz, sw, sd, sh_b, rot_z, bmat in stack_defs:
+                bm_sb = bmesh.new()
+                m_sb = Matrix.Translation((bx, by, bz)) @ Euler((0, 0, rot_z)).to_matrix().to_4x4() @ Matrix.Diagonal((sw, sd, sh_b, 1.0))
+                bmesh.ops.create_cube(bm_sb, size=1.0, matrix=m_sb)
+                bmesh.ops.bevel(bm_sb, geom=list(bm_sb.edges), offset=0.002, segments=1, affect="EDGES")
+                add_box_uv(bm_sb, 2.0, 2.0)
+                bake_objs.append(finalize_bmesh(bname, bm_sb, bmat, smooth=False))
+
+            # Small matte cream stoneware bud vase at back-right corner + 2 delicate olive sprigs
+            bvx, bvy = to_world_xy(0.20, -0.11)
+            bud_prof = [
+                (0.036, 0.0),
+                (0.058, 0.05),
+                (0.062, 0.10),
+                (0.038, 0.155),
+                (0.024, 0.195),
+                (0.030, 0.220),
+                (0.024, 0.220),
+                (0.020, 0.185),
+            ]
+            bake_objs.append(build_lathe_vessel(f"BudVase_{idx + 1}", bvx, bvy, ph, bud_prof, 22, mat_cream))
+
+            bm_bs = bmesh.new()
+            mouth_z = ph + 0.185
+            bud_stems = [
+                ((bvx, bvy, mouth_z), (bvx + tx * 0.05 - cos_a * 0.03, bvy + ty * 0.05 - sin_a * 0.03, mouth_z + 0.18), (bvx + tx * 0.10 - cos_a * 0.05, bvy + ty * 0.10 - sin_a * 0.05, mouth_z + 0.36)),
+                ((bvx, bvy, mouth_z), (bvx - tx * 0.05 - cos_a * 0.02, bvy - ty * 0.05 - sin_a * 0.02, mouth_z + 0.15), (bvx - tx * 0.10 - cos_a * 0.04, bvy - ty * 0.10 - sin_a * 0.04, mouth_z + 0.29)),
+            ]
+            for p0, pm, p1 in bud_stems:
+                add_tapered_branch_to_bm(bm_bs, [p0, pm, p1], [0.006, 0.0045, 0.003], b_segs=6)
+                olive_anchors.append({"pos": to_three(*p1), "radius": 0.11, "tree": tree_id, "scale": 0.50})
+                olive_anchors.append({"pos": to_three(*pm), "radius": 0.09, "tree": tree_id, "scale": 0.46})
+            add_box_uv(bm_bs, 2.0, 2.0)
+            stem_objs.append(finalize_bmesh(f"SepStems_{idx + 1}", bm_bs, mat_bark, smooth=True))
+            tree_id += 1
+
+    return bake_objs, stem_objs, olive_anchors
 
 
 def setup_lightmap_uvs(bake_objs):
@@ -1452,15 +1467,15 @@ def write_manifest(layout, out_dir, olive_anchors=None):
     for pl in layout.get("planters", []):
         cx, _, cz = to_three(pl["x"], pl["y"], 0.0)
         obstacles_out.append({"x": cx, "z": cz, "radius": round(pl["radius"] + 0.14, 4)})
-    if layout.get("plinth"):
-        px, _, pz = to_three(layout["plinth"]["x"], layout["plinth"]["y"], 0.0)
-        obstacles_out.append({"x": px, "z": pz, "radius": round(layout["plinth"]["size"] * 0.65, 4)})
-    if layout.get("sidePlinth"):
-        sx, _, sz = to_three(layout["sidePlinth"]["x"], layout["sidePlinth"]["y"], 0.0)
-        obstacles_out.append({"x": sx, "z": sz, "radius": round(layout["sidePlinth"]["radius"] + 0.12, 4)})
+    for sep in layout.get("categorySeparators", []):
+        sx, _, sz = to_three(sep["x"], sep["y"], 0.0)
+        if sep["type"] == "books":
+            obstacles_out.append({"x": sx, "z": sz, "radius": round(sep["size"] * 0.65 + 0.12, 4)})
+        else:
+            obstacles_out.append({"x": sx, "z": sz, "radius": round(sep["size"] + 0.16, 4)})
 
     manifest = {
-        "version": 4,
+        "version": 5,
         "count": layout["count"],
         "outerCount": layout["outerCount"],
         "innerCount": layout["innerCount"],
@@ -1594,8 +1609,8 @@ def main():
     mat_ceramic_cream = make_pbr_mat("Mat_CeramicCream", "ceramic_cream_albedo.png", "ceramic_roughness.png", "ceramic_normal.png", normal_strength=0.28, spec=0.32)
     mat_ceramic_terra = make_pbr_mat("Mat_CeramicTerra", "ceramic_terra_albedo.png", "ceramic_roughness.png", "ceramic_normal.png", normal_strength=0.28, spec=0.28)
     mat_bark = make_pbr_mat("Mat_OliveBark", "bark_albedo.png", "bark_roughness.png", "bark_normal.png", normal_strength=0.48, spec=0.14)
-    mat_gap = make_simple_mat("Mat_ShadowGap", (0.24, 0.22, 0.20, 1.0), roughness=0.92)
-    mat_bronze = make_simple_mat("Mat_DarkBronze", (0.16, 0.14, 0.12, 1.0), roughness=0.44, metallic=0.68)
+    mat_skirting = make_simple_mat("Mat_AlabasterSkirting", (0.935, 0.922, 0.896, 1.0), roughness=0.80)
+    mat_spot_white = make_simple_mat("Mat_SpotWhite", (0.935, 0.925, 0.900, 1.0), roughness=0.48, metallic=0.08)
     mat_book_cover = make_simple_mat("Mat_BookCover", (0.20, 0.28, 0.34, 1.0), roughness=0.82)
     mat_book_sand = make_simple_mat("Mat_BookSand", (0.76, 0.71, 0.63, 1.0), roughness=0.86)
     mat_book_charcoal = make_simple_mat("Mat_BookCharcoal", (0.24, 0.22, 0.20, 1.0), roughness=0.84)
@@ -1614,34 +1629,45 @@ def main():
     mat_cove, cove_em = make_emissive_mat("Mat_CoveLight", (1.0, 0.97, 0.91), 3.3)
     mat_spot_lens, _ = make_emissive_mat("Mat_SpotLens", (1.0, 0.94, 0.80), 4.0)
 
-    outer_obj, gap_obj, rev_obj, mold_obj = build_outer_wall(layout, mat_wall, mat_gap)
+    outer_obj, outer_skirt_obj = build_outer_wall(layout, mat_wall, mat_skirting)
     floor_obj = build_floor(layout, mat_floor)
     rug_objs = build_bench_rugs(layout, mat_rug, mat_rug_border)
     ceil_obj, cove_obj = build_ceiling_and_cove(layout, mat_ceil, mat_cove)
     cove_obj.visible_shadow = False
-    drum_objs = build_central_drum(layout, mat_wall, mat_gap)
+    drum_objs = build_central_drum(layout, mat_wall, mat_skirting)
     bench_objs = build_benches(layout, mat_oak, mat_linen)
-    track_objs = build_track_and_spots(layout, mat_bronze, mat_spot_lens)
-    plinth_objs = build_plinth_and_book(layout, mat_stone, mat_book_pages, mat_book_cover, mat_book_sand, mat_book_charcoal)
-    ceramic_objs = build_ceramics_and_pedestal(layout, mat_stone, mat_ceramic_cream, mat_ceramic_terra)
+    track_objs = build_recessed_spots(layout, mat_spot_white, mat_spot_lens)
     plant_objs, olive_anchors = build_planters_and_trees(layout, mat_stone, mat_pebbles, mat_bark)
+    sep_bake_objs, sep_stem_objs, sep_anchors = build_category_separators(
+        layout,
+        mat_stone,
+        mat_pebbles,
+        mat_bark,
+        mat_ceramic_cream,
+        mat_ceramic_terra,
+        mat_book_pages,
+        mat_book_cover,
+        mat_book_sand,
+        mat_book_charcoal,
+        start_tree_id=len(layout["planters"]) + 1,
+    )
+    olive_anchors.extend(sep_anchors)
 
-    # Keep olive trunks and emissive lenses out of lightmap atlas so architecture keeps max texel crispness
+    # Keep olive trunks/stems and emissive lenses out of lightmap atlas so architecture keeps max texel crispness
     arch_plant_pots = [o for o in plant_objs if o.name.startswith("Planter_") or o.name.startswith("PlanterPebbles_")]
     baked_tracks = [o for o in track_objs if o.name != "SpotLenses"]
     emissive_objs = [cove_obj] + [o for o in track_objs if o.name == "SpotLenses"]
 
     bake_objs = (
-        [outer_obj, gap_obj, rev_obj, mold_obj, floor_obj, ceil_obj]
+        [outer_obj, outer_skirt_obj, floor_obj, ceil_obj]
         + rug_objs
         + drum_objs
         + bench_objs
-        + plinth_objs
-        + ceramic_objs
+        + sep_bake_objs
         + arch_plant_pots
         + baked_tracks
     )
-    all_export_objs = bake_objs + emissive_objs + [o for o in plant_objs if o not in arch_plant_pots]
+    all_export_objs = bake_objs + emissive_objs + [o for o in plant_objs if o not in arch_plant_pots] + sep_stem_objs
     setup_lightmap_uvs(bake_objs)
 
     # Restore UVMap active render before exporting glTF

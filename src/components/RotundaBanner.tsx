@@ -37,7 +37,7 @@ export function RotundaBanner({ workCount, roomCount, onOpenGallery }: RotundaBa
               <div className="aspect-[16/10] w-full overflow-hidden">
                 <img
                   src={withBase('og/rotonde-preview.webp')}
-                  alt="Vue intérieure de la galerie circulaire virtuelle 3D — parquet chêne clair, cylindre central, plafond à double niveau et tableaux encadrés"
+                  alt="Vue intérieure de la galerie circulaire virtuelle 3D — parquet chêne naturel huilé, cylindre central, plafond lumineux à spots encastrés, olivier, céramiques et tableaux encadrés"
                   loading="lazy"
                   decoding="async"
                   className="h-full w-full object-cover transition-transform duration-[1100ms] ease-out group-hover:scale-[1.03]"

@@ -639,7 +639,7 @@ function buildOliveFoliage(
         dummy.rotation.y = phi + (rng() - 0.5) * 1.1;
         dummy.rotation.x = 0.26 + rng() * 0.82;
         dummy.rotation.z = (rng() - 0.5) * 0.55;
-        const sc = 0.78 + rng() * 0.44;
+        const sc = (0.78 + rng() * 0.44) * (anchor.scale ?? 1.0);
         dummy.scale.set(sc, sc * (0.94 + rng() * 0.16), sc);
         dummy.updateMatrix();
         inst.setMatrixAt(idx, dummy.matrix);
@@ -831,10 +831,10 @@ export async function createRotundaScene(
     if (mat && hasUV1) {
       const isFloor = lower.includes('floor');
       const isRug = lower.includes('loungerug') || lower.includes('courtyardrug');
-      const isCeramic = lower.includes('ceramic');
+      const isCeramic = lower.includes('ceramic') || lower.includes('budvase');
       const isPebble = lower.includes('pebbles');
-      const isGap = lower.includes('base') || lower.includes('wallreveals');
-      const isTrack = lower.includes('spottrim') || lower.includes('ceilingtrack');
+      const isSkirting = lower.includes('skirting');
+      const isTrack = lower.includes('spottrim');
       const isWall =
         lower.includes('wall') ||
         lower.includes('drum') ||
@@ -842,27 +842,29 @@ export async function createRotundaScene(
         lower.includes('ceiling');
       const tuned = mat.clone();
       tuned.lightMap = lightmapTex;
-      // Preserve true cove gradients, sunlit floor warmth, and soft shadows of trees/benches
-      tuned.lightMapIntensity = isGap
-        ? 1.45
-        : isFloor
-          ? Math.PI * 0.92
+      // Preserve true cove gradients, rich warm oiled oak depth, natural skirting, and discreet matte-white spots
+      tuned.lightMapIntensity = isFloor
+        ? Math.PI * 0.88
+        : isSkirting
+          ? Math.PI * 0.96
           : isRug
             ? Math.PI * 0.90
             : isTrack
-              ? 1.05
+              ? Math.PI * 0.92
               : isWall
                 ? Math.PI * 0.98
                 : Math.PI * 0.94;
       tuned.envMapIntensity = isFloor
-        ? 0.34
+        ? 0.38
         : isTrack
-          ? 0.55
-          : isCeramic
-            ? 0.34
-            : isRug || isPebble
-              ? 0.08
-              : 0.16;
+          ? 0.24
+          : isSkirting
+            ? 0.14
+            : isCeramic
+              ? 0.34
+              : isRug || isPebble
+                ? 0.08
+                : 0.16;
       if (tuned.map) tuned.map.anisotropy = Math.min(8, maxAnisotropy);
       if (tuned.normalMap) tuned.normalMap.anisotropy = Math.min(4, maxAnisotropy);
       obj.material = tuned;
