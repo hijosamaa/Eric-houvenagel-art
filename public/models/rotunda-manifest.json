@@ -1,0 +1,438 @@
+{
+  "version": 1,
+  "count": 15,
+  "outerCount": 11,
+  "innerCount": 4,
+  "rOuter": 6.8455,
+  "rInner": 2.4955,
+  "rCeil": 6.1655,
+  "walkwayWidth": 4.35,
+  "ceilingH": 4.15,
+  "coveWidth": 0.68,
+  "coveRise": 0.92,
+  "islandThick": 0.44,
+  "arcs": [
+    {
+      "a0": -0.94092,
+      "a1": 0.94092
+    },
+    {
+      "a0": 2.20068,
+      "a1": 4.08251
+    }
+  ],
+  "rooms": [
+    {
+      "id": "marines",
+      "name": "Marines & Bretagne",
+      "startAngle": -2.2619,
+      "endAngle": 0.0228,
+      "centerAngle": -1.1195,
+      "count": 6
+    },
+    {
+      "id": "paysages",
+      "name": "Paysages",
+      "startAngle": 0.594,
+      "endAngle": 1.1652,
+      "centerAngle": 0.8796,
+      "count": 4
+    },
+    {
+      "id": "figures",
+      "name": "Figures",
+      "startAngle": 1.7364,
+      "endAngle": 2.3076,
+      "centerAngle": 2.022,
+      "count": 2
+    },
+    {
+      "id": "architectures",
+      "name": "Architectures",
+      "startAngle": 2.8788,
+      "endAngle": 3.45,
+      "centerAngle": 3.1644,
+      "count": 3
+    }
+  ],
+  "benches": [
+    {
+      "type": "straight",
+      "center": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "halfSize": [
+        1.175,
+        0.31
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "surface": "outer",
+      "workId": "marina-bleue",
+      "room": "marines",
+      "angle": -2.26195,
+      "width": 1.0,
+      "height": 1.0,
+      "mountRadius": 6.8455,
+      "position": [
+        -4.3348,
+        1.54,
+        5.2399
+      ],
+      "normal": [
+        0.6374,
+        0.0,
+        -0.7705
+      ],
+      "spotPosition": [
+        -3.5795,
+        4.146,
+        4.3269
+      ]
+    },
+    {
+      "surface": "outer",
+      "workId": "ferme-chaume",
+      "room": "marines",
+      "angle": -1.69075,
+      "width": 0.55,
+      "height": 0.55,
+      "mountRadius": 6.8455,
+      "position": [
+        -0.8138,
+        1.54,
+        6.7517
+      ],
+      "normal": [
+        0.1197,
+        0.0,
+        -0.9928
+      ],
+      "spotPosition": [
+        -0.672,
+        4.146,
+        5.5752
+      ]
+    },
+    {
+      "surface": "outer",
+      "workId": "voilier-ancrage",
+      "room": "marines",
+      "angle": -1.11955,
+      "width": 0.55,
+      "height": 0.55,
+      "mountRadius": 6.8455,
+      "position": [
+        2.9656,
+        1.54,
+        6.1198
+      ],
+      "normal": [
+        -0.4361,
+        0.0,
+        -0.8999
+      ],
+      "spotPosition": [
+        2.4489,
+        4.146,
+        5.0535
+      ]
+    },
+    {
+      "surface": "outer",
+      "workId": "voiliers-port",
+      "room": "marines",
+      "angle": -0.54835,
+      "width": 0.55,
+      "height": 0.55,
+      "mountRadius": 6.8455,
+      "position": [
+        5.8035,
+        1.54,
+        3.545
+      ],
+      "normal": [
+        -0.8534,
+        0.0,
+        -0.5213
+      ],
+      "spotPosition": [
+        4.7922,
+        4.146,
+        2.9273
+      ]
+    },
+    {
+      "surface": "outer",
+      "workId": "littoral-minimal",
+      "room": "marines",
+      "angle": 0.02285,
+      "width": 0.55,
+      "height": 0.55,
+      "mountRadius": 6.8455,
+      "position": [
+        6.7988,
+        1.54,
+        -0.1554
+      ],
+      "normal": [
+        -0.9997,
+        0.0,
+        0.0228
+      ],
+      "spotPosition": [
+        5.6141,
+        4.146,
+        -0.1283
+      ]
+    },
+    {
+      "surface": "outer",
+      "workId": "deux-arbres",
+      "room": "paysages",
+      "angle": 0.59405,
+      "width": 0.55,
+      "height": 0.65,
+      "mountRadius": 6.8455,
+      "position": [
+        5.6355,
+        1.54,
+        -3.8064
+      ],
+      "normal": [
+        -0.8287,
+        0.0,
+        0.5597
+      ],
+      "spotPosition": [
+        4.6535,
+        4.146,
+        -3.1431
+      ]
+    },
+    {
+      "surface": "outer",
+      "workId": "chalet-montagne",
+      "room": "paysages",
+      "angle": 1.16525,
+      "width": 0.55,
+      "height": 0.55,
+      "mountRadius": 6.8455,
+      "position": [
+        2.683,
+        1.54,
+        -6.2489
+      ],
+      "normal": [
+        -0.3945,
+        0.0,
+        0.9189
+      ],
+      "spotPosition": [
+        2.2155,
+        4.146,
+        -5.16
+      ]
+    },
+    {
+      "surface": "outer",
+      "workId": "baigneuse-piscine",
+      "room": "figures",
+      "angle": 1.73644,
+      "width": 0.8,
+      "height": 1.0,
+      "mountRadius": 6.8455,
+      "position": [
+        -1.1214,
+        1.54,
+        -6.7075
+      ],
+      "normal": [
+        0.1649,
+        0.0,
+        0.9863
+      ],
+      "spotPosition": [
+        -0.926,
+        4.146,
+        -5.5387
+      ]
+    },
+    {
+      "surface": "outer",
+      "workId": "baigneuse-eau-claire",
+      "room": "figures",
+      "angle": 2.30764,
+      "width": 0.8,
+      "height": 1.0,
+      "mountRadius": 6.8455,
+      "position": [
+        -4.5697,
+        1.54,
+        -5.0364
+      ],
+      "normal": [
+        0.672,
+        0.0,
+        0.7406
+      ],
+      "spotPosition": [
+        -3.7734,
+        4.146,
+        -4.1588
+      ]
+    },
+    {
+      "surface": "outer",
+      "workId": "maison-blanche",
+      "room": "architectures",
+      "angle": 2.87884,
+      "width": 0.74,
+      "height": 0.92,
+      "mountRadius": 6.8455,
+      "position": [
+        -6.5671,
+        1.54,
+        -1.7664
+      ],
+      "normal": [
+        0.9657,
+        0.0,
+        0.2597
+      ],
+      "spotPosition": [
+        -5.4228,
+        4.146,
+        -1.4586
+      ]
+    },
+    {
+      "surface": "outer",
+      "workId": "architecture-ocre",
+      "room": "architectures",
+      "angle": 3.45004,
+      "width": 0.65,
+      "height": 0.81,
+      "mountRadius": 6.8455,
+      "position": [
+        -6.4796,
+        1.54,
+        2.0645
+      ],
+      "normal": [
+        0.9528,
+        0.0,
+        -0.3036
+      ],
+      "spotPosition": [
+        -5.3505,
+        4.146,
+        1.7048
+      ]
+    },
+    {
+      "surface": "inner",
+      "workId": "etudes-voiliers",
+      "room": "marines",
+      "angle": -0.30216,
+      "width": 0.55,
+      "height": 0.55,
+      "mountRadius": 2.4955,
+      "position": [
+        2.4255,
+        1.54,
+        0.756
+      ],
+      "normal": [
+        0.9547,
+        0.0,
+        0.2976
+      ],
+      "spotPosition": [
+        3.4804,
+        4.146,
+        1.0848
+      ]
+    },
+    {
+      "surface": "inner",
+      "workId": "village-neige",
+      "room": "paysages",
+      "angle": 0.30216,
+      "width": 0.6,
+      "height": 0.73,
+      "mountRadius": 2.4955,
+      "position": [
+        2.4255,
+        1.54,
+        -0.756
+      ],
+      "normal": [
+        0.9547,
+        0.0,
+        -0.2976
+      ],
+      "spotPosition": [
+        3.4804,
+        4.146,
+        -1.0848
+      ]
+    },
+    {
+      "surface": "inner",
+      "workId": "maison-toit-rouge",
+      "room": "paysages",
+      "angle": 2.83943,
+      "width": 0.55,
+      "height": 0.55,
+      "mountRadius": 2.4955,
+      "position": [
+        -2.4255,
+        1.54,
+        -0.756
+      ],
+      "normal": [
+        -0.9547,
+        0.0,
+        -0.2976
+      ],
+      "spotPosition": [
+        -3.4804,
+        4.146,
+        -1.0848
+      ]
+    },
+    {
+      "surface": "inner",
+      "workId": "facades-ocres",
+      "room": "architectures",
+      "angle": 3.44375,
+      "width": 0.8,
+      "height": 1.0,
+      "mountRadius": 2.4955,
+      "position": [
+        -2.4255,
+        1.54,
+        0.756
+      ],
+      "normal": [
+        -0.9547,
+        0.0,
+        0.2976
+      ],
+      "spotPosition": [
+        -3.4804,
+        4.146,
+        1.0848
+      ]
+    }
+  ],
+  "assets": {
+    "glb": "/models/rotunda.glb",
+    "lightmapDay": "/models/lightmap-day.webp"
+  }
+}

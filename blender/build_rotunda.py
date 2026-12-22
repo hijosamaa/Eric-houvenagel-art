@@ -1,0 +1,1227 @@
+"""
+Parametric smooth contemporary art gallery rotunda generator for Blender 4.0+.
+
+Generates:
+  - Seamless smooth curved cylindrical outer wall (alabaster #F7F6F2)
+  - Recessed shadow-gap baseboard
+  - Freestanding curved inner island (2 smooth pill-ended arcs with open sightline portals)
+  - Floating flat alabaster ceiling with wide continuous peripheral daylight cove (NO central oculus)
+  - Trimless recessed ceiling spotlight trims aligned with every artwork slot
+  - Pale bleached oak + cream bouclé linen sculptural bench(es)
+  - Dual UV channels: UVMap (world-scaled HD PBR tiling) + LightmapUV (shared non-overlapping atlas)
+  - Cycles baked Day lightmap, Evening lightmap, and AO contact shadow pass
+  - Clean glTF (.glb) shell WITHOUT paintings (Three.js mounts artworks dynamically from data/)
+  - rotunda-manifest.json in Three.js Y-up coordinates
+  - Temporary-artwork Cycles preview renders (day & evening)
+
+Usage:
+  blender --background --python blender/build_rotunda.py -- [options]
+    --count N          Optional override to simulate N works (e.g., 50)
+    --out-dir DIR      Output directory for .glb / manifest / raw bakes (default: public/models)
+    --preview-dir DIR  Output directory for verification renders (default: blender/previews)
+    --lm-res RES       Lightmap resolution (default: 1024)
+    --samples N        Cycles bake samples for day (default: 40)
+    --render-samples N Cycles preview render samples (default: 48)
+    --skip-bake        Skip lightmap baking (geometry check only)
+    --skip-render      Skip Cycles preview renders
+"""
+
+import argparse
+import json
+import math
+import os
+import sys
+
+import bmesh
+import bpy
+from mathutils import Euler, Matrix, Vector
+
+
+def parse_args():
+    argv = sys.argv
+    if "--" in argv:
+        argv = argv[argv.index("--") + 1 :]
+    else:
+        argv = []
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--count", type=int, default=0)
+    parser.add_argument("--out-dir", type=str, default="public/models")
+    parser.add_argument("--preview-dir", type=str, default="blender/previews")
+    parser.add_argument("--lm-res", type=int, default=1024)
+    parser.add_argument("--samples", type=int, default=40)
+    parser.add_argument("--render-samples", type=int, default=48)
+    parser.add_argument("--skip-bake", action="store_true")
+    parser.add_argument("--skip-render", action="store_true")
+    return parser.parse_args(argv)
+
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+TEX_DIR = os.path.join(ROOT, "blender", "textures")
+DATA_JSON = os.path.join(ROOT, "public", "data", "works.json")
+
+
+def to_three(vx, vy, vz):
+    """Blender Z-up (x, y, z) -> Three.js/glTF Y-up (x, z, -y)."""
+    return [round(float(vx), 4), round(float(vz), 4), round(float(-vy), 4)]
+
+
+def load_works(override_count=0):
+    with open(DATA_JSON, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    rooms = sorted(data.get("rooms", []), key=lambda r: r.get("order", 0))
+    room_idx = {r["id"]: i for i, r in enumerate(rooms)}
+    works = sorted(
+        data.get("works", []),
+        key=lambda w: (room_idx.get(w.get("room", ""), 99), w.get("order", 0), w.get("id", "")),
+    )
+    if override_count and override_count > 0:
+        base = list(works)
+        expanded = []
+        for i in range(override_count):
+            src = dict(base[i % len(base)])
+            src["id"] = f"{src['id']}-sim-{i + 1}" if i >= len(base) else src["id"]
+            expanded.append(src)
+        # Keep series grouped cleanly for quadrant layout
+        expanded.sort(key=lambda w: (room_idx.get(w.get("room", ""), 99), w.get("id", "")))
+        works = expanded
+    return rooms, works
+
+
+def work_dimensions_m(w):
+    size = w.get("size") or {}
+    wm = float(size.get("w", 90)) / 100.0
+    hm = float(size.get("h", 90)) / 100.0
+    # Clamp nicely to gallery scale if metadata is missing/extreme
+    wm = max(0.55, min(2.2, wm))
+    hm = max(0.55, min(2.0, hm))
+    return wm, hm
+
+
+def compute_layout(rooms, works):
+    n = len(works)
+    # Assign outer vs inner wall slots so BOTH spaces look curated from 15 to 50+ works
+    if n <= 10:
+        inner_count = 0
+    elif n <= 18:
+        inner_count = min(4, max(2, round(n * 0.27)))
+    else:
+        inner_count = round(n * 0.36)
+        # Keep inner count even for visual symmetry across the two arcs
+        if inner_count % 2 == 1:
+            inner_count -= 1
+    outer_count = n - inner_count
+
+    # Partition works cleanly: pick evenly-spaced featured works per series for the inner curved island
+    inner_indices = set()
+    if inner_count > 0:
+        step = n / inner_count
+        for k in range(inner_count):
+            inner_indices.add(int(round(k * step + step * 0.5)) % n)
+        # Guarantee exact count
+        idx = 0
+        while len(inner_indices) < inner_count:
+            if idx not in inner_indices:
+                inner_indices.add(idx)
+            idx += 1
+        while len(inner_indices) > inner_count:
+            inner_indices.pop()
+
+    outer_works = [w for i, w in enumerate(works) if i not in inner_indices]
+    inner_works = [w for i, w in enumerate(works) if i in inner_indices]
+
+    # Generous museum slot widths
+    def slot_w(w, min_gap=1.45, min_slot=2.45):
+        wm, _ = work_dimensions_m(w)
+        return max(wm + min_gap, min_slot)
+
+    outer_arc_needed = sum(slot_w(w, min_gap=1.15, min_slot=2.15) for w in outer_works)
+    r_outer_from_outer = outer_arc_needed / (2.0 * math.pi)
+    walkway_w = 4.35 if n <= 24 else 5.35
+    ceiling_h = 4.15 if n <= 24 else 4.55
+
+    # Compute minimum inner radius needed for 2 curved arc walls + 2 open sightline portals
+    island_thick = 0.44
+    half_portal_clear = 1.25 if n <= 24 else 1.85
+    if inner_count > 0:
+        inner_arc_needed = sum(slot_w(w, min_gap=1.05, min_slot=2.0) for w in inner_works)
+        extra_per_arc = 2 * (half_portal_clear + island_thick * 0.5 + 0.45)
+        r_inner_needed = (inner_arc_needed + 2 * extra_per_arc) / (2.0 * math.pi)
+    else:
+        r_inner_needed = 2.0
+
+    r_outer = max(6.45, r_outer_from_outer, r_inner_needed + walkway_w)
+    r_inner = max(2.15, r_outer - walkway_w) if inner_count > 0 else 1.9
+
+    cove_width = 0.68
+    cove_rise = 0.92
+    r_ceil = r_outer - cove_width
+    shadow_gap_h = 0.032
+    shadow_gap_d = 0.028
+
+    # Portal angle range (openings centered at +X (0) and -X (pi) so main entrance looks straight along curved wall & portal!)
+    # Actually place portals at angle = +pi/2 (+Y) and -pi/2 (-Y) so camera at -Y looks through or along smoothly!
+    # Best view: entrance camera sits on ring walkway looking slightly diagonally at outer wall + curving island wall + open portal beyond.
+    # Let portals sit at 90 deg and 270 deg (along Y axis).
+    portal_half_angle = math.asin(min(0.88, (half_portal_clear + island_thick * 0.5) / max(r_inner, 0.5)))
+    # Two symmetrical arc segments on East (-90..+90) and West (90..270)
+    arc1_start = -math.pi / 2 + portal_half_angle
+    arc1_end = math.pi / 2 - portal_half_angle
+    arc2_start = math.pi / 2 + portal_half_angle
+    arc2_end = 3 * math.pi / 2 - portal_half_angle
+
+    # Build artwork slots (Blender Z-up)
+    eye_center_z = 1.54
+    wall_cleat_offset = 0.045  # slight proud museum cleat for seamless curve hanging
+
+    outer_slots = []
+    if outer_works:
+        step = (2.0 * math.pi) / len(outer_works)
+        # Start slightly offset so first painting sits nicely off the portal axis
+        start_a = -math.pi * 0.72
+        for i, w in enumerate(outer_works):
+            a = start_a + i * step
+            wm, hm = work_dimensions_m(w)
+            # Inward normal toward center (0, 0)
+            nx, ny = -math.cos(a), -math.sin(a)
+            r_mount = r_outer - wall_cleat_offset
+            pos = [r_mount * math.cos(a), r_mount * math.sin(a), eye_center_z]
+            # Spot trim sits in the ceiling 1.15m inside the outer wall
+            r_spot = r_ceil - 0.55
+            spot_pos = [r_spot * math.cos(a), r_spot * math.sin(a), ceiling_h - 0.004]
+            outer_slots.append({
+                "surface": "outer",
+                "workId": w["id"],
+                "room": w.get("room", ""),
+                "angle": a,
+                "width": wm,
+                "height": hm,
+                "pos_b": pos,
+                "norm_b": [nx, ny, 0.0],
+                "spot_b": spot_pos,
+                "mountRadius": r_outer,
+            })
+
+    inner_slots = []
+    if inner_works:
+        half = len(inner_works) // 2
+        groups = [
+            (inner_works[:half], arc1_start, arc1_end),
+            (inner_works[half:], arc2_start, arc2_end),
+        ]
+        # Safe margin away from pill ends
+        end_margin_a = (island_thick * 0.5 + 0.62) / max(r_inner, 0.5)
+        for g_works, a0, a1 in groups:
+            if not g_works:
+                continue
+            ua0 = a0 + end_margin_a
+            ua1 = a1 - end_margin_a
+            span = max(0.05, ua1 - ua0)
+            for j, w in enumerate(g_works):
+                t = (j + 0.5) / len(g_works)
+                a = ua0 + t * span
+                wm, hm = work_dimensions_m(w)
+                # Outward normal facing the circular walkway
+                nx, ny = math.cos(a), math.sin(a)
+                r_mount = r_inner + wall_cleat_offset
+                pos = [r_mount * math.cos(a), r_mount * math.sin(a), eye_center_z]
+                r_spot = r_inner + 1.15
+                spot_pos = [r_spot * math.cos(a), r_spot * math.sin(a), ceiling_h - 0.004]
+                inner_slots.append({
+                    "surface": "inner",
+                    "workId": w["id"],
+                    "room": w.get("room", ""),
+                    "angle": a,
+                    "width": wm,
+                    "height": hm,
+                    "pos_b": pos,
+                    "norm_b": [nx, ny, 0.0],
+                    "spot_b": spot_pos,
+                    "mountRadius": r_inner,
+                })
+
+    # Room/series angular metadata based on outer works
+    room_meta = []
+    for r in rooms:
+        r_slots = [s for s in outer_slots if s["room"] == r["id"]]
+        if not r_slots:
+            continue
+        ang_mean = sum(s["angle"] for s in r_slots) / len(r_slots)
+        room_meta.append({
+            "id": r["id"],
+            "name": r["name"],
+            "startAngle": round(min(s["angle"] for s in r_slots), 4),
+            "endAngle": round(max(s["angle"] for s in r_slots), 4),
+            "centerAngle": round(ang_mean, 4),
+            "count": sum(1 for w in works if w.get("room") == r["id"]),
+        })
+
+    # Bench definitions (Blender Z-up)
+    benches = []
+    if r_inner < 4.2:
+        # One serene sculptural low bench centered in the calm courtyard between portals
+        benches.append({"type": "straight", "x": 0.0, "y": 0.0, "rotZ": 0.0, "length": 2.35, "depth": 0.62})
+    else:
+        # Two curved benches gracefully inside the inner courtyard
+        b_rad = r_inner - island_thick - 1.35
+        benches.append({"type": "curved", "radius": b_rad, "a0": -0.34, "a1": 0.34, "depth": 0.62})
+        benches.append({"type": "curved", "radius": b_rad, "a0": math.pi - 0.34, "a1": math.pi + 0.34, "depth": 0.62})
+
+    return {
+        "count": n,
+        "outerCount": outer_count,
+        "innerCount": inner_count,
+        "rOuter": r_outer,
+        "rInner": r_inner,
+        "rCeil": r_ceil,
+        "walkwayWidth": r_outer - r_inner,
+        "ceilingH": ceiling_h,
+        "coveWidth": cove_width,
+        "coveRise": cove_rise,
+        "islandThick": island_thick,
+        "shadowGapH": shadow_gap_h,
+        "shadowGapD": shadow_gap_d,
+        "arcs": [
+            {"a0": arc1_start, "a1": arc1_end},
+            {"a0": arc2_start, "a1": arc2_end},
+        ],
+        "outerSlots": outer_slots,
+        "innerSlots": inner_slots,
+        "rooms": room_meta,
+        "benches": benches,
+    }
+
+
+def clear_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def load_img(filename, colorspace="sRGB"):
+    path = os.path.join(TEX_DIR, filename)
+    img = bpy.data.images.load(path, check_existing=True)
+    img.colorspace_settings.name = colorspace
+    return img
+
+
+def make_pbr_mat(name, albedo_file, rough_file, normal_file, normal_strength=0.45, rough_mult=1.0, spec=0.35):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    out.location = (600, 0)
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.location = (250, 0)
+    bsdf.inputs["Specular IOR Level"].default_value = spec
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+
+    uv = nt.nodes.new("ShaderNodeUVMap")
+    uv.uv_map = "UVMap"
+    uv.location = (-700, 0)
+
+    tex_a = nt.nodes.new("ShaderNodeTexImage")
+    tex_a.image = load_img(albedo_file, "sRGB")
+    tex_a.location = (-350, 260)
+    nt.links.new(uv.outputs["UV"], tex_a.inputs["Vector"])
+    nt.links.new(tex_a.outputs["Color"], bsdf.inputs["Base Color"])
+
+    tex_r = nt.nodes.new("ShaderNodeTexImage")
+    tex_r.image = load_img(rough_file, "Non-Color")
+    tex_r.location = (-350, -20)
+    nt.links.new(uv.outputs["UV"], tex_r.inputs["Vector"])
+    if abs(rough_mult - 1.0) > 1e-3:
+        m = nt.nodes.new("ShaderNodeMath")
+        m.operation = "MULTIPLY"
+        m.use_clamp = True
+        m.inputs[1].default_value = rough_mult
+        m.location = (-60, -20)
+        nt.links.new(tex_r.outputs["Color"], m.inputs[0])
+        nt.links.new(m.outputs["Value"], bsdf.inputs["Roughness"])
+    else:
+        nt.links.new(tex_r.outputs["Color"], bsdf.inputs["Roughness"])
+
+    tex_n = nt.nodes.new("ShaderNodeTexImage")
+    tex_n.image = load_img(normal_file, "Non-Color")
+    tex_n.location = (-350, -320)
+    nt.links.new(uv.outputs["UV"], tex_n.inputs["Vector"])
+
+    nrm = nt.nodes.new("ShaderNodeNormalMap")
+    nrm.inputs["Strength"].default_value = normal_strength
+    nrm.location = (-60, -320)
+    nt.links.new(tex_n.outputs["Color"], nrm.inputs["Color"])
+    nt.links.new(nrm.outputs["Normal"], bsdf.inputs["Normal"])
+    return mat
+
+
+def make_simple_mat(name, color_rgba, roughness=0.8, metallic=0.0):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = color_rgba
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = metallic
+    return mat
+
+
+def make_emissive_mat(name, color_rgb, strength):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = (color_rgb[0], color_rgb[1], color_rgb[2], 1.0)
+    em.inputs["Strength"].default_value = strength
+    nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
+    return mat, em
+
+
+def add_box_uv(bm, scale_u=0.5, scale_v=0.5):
+    uv_layer = bm.loops.layers.uv.verify()
+    for f in bm.faces:
+        n = f.normal
+        ax, ay, az = abs(n.x), abs(n.y), abs(n.z)
+        for loop in f.loops:
+            co = loop.vert.co
+            if az >= ax and az >= ay:
+                loop[uv_layer].uv = (co.x * scale_u, co.y * scale_v)
+            elif ax >= ay:
+                loop[uv_layer].uv = (co.y * scale_u, co.z * scale_v)
+            else:
+                loop[uv_layer].uv = (co.x * scale_u, co.z * scale_v)
+
+
+def add_cylindrical_uv(bm, radius, tile_m=2.4):
+    uv_layer = bm.loops.layers.uv.verify()
+    circumference = 2.0 * math.pi * radius
+    for f in bm.faces:
+        angs = [math.atan2(l.vert.co.y, l.vert.co.x) for l in f.loops]
+        # Avoid UV wrap seam across +-pi
+        if max(angs) - min(angs) > math.pi:
+            angs = [a + 2 * math.pi if a < 0 else a for a in angs]
+        for loop, a in zip(f.loops, angs):
+            loop[uv_layer].uv = (a * radius / tile_m, loop.vert.co.z / tile_m)
+
+
+def finalize_bmesh(name, bm, mat, smooth=True):
+    mesh = bpy.data.meshes.new(name)
+    bm.normal_update()
+    bm.to_mesh(mesh)
+    bm.free()
+    if smooth:
+        for p in mesh.polygons:
+            p.use_smooth = True
+    obj = bpy.data.objects.new(name, mesh)
+    obj.data.materials.append(mat)
+    # Rename default UV layer to UVMap
+    if obj.data.uv_layers:
+        obj.data.uv_layers[0].name = "UVMap"
+    else:
+        obj.data.uv_layers.new(name="UVMap")
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
+def build_outer_wall(layout, mat_wall, mat_gap):
+    r_out = layout["rOuter"]
+    h_top = layout["ceilingH"] + layout["coveRise"]
+    gap_h = layout["shadowGapH"]
+    gap_d = layout["shadowGapD"]
+    segs = 160 if layout["count"] <= 24 else 192
+
+    # Main smooth alabaster outer cylinder (inward facing normals)
+    bm = bmesh.new()
+    rings = []
+    for z in [gap_h, h_top]:
+        ring = []
+        for i in range(segs):
+            a = (i / segs) * 2.0 * math.pi
+            ring.append(bm.verts.new((r_out * math.cos(a), r_out * math.sin(a), z)))
+        rings.append(ring)
+    for i in range(segs):
+        j = (i + 1) % segs
+        # Inward-facing quad
+        bm.faces.new((rings[0][j], rings[0][i], rings[1][i], rings[1][j]))
+    add_cylindrical_uv(bm, r_out, tile_m=2.6)
+    outer_obj = finalize_bmesh("OuterWall", bm, mat_wall, smooth=True)
+
+    # Recessed shadow-gap baseboard + soffit lip
+    bm_g = bmesh.new()
+    r_back = r_out + gap_d
+    g0 = [bm_g.verts.new((r_back * math.cos((i / segs) * 2 * math.pi), r_back * math.sin((i / segs) * 2 * math.pi), 0.0)) for i in range(segs)]
+    g1 = [bm_g.verts.new((r_back * math.cos((i / segs) * 2 * math.pi), r_back * math.sin((i / segs) * 2 * math.pi), gap_h)) for i in range(segs)]
+    g2 = [bm_g.verts.new((r_out * math.cos((i / segs) * 2 * math.pi), r_out * math.sin((i / segs) * 2 * math.pi), gap_h)) for i in range(segs)]
+    for i in range(segs):
+        j = (i + 1) % segs
+        bm_g.faces.new((g0[j], g0[i], g1[i], g1[j]))
+        bm_g.faces.new((g1[j], g1[i], g2[i], g2[j]))
+    add_cylindrical_uv(bm_g, r_back, tile_m=2.0)
+    gap_obj = finalize_bmesh("OuterBaseboard", bm_g, mat_gap, smooth=True)
+    return outer_obj, gap_obj
+
+
+def build_floor(layout, mat_floor):
+    r = layout["rOuter"] + layout["shadowGapD"] + 0.08
+    segs = 128
+    bm = bmesh.new()
+    center = bm.verts.new((0.0, 0.0, 0.0))
+    ring = [bm.verts.new((r * math.cos((i / segs) * 2 * math.pi), r * math.sin((i / segs) * 2 * math.pi), 0.0)) for i in range(segs)]
+    for i in range(segs):
+        j = (i + 1) % segs
+        bm.faces.new((center, ring[i], ring[j]))
+    # Wide bleached-oak planks oriented along X (1 tile = 2.4m x 2.4m)
+    uv_layer = bm.loops.layers.uv.verify()
+    for f in bm.faces:
+        for l in f.loops:
+            l[uv_layer].uv = (l.vert.co.x / 2.4, l.vert.co.y / 2.4)
+    return finalize_bmesh("Floor", bm, mat_floor, smooth=False)
+
+
+def build_ceiling_and_cove(layout, mat_ceil, mat_cove_light):
+    r_ceil = layout["rCeil"]
+    r_out = layout["rOuter"]
+    h = layout["ceilingH"]
+    rise = layout["coveRise"]
+    segs = 160 if layout["count"] <= 24 else 192
+
+    bm = bmesh.new()
+    # Flat ceiling disk (downward normal = -Z), NO central oculus
+    center = bm.verts.new((0.0, 0.0, h))
+    # Tiny crisp bevel around the floating ceiling lip (3 profile rings for silky light wrap)
+    profile = [
+        (r_ceil - 0.03, h),
+        (r_ceil - 0.008, h + 0.008),
+        (r_ceil, h + 0.03),
+        (r_ceil, h + rise),
+    ]
+    rings = []
+    for rad, z in profile:
+        rings.append([bm.verts.new((rad * math.cos((i / segs) * 2 * math.pi), rad * math.sin((i / segs) * 2 * math.pi), z)) for i in range(segs)])
+    # Downward-facing ceiling triangles
+    for i in range(segs):
+        j = (i + 1) % segs
+        bm.faces.new((center, rings[0][j], rings[0][i]))
+    # Smooth curved return lip facing outward into the cove
+    for k in range(len(rings) - 1):
+        for i in range(segs):
+            j = (i + 1) % segs
+            bm.faces.new((rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]))
+    add_box_uv(bm, 0.38, 0.38)
+    ceil_obj = finalize_bmesh("Ceiling", bm, mat_ceil, smooth=True)
+    # Keep flat shading crisp on ceiling underside while smoothing the vertical return lip
+    for poly in ceil_obj.data.polygons:
+        poly.use_smooth = poly.normal.z > -0.85
+
+    # Upper skylight cove diffuser ring (hidden above ceiling plane, emits soft daylight straight down wall!)
+    bm_l = bmesh.new()
+    z_l = h + rise - 0.04
+    ri = [bm_l.verts.new(((r_ceil + 0.02) * math.cos((i / segs) * 2 * math.pi), (r_ceil + 0.02) * math.sin((i / segs) * 2 * math.pi), z_l)) for i in range(segs)]
+    ro = [bm_l.verts.new(((r_out - 0.02) * math.cos((i / segs) * 2 * math.pi), (r_out - 0.02) * math.sin((i / segs) * 2 * math.pi), z_l)) for i in range(segs)]
+    for i in range(segs):
+        j = (i + 1) % segs
+        # Downward normal (-Z): (+theta) x (+r) = -Z
+        bm_l.faces.new((ri[i], ri[j], ro[j], ro[i]))
+    add_box_uv(bm_l, 0.5, 0.5)
+    cove_obj = finalize_bmesh("CoveLight", bm_l, mat_cove_light, smooth=True)
+    return ceil_obj, cove_obj
+
+
+def arc_pill_points(r_outer_face, thick, a0, a1, arc_segs=48, cap_segs=18):
+    """Return closed 2D CCW loop (x, y) for a thick curved arc wall with smooth semicircular pill ends."""
+    r_mid = r_outer_face - thick * 0.5
+    half_t = thick * 0.5
+    pts = []
+    # Outer face from a0 -> a1
+    for i in range(arc_segs + 1):
+        a = a0 + (a1 - a0) * (i / arc_segs)
+        pts.append((r_outer_face * math.cos(a), r_outer_face * math.sin(a)))
+    # End cap at a1 (rounded semicircle sweeping outward -> inward along tangent +a1)
+    c1x, c1y = r_mid * math.cos(a1), r_mid * math.sin(a1)
+    for i in range(1, cap_segs):
+        phi = a1 + math.pi * (i / cap_segs)
+        pts.append((c1x + half_t * math.cos(phi), c1y + half_t * math.sin(phi)))
+    # Inner face from a1 -> a0
+    r_in = r_outer_face - thick
+    for i in range(arc_segs + 1):
+        a = a1 - (a1 - a0) * (i / arc_segs)
+        pts.append((r_in * math.cos(a), r_in * math.sin(a)))
+    # End cap at a0 (sweeping inward -> outward along tangent -a0)
+    c0x, c0y = r_mid * math.cos(a0), r_mid * math.sin(a0)
+    for i in range(1, cap_segs):
+        phi = (a0 + math.pi) + math.pi * (i / cap_segs)
+        pts.append((c0x + half_t * math.cos(phi), c0y + half_t * math.sin(phi)))
+    return pts
+
+
+def extrude_closed_loop(name, pts_2d, z0, z1, mat, cap_top=True, cap_bottom=False):
+    bm = bmesh.new()
+    n = len(pts_2d)
+    r0 = [bm.verts.new((x, y, z0)) for (x, y) in pts_2d]
+    r1 = [bm.verts.new((x, y, z1)) for (x, y) in pts_2d]
+    cum = [0.0]
+    for i in range(1, n):
+        cum.append(cum[-1] + math.hypot(pts_2d[i][0] - pts_2d[i - 1][0], pts_2d[i][1] - pts_2d[i - 1][1]))
+    perim = cum[-1] + math.hypot(pts_2d[0][0] - pts_2d[-1][0], pts_2d[0][1] - pts_2d[-1][1])
+
+    uv_layer = bm.loops.layers.uv.verify()
+    for i in range(n):
+        j = (i + 1) % n
+        f = bm.faces.new((r0[i], r0[j], r1[j], r1[i]))
+        u0 = cum[i]
+        u1 = cum[j] if j > 0 else perim
+        for l in f.loops:
+            u = u0 if (l.vert == r0[i] or l.vert == r1[i]) else u1
+            l[uv_layer].uv = (u / 2.6, l.vert.co.z / 2.6)
+    if cap_top:
+        ft = bm.faces.new(r1)
+        for l in ft.loops:
+            l[uv_layer].uv = (l.vert.co.x / 2.6, l.vert.co.y / 2.6)
+    if cap_bottom:
+        fb = bm.faces.new(list(reversed(r0)))
+        for l in fb.loops:
+            l[uv_layer].uv = (l.vert.co.x / 2.6, l.vert.co.y / 2.6)
+    obj = finalize_bmesh(name, bm, mat, smooth=True)
+    for poly in obj.data.polygons:
+        poly.use_smooth = abs(poly.normal.z) < 0.7
+    return obj
+
+
+def build_inner_island(layout, mat_wall, mat_gap):
+    objs = []
+    if layout["innerCount"] == 0:
+        return objs
+    r_in = layout["rInner"]
+    thick = layout["islandThick"]
+    h = layout["ceilingH"]
+    gap_h = layout["shadowGapH"]
+    gap_d = layout["shadowGapD"]
+
+    for idx, arc in enumerate(layout["arcs"]):
+        pts_wall = arc_pill_points(r_in, thick, arc["a0"], arc["a1"], arc_segs=56, cap_segs=20)
+        objs.append(extrude_closed_loop(f"InnerArc_{idx + 1}", pts_wall, gap_h, h, mat_wall, cap_top=True))
+        # Subtle recessed shadow-gap baseboard underneath
+        pts_gap = arc_pill_points(r_in - gap_d, thick - gap_d * 2.0, arc["a0"], arc["a1"], arc_segs=48, cap_segs=16)
+        objs.append(extrude_closed_loop(f"InnerBase_{idx + 1}", pts_gap, 0.0, gap_h + 0.002, mat_gap, cap_top=False))
+    return objs
+
+
+def build_bench_straight(name, b, mat_oak, mat_linen):
+    objs = []
+    length, depth = b["length"], b["depth"]
+    seat_h = 0.43
+    frame_h = 0.065
+    leg_t = 0.065
+    leg_inset = 0.24
+
+    # Bench oak top plank
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(length, depth, frame_h), verts=bm.verts)
+    bmesh.ops.translate(bm, vec=(0, 0, seat_h - frame_h * 0.5 - 0.065), verts=bm.verts)
+    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.008, segments=2, affect="EDGES")
+    add_box_uv(bm, 0.85, 0.85)
+    objs.append(finalize_bmesh(f"{name}_OakTop", bm, mat_oak, smooth=True))
+
+    # Two minimal oak slab legs
+    for sx in (-1, 1):
+        bm_l = bmesh.new()
+        bmesh.ops.create_cube(bm_l, size=1.0)
+        bmesh.ops.scale(bm_l, vec=(leg_t, depth * 0.82, seat_h - 0.065 - frame_h), verts=bm_l.verts)
+        bmesh.ops.translate(bm_l, vec=(sx * (length * 0.5 - leg_inset), 0, (seat_h - 0.065 - frame_h) * 0.5), verts=bm_l.verts)
+        bmesh.ops.bevel(bm_l, geom=list(bm_l.edges), offset=0.006, segments=2, affect="EDGES")
+        add_box_uv(bm_l, 0.85, 0.85)
+        objs.append(finalize_bmesh(f"{name}_Leg{sx}", bm_l, mat_oak, smooth=True))
+
+    # Cream bouclé linen cushion
+    bm_c = bmesh.new()
+    bmesh.ops.create_cube(bm_c, size=1.0)
+    bmesh.ops.scale(bm_c, vec=(length - 0.08, depth - 0.06, 0.075), verts=bm_c.verts)
+    bmesh.ops.translate(bm_c, vec=(0, 0, seat_h - 0.032), verts=bm_c.verts)
+    bmesh.ops.bevel(bm_c, geom=list(bm_c.edges), offset=0.022, segments=3, affect="EDGES")
+    add_box_uv(bm_c, 1.4, 1.4)
+    objs.append(finalize_bmesh(f"{name}_Cushion", bm_c, mat_linen, smooth=True))
+    return objs
+
+
+def build_bench_curved(name, b, mat_oak, mat_linen):
+    objs = []
+    rad, a0, a1, depth = b["radius"], b["a0"], b["a1"], b["depth"]
+    seat_h = 0.43
+    pts_top = arc_pill_points(rad + depth * 0.5, depth, a0, a1, arc_segs=28, cap_segs=10)
+    objs.append(extrude_closed_loop(f"{name}_OakTop", pts_top, seat_h - 0.13, seat_h - 0.065, mat_oak, cap_top=True, cap_bottom=True))
+    pts_cush = arc_pill_points(rad + depth * 0.46, depth - 0.08, a0 + 0.015, a1 - 0.015, arc_segs=28, cap_segs=10)
+    objs.append(extrude_closed_loop(f"{name}_Cushion", pts_cush, seat_h - 0.065, seat_h + 0.005, mat_linen, cap_top=True, cap_bottom=True))
+    # Two radial slab legs
+    for idx, ang in enumerate((a0 + (a1 - a0) * 0.18, a0 + (a1 - a0) * 0.82)):
+        pts_leg = arc_pill_points(rad + depth * 0.41, depth * 0.82, ang - 0.01, ang + 0.01, arc_segs=4, cap_segs=4)
+        objs.append(extrude_closed_loop(f"{name}_Leg{idx}", pts_leg, 0.0, seat_h - 0.13, mat_oak, cap_top=False, cap_bottom=False))
+    return objs
+
+
+def build_benches(layout, mat_oak, mat_linen):
+    objs = []
+    for i, b in enumerate(layout["benches"]):
+        if b["type"] == "straight":
+            objs.extend(build_bench_straight(f"Bench_{i + 1}", b, mat_oak, mat_linen))
+        else:
+            objs.extend(build_bench_curved(f"Bench_{i + 1}", b, mat_oak, mat_linen))
+    return objs
+
+
+def build_spot_trims(layout, mat_trim):
+    bm = bmesh.new()
+    all_slots = layout["outerSlots"] + layout["innerSlots"]
+    for s in all_slots:
+        sx, sy, sz = s["spot_b"]
+        mat_loc = Matrix.Translation((sx, sy, sz - 0.002))
+        bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=16, radius1=0.045, radius2=0.045, depth=0.008, matrix=mat_loc)
+    add_box_uv(bm, 1.0, 1.0)
+    return finalize_bmesh("SpotTrims", bm, mat_trim, smooth=True)
+
+
+def setup_lightmap_uvs(bake_objs):
+    """Create shared non-overlapping LightmapUV (uv1) across all architectural bake targets."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in bake_objs:
+        if "LightmapUV" not in obj.data.uv_layers:
+            obj.data.uv_layers.new(name="LightmapUV")
+        obj.data.uv_layers["LightmapUV"].active = True
+        obj.data.uv_layers["LightmapUV"].active_render = False
+        obj.data.uv_layers["UVMap"].active_render = True
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = bake_objs[0]
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.008, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.uv.pack_islands(rotate=False, margin=0.008)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def create_bake_target_node(objs, img):
+    nodes_created = []
+    seen_mats = set()
+    for obj in objs:
+        for slot in obj.material_slots:
+            mat = slot.material
+            if not mat or mat.name in seen_mats:
+                continue
+            seen_mats.add(mat.name)
+            nt = mat.node_tree
+            tex = nt.nodes.new("ShaderNodeTexImage")
+            tex.name = "__BAKE_TARGET__"
+            tex.image = img
+            for nd in nt.nodes:
+                nd.select = False
+            tex.select = True
+            nt.nodes.active = tex
+            nodes_created.append((nt, tex))
+    return nodes_created
+
+
+def remove_bake_target_nodes(nodes_created):
+    for nt, tex in nodes_created:
+        nt.nodes.remove(tex)
+
+
+def bake_pass(bake_objs, out_path, res, samples, pass_type, pass_filter=None):
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = samples
+    scene.cycles.use_denoising = False
+    scene.cycles.use_adaptive_sampling = True
+    scene.cycles.adaptive_threshold = 0.025
+    scene.cycles.max_bounces = 6
+    scene.cycles.diffuse_bounces = 4
+    scene.cycles.glossy_bounces = 2
+    scene.cycles.sample_clamp_direct = 8.0
+    scene.cycles.sample_clamp_indirect = 4.0
+
+    img = bpy.data.images.new(f"bake_{pass_type}", width=res, height=res, alpha=False, float_buffer=True)
+    img.colorspace_settings.name = "Non-Color" if pass_type == "AO" else "Linear Rec.709"
+
+    nodes = create_bake_target_node(bake_objs, img)
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in bake_objs:
+        obj.data.uv_layers["LightmapUV"].active = True
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = bake_objs[0]
+
+    scene.render.bake.margin = 14
+    scene.render.bake.margin_type = "EXTEND"
+    scene.render.bake.use_clear = True
+    if pass_filter is not None:
+        scene.render.bake.use_pass_direct = "DIRECT" in pass_filter
+        scene.render.bake.use_pass_indirect = "INDIRECT" in pass_filter
+        scene.render.bake.use_pass_color = "COLOR" in pass_filter
+
+    print(f"[bake] {pass_type} ({res}px, {samples} samples) -> {out_path}")
+    bpy.ops.object.bake(type=pass_type)
+
+    # Save 16-bit PNG for clean postprocessing in sharp
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    scene.render.image_settings.color_depth = "16"
+    img.filepath_raw = out_path
+    img.save_render(out_path, scene=scene) if False else img.save()
+    remove_bake_target_nodes(nodes)
+    bpy.data.images.remove(img)
+
+
+def save_bake_exr(bake_objs, out_path, res, samples, pass_type, pass_filter=None):
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = samples
+    scene.cycles.use_denoising = False
+    scene.cycles.use_adaptive_sampling = True
+    scene.cycles.adaptive_threshold = 0.025
+    scene.cycles.max_bounces = 8
+    scene.cycles.diffuse_bounces = 6
+    scene.cycles.glossy_bounces = 2
+    scene.cycles.sample_clamp_direct = 6.0
+    scene.cycles.sample_clamp_indirect = 3.5
+
+    img = bpy.data.images.new(f"bake_{os.path.basename(out_path)}", width=res, height=res, alpha=False, float_buffer=True)
+    img.colorspace_settings.name = "Linear Rec.709"
+
+    nodes = create_bake_target_node(bake_objs, img)
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in bake_objs:
+        obj.data.uv_layers["LightmapUV"].active = True
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = bake_objs[0]
+
+    scene.render.bake.margin = 16
+    scene.render.bake.margin_type = "EXTEND"
+    scene.render.bake.use_clear = True
+    if pass_filter is not None:
+        scene.render.bake.use_pass_direct = "DIRECT" in pass_filter
+        scene.render.bake.use_pass_indirect = "INDIRECT" in pass_filter
+        scene.render.bake.use_pass_color = False
+
+    print(f"[bake] {os.path.basename(out_path)} ({res}px, {samples} samples)")
+    bpy.ops.object.bake(type=pass_type)
+
+    # Restore color management view to Standard while saving raw linear/sRGB image via save_render alternative
+    old_vt = scene.view_settings.view_transform
+    old_exp = scene.view_settings.exposure
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.exposure = 0.0
+    img.filepath_raw = out_path
+    img.file_format = "PNG"
+    # Save directly (converts linear float -> sRGB PNG cleanly with Blender)
+    img.save_render(out_path, scene=scene) if False else None
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    scene.render.image_settings.color_depth = "16"
+    img.save_render(out_path)
+    scene.view_settings.view_transform = old_vt
+    scene.view_settings.exposure = old_exp
+
+    remove_bake_target_nodes(nodes)
+    bpy.data.images.remove(img)
+
+
+def add_world_and_fill_lights(mode="day", layout=None):
+    scene = bpy.context.scene
+    world = bpy.data.worlds.new(f"World_{mode}")
+    scene.world = world
+    world.use_nodes = True
+    nt = world.node_tree
+    bg = nt.nodes.get("Background")
+    if mode == "day":
+        bg.inputs["Color"].default_value = (0.94, 0.96, 1.0, 1.0)
+        bg.inputs["Strength"].default_value = 0.0
+    else:
+        bg.inputs["Color"].default_value = (0.14, 0.19, 0.29, 1.0)
+        bg.inputs["Strength"].default_value = 0.0
+
+
+def mount_temp_preview_works(layout, works_by_id, mat_oak):
+    """Temporarily hang framed paintings ONLY for Blender Cycles verification renders."""
+    temp_objs = []
+    for slot in layout["outerSlots"] + layout["innerSlots"]:
+        w = works_by_id.get(slot["workId"])
+        if not w:
+            continue
+        img_rel = w.get("imageFull") or w.get("image") or ""
+        img_path = os.path.join(ROOT, "public", img_rel.lstrip("/"))
+        if not os.path.exists(img_path):
+            continue
+        wm, hm = slot["width"], slot["height"]
+        px, py, pz = slot["pos_b"]
+        nx, ny, _ = slot["norm_b"]
+        rot_z = math.atan2(ny, nx) - math.pi * 0.5  # face +Y in local -> along normal
+
+        # Canvas plane
+        bm = bmesh.new()
+        bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=0.5)
+        bmesh.ops.scale(bm, vec=(wm, hm, 1.0), verts=bm.verts)
+        bmesh.ops.rotate(bm, cent=(0, 0, 0), matrix=Euler((math.pi * 0.5, 0, rot_z)).to_matrix(), verts=bm.verts)
+        # Push slightly proud from rear cleat
+        bmesh.ops.translate(bm, vec=(px + nx * 0.015, py + ny * 0.015, pz), verts=bm.verts)
+        # Fix UVs for grid
+        uv_l = bm.loops.layers.uv.verify()
+        for f in bm.faces:
+            for l in f.loops:
+                # Recompute local XY before rotation from vertex projection
+                dx = l.vert.co.x - (px + nx * 0.015)
+                dy = l.vert.co.y - (py + ny * 0.015)
+                tx = -ny
+                ty = nx
+                u = (dx * tx + dy * ty) / wm + 0.5
+                v = (l.vert.co.z - pz) / hm + 0.5
+                l[uv_l].uv = (u, v)
+
+        mat_art = bpy.data.materials.new(f"TempArt_{slot['workId']}")
+        mat_art.use_nodes = True
+        nt = mat_art.node_tree
+        bsdf = nt.nodes.get("Principled BSDF")
+        bsdf.inputs["Roughness"].default_value = 0.62
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        img = bpy.data.images.load(img_path, check_existing=True)
+        tex.image = img
+        nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+        temp_objs.append(finalize_bmesh(f"TempArt_{slot['workId']}", bm, mat_art, smooth=False))
+
+        # Thin light-oak floating shadow-box frame (caisse américaine)
+        fw = 0.022
+        fd = 0.048
+        bm_f = bmesh.new()
+        bars = [
+            (wm + fw * 2, fd, fw, 0, 0, hm * 0.5 + fw * 0.5),
+            (wm + fw * 2, fd, fw, 0, 0, -hm * 0.5 - fw * 0.5),
+            (fw, fd, hm, -wm * 0.5 - fw * 0.5, 0, 0),
+            (fw, fd, hm, wm * 0.5 + fw * 0.5, 0, 0),
+        ]
+        for bw, bd, bh, ox, oy, oz in bars:
+            m = Matrix.Translation((ox, oy, oz)) @ Matrix.Diagonal((bw, bd, bh, 1.0))
+            bmesh.ops.create_cube(bm_f, size=1.0, matrix=m)
+        bmesh.ops.rotate(bm_f, cent=(0, 0, 0), matrix=Euler((0, 0, rot_z)).to_matrix(), verts=bm_f.verts)
+        bmesh.ops.translate(bm_f, vec=(px + nx * 0.008, py + ny * 0.008, pz), verts=bm_f.verts)
+        add_box_uv(bm_f, 1.2, 1.2)
+        temp_objs.append(finalize_bmesh(f"TempFrame_{slot['workId']}", bm_f, mat_oak, smooth=False))
+
+    return temp_objs
+
+
+def add_preview_spotlights(layout, mode="day"):
+    lights = []
+    strength = 85.0 if mode == "day" else 135.0
+    col = (1.0, 0.96, 0.90) if mode == "day" else (1.0, 0.91, 0.78)
+    for s in layout["outerSlots"] + layout["innerSlots"]:
+        sx, sy, sz = s["spot_b"]
+        tx, ty, tz = s["pos_b"]
+        ldata = bpy.data.lights.new(f"Spot_{s['workId']}", type="SPOT")
+        ldata.energy = strength
+        ldata.color = col
+        ldata.spot_size = math.radians(48)
+        ldata.spot_blend = 0.72
+        ldata.shadow_soft_size = 0.14
+        lobj = bpy.data.objects.new(ldata.name, ldata)
+        lobj.location = (sx, sy, sz - 0.06)
+        direction = Vector((tx, ty, tz)) - lobj.location
+        lobj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+        bpy.context.collection.objects.link(lobj)
+        lights.append(lobj)
+    return lights
+
+
+def render_preview(layout, out_path, samples=48, res_x=1280, res_y=720, cam_pos=None, cam_target=None):
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = samples
+    scene.cycles.use_denoising = False
+    scene.cycles.use_adaptive_sampling = True
+    scene.cycles.adaptive_threshold = 0.03
+    scene.cycles.max_bounces = 6
+    scene.cycles.diffuse_bounces = 4
+    scene.render.resolution_x = res_x
+    scene.render.resolution_y = res_y
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    scene.render.image_settings.color_depth = "8"
+
+    scene.view_settings.view_transform = "AgX" if "AgX" in [i.identifier for i in scene.view_settings.bl_rna.properties["view_transform"].enum_items] else "Filmic"
+    scene.view_settings.exposure = 0.0
+
+    cam_data = bpy.data.cameras.new("PreviewCam")
+    cam_data.lens = 24.0
+    cam_obj = bpy.data.objects.new("PreviewCam", cam_data)
+    bpy.context.collection.objects.link(cam_obj)
+    scene.camera = cam_obj
+
+    if cam_pos is None:
+        r_mid = layout["rInner"] + layout["walkwayWidth"] * 0.62
+        ang = -math.pi * 0.96
+        cam_pos = Vector((r_mid * math.cos(ang), r_mid * math.sin(ang), 1.56))
+    if cam_target is None:
+        ang_t = -math.pi * 0.56
+        cam_target = Vector((layout["rOuter"] * 0.85 * math.cos(ang_t), layout["rOuter"] * 0.85 * math.sin(ang_t), 1.72))
+
+    cam_obj.location = cam_pos
+    cam_obj.rotation_euler = (cam_target - cam_pos).to_track_quat("-Z", "Y").to_euler()
+    scene.render.filepath = out_path
+    print(f"[render] {out_path} ({res_x}x{res_y}, {samples} samples)")
+    bpy.ops.render.render(write_still=True)
+    bpy.data.objects.remove(cam_obj, do_unlink=True)
+    bpy.data.cameras.remove(cam_data)
+
+
+def write_manifest(layout, out_dir):
+    def convert_slot(s):
+        return {
+            "surface": s["surface"],
+            "workId": s["workId"],
+            "room": s["room"],
+            "angle": round(s["angle"], 5),
+            "width": round(s["width"], 4),
+            "height": round(s["height"], 4),
+            "mountRadius": round(s["mountRadius"], 4),
+            "position": to_three(*s["pos_b"]),
+            "normal": to_three(*s["norm_b"]),
+            "spotPosition": to_three(*s["spot_b"]),
+        }
+
+    benches_out = []
+    for b in layout["benches"]:
+        if b["type"] == "straight":
+            benches_out.append({
+                "type": "straight",
+                "center": to_three(b["x"], b["y"], 0.0),
+                "halfSize": [round(b["length"] * 0.5, 4), round(b["depth"] * 0.5, 4)],
+            })
+        else:
+            benches_out.append({
+                "type": "curved",
+                "radius": round(b["radius"], 4),
+                "depth": round(b["depth"], 4),
+                "a0": round(b["a0"], 5),
+                "a1": round(b["a1"], 5),
+            })
+
+    manifest = {
+        "version": 1,
+        "count": layout["count"],
+        "outerCount": layout["outerCount"],
+        "innerCount": layout["innerCount"],
+        "rOuter": round(layout["rOuter"], 4),
+        "rInner": round(layout["rInner"], 4),
+        "rCeil": round(layout["rCeil"], 4),
+        "walkwayWidth": round(layout["walkwayWidth"], 4),
+        "ceilingH": round(layout["ceilingH"], 4),
+        "coveWidth": round(layout["coveWidth"], 4),
+        "coveRise": round(layout["coveRise"], 4),
+        "islandThick": round(layout["islandThick"], 4),
+        "arcs": [{"a0": round(a["a0"], 5), "a1": round(a["a1"], 5)} for a in layout["arcs"]],
+        "rooms": layout["rooms"],
+        "benches": benches_out,
+        "slots": [convert_slot(s) for s in layout["outerSlots"] + layout["innerSlots"]],
+        "assets": {
+            "glb": "/models/rotunda.glb",
+            "lightmapDay": "/models/lightmap-day.webp",
+        },
+    }
+    path = os.path.join(out_dir, "rotunda-manifest.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
+    print(f"[manifest] wrote {path} (R_outer={layout['rOuter']:.2f}m, R_inner={layout['rInner']:.2f}m, walkway={layout['walkwayWidth']:.2f}m, H={layout['ceilingH']:.2f}m)")
+
+
+def bake_ao_crevice(bake_objs, out_path, res, samples=16, distance=0.75):
+    """Bake crisp architectural crevice AO via ShaderNodeAmbientOcclusion -> EMIT (never blackens closed rooms)."""
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = samples
+    scene.cycles.use_denoising = False
+
+    img = bpy.data.images.new("bake_ao_crevice", width=res, height=res, alpha=False, float_buffer=True)
+    img.colorspace_settings.name = "Non-Color"
+
+    saved_links = []
+    created_nodes = []
+    seen_mats = set()
+    for obj in bake_objs:
+        for slot in obj.material_slots:
+            mat = slot.material
+            if not mat or mat.name in seen_mats:
+                continue
+            seen_mats.add(mat.name)
+            nt = mat.node_tree
+            out_node = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
+            if not out_node:
+                continue
+            prev_link = out_node.inputs["Surface"].links[0].from_socket if out_node.inputs["Surface"].links else None
+            saved_links.append((nt, out_node, prev_link))
+
+            ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+            ao.samples = 12
+            ao.inputs["Distance"].default_value = distance
+            em = nt.nodes.new("ShaderNodeEmission")
+            tex = nt.nodes.new("ShaderNodeTexImage")
+            tex.image = img
+            for nd in nt.nodes:
+                nd.select = False
+            tex.select = True
+            nt.nodes.active = tex
+            nt.links.new(ao.outputs["AO"], em.inputs["Color"])
+            nt.links.new(em.outputs["Emission"], out_node.inputs["Surface"])
+            created_nodes.append((nt, [ao, em, tex]))
+
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in bake_objs:
+        obj.data.uv_layers["LightmapUV"].active = True
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = bake_objs[0]
+
+    scene.render.bake.margin = 16
+    scene.render.bake.margin_type = "EXTEND"
+    scene.render.bake.use_clear = True
+    print(f"[bake] {os.path.basename(out_path)} (crevice AO d={distance}m, {res}px, {samples} samples)")
+    bpy.ops.object.bake(type="EMIT")
+
+    old_vt = scene.view_settings.view_transform
+    old_exp = scene.view_settings.exposure
+    scene.view_settings.view_transform = "Raw"
+    scene.view_settings.exposure = 0.0
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    scene.render.image_settings.color_depth = "8"
+    img.save_render(out_path)
+    scene.view_settings.view_transform = old_vt
+    scene.view_settings.exposure = old_exp
+
+    for nt, out_node, prev_link in saved_links:
+        if prev_link is not None:
+            nt.links.new(prev_link, out_node.inputs["Surface"])
+    for nt, nodes in created_nodes:
+        for nd in nodes:
+            nt.nodes.remove(nd)
+    bpy.data.images.remove(img)
+
+
+def main():
+    args = parse_args()
+    out_dir = os.path.abspath(args.out_dir)
+    preview_dir = os.path.abspath(args.preview_dir)
+    os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(preview_dir, exist_ok=True)
+
+    rooms, works = load_works(args.count)
+    works_by_id = {w["id"]: w for w in works}
+    layout = compute_layout(rooms, works)
+    print(
+        f"[rotunda] Building for {layout['count']} works "
+        f"(outer={layout['outerCount']}, inner={layout['innerCount']}, "
+        f"R_outer={layout['rOuter']:.2f}m, R_inner={layout['rInner']:.2f}m, "
+        f"walkway={layout['walkwayWidth']:.2f}m, H={layout['ceilingH']:.2f}m)"
+    )
+
+    clear_scene()
+
+    mat_wall = make_pbr_mat("Mat_AlabasterWall", "wall_albedo.png", "wall_roughness.png", "wall_normal.png", normal_strength=0.22, spec=0.22)
+    mat_floor = make_pbr_mat("Mat_BleachedOakFloor", "floor_albedo.png", "floor_roughness.png", "floor_normal.png", normal_strength=0.35, spec=0.38)
+    mat_ceil = make_pbr_mat("Mat_CeilingAlabaster", "wall_albedo.png", "wall_roughness.png", "wall_normal.png", normal_strength=0.14, spec=0.18)
+    mat_oak = make_pbr_mat("Mat_PaleOak", "oak_albedo.png", "oak_roughness.png", "oak_normal.png", normal_strength=0.32, spec=0.35)
+    mat_linen = make_pbr_mat("Mat_CreamLinen", "linen_albedo.png", "linen_roughness.png", "linen_normal.png", normal_strength=0.45, spec=0.15)
+    mat_gap = make_simple_mat("Mat_ShadowGap", (0.28, 0.27, 0.25, 1.0), roughness=0.92)
+    mat_trim = make_simple_mat("Mat_SpotTrim", (0.14, 0.14, 0.13, 1.0), roughness=0.55, metallic=0.6)
+    mat_cove, cove_em = make_emissive_mat("Mat_CoveLight", (0.98, 0.99, 1.0), 3.4)
+
+    outer_obj, gap_obj = build_outer_wall(layout, mat_wall, mat_gap)
+    floor_obj = build_floor(layout, mat_floor)
+    ceil_obj, cove_obj = build_ceiling_and_cove(layout, mat_ceil, mat_cove)
+    island_objs = build_inner_island(layout, mat_wall, mat_gap)
+    bench_objs = build_benches(layout, mat_oak, mat_linen)
+    trim_obj = build_spot_trims(layout, mat_trim)
+
+    bake_objs = [outer_obj, gap_obj, floor_obj, ceil_obj, trim_obj] + island_objs + bench_objs
+    setup_lightmap_uvs(bake_objs)
+
+    # Restore UVMap active render before exporting glTF
+    for obj in bake_objs:
+        obj.data.uv_layers["UVMap"].active_render = True
+        obj.data.uv_layers["UVMap"].active = True
+
+    # Write manifest
+    write_manifest(layout, out_dir)
+
+    # Bake Day and crevice AO passes (clean shell without temporary paintings)
+    if not args.skip_bake:
+        add_world_and_fill_lights("day", layout)
+        cove_em.inputs["Color"].default_value = (0.98, 0.99, 1.0, 1.0)
+        cove_em.inputs["Strength"].default_value = 3.9
+        save_bake_exr(
+            bake_objs,
+            os.path.join(out_dir, "lightmap-day-raw.png"),
+            args.lm_res,
+            args.samples,
+            "DIFFUSE",
+            pass_filter={"DIRECT", "INDIRECT"},
+        )
+
+        # Crisp architectural crevice AO pass (distance 0.75m -> pure white open surfaces, crisp contact shadows!)
+        bake_ao_crevice(
+            bake_objs,
+            os.path.join(out_dir, "lightmap-ao-raw.png"),
+            args.lm_res,
+            samples=8,
+            distance=0.75,
+        )
+
+    # Restore day cove glow in exported .glb & ensure clean UVMap active
+    cove_em.inputs["Color"].default_value = (0.98, 0.99, 1.0, 1.0)
+    cove_em.inputs["Strength"].default_value = 1.25
+    for obj in bake_objs:
+        obj.data.uv_layers["UVMap"].active = True
+        obj.data.uv_layers["UVMap"].active_render = True
+
+    glb_raw = os.path.join(out_dir, "rotunda-raw.glb")
+    print(f"[export] {glb_raw}")
+    bpy.ops.export_scene.gltf(
+        filepath=glb_raw,
+        export_format="GLB",
+        export_yup=True,
+        export_apply=True,
+        export_texcoords=True,
+        export_normals=True,
+        export_materials="EXPORT",
+        export_image_format="AUTO",
+        export_lights=False,
+        export_cameras=False,
+    )
+
+    # Verification Cycles renders WITH temporary real artworks hung & museum spotlights
+    if not args.skip_render:
+        temp_arts = mount_temp_preview_works(layout, works_by_id, mat_oak)
+
+        # Day preview
+        add_world_and_fill_lights("day", layout)
+        cove_em.inputs["Color"].default_value = (0.98, 0.99, 1.0, 1.0)
+        cove_em.inputs["Strength"].default_value = 3.2
+        day_spots = add_preview_spotlights(layout, "day")
+        render_preview(layout, os.path.join(preview_dir, "preview-day.png"), samples=args.render_samples, res_x=960, res_y=540)
+        for l in day_spots:
+            bpy.data.objects.remove(l, do_unlink=True)
+
+        # Evening preview
+        add_world_and_fill_lights("evening", layout)
+        cove_em.inputs["Color"].default_value = (0.64, 0.76, 0.96, 1.0)
+        cove_em.inputs["Strength"].default_value = 0.92
+        eve_spots = add_preview_spotlights(layout, "evening")
+        render_preview(layout, os.path.join(preview_dir, "preview-evening.png"), samples=args.render_samples, res_x=960, res_y=540)
+        for l in eve_spots:
+            bpy.data.objects.remove(l, do_unlink=True)
+
+        for t in temp_arts:
+            bpy.data.objects.remove(t, do_unlink=True)
+
+    print("[rotunda] DONE")
+
+
+if __name__ == "__main__":
+    main()

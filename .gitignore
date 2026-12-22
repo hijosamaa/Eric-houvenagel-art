@@ -11,3 +11,7 @@ coverage/
 !.vercel/project.json
 .vibe/
 public/data/
+blender/raw/
+blender/test-50/
+blender/previews/
+blender/textures/

@@ -101,7 +101,7 @@ Deux expériences complémentaires : une landing page éditoriale forte et une v
 - **Matérialité des œuvres** :
   - **Huiles** : vraie épaisseur de toile/châssis + **caisse américaine** en chêne naturel très clair.
   - **Aquarelles** : **passe-partout** + cadre fin sous verre discret (reflets maîtrisés).
-- **Éclairage dynamique** : tone mapping **ACES Filmic** + bascule **Jour / Soir** (couronne lumineuse naturelle abondante le jour / halo doux crépusculaire et spots chauds 3000K le soir).
+- **Éclairage dynamique** : tone mapping **ACES Filmic** et lumière naturelle muséale unique (**mode Jour uniquement** : couronne lumineuse périphérique douce et spots directionnels discrets sur chaque tableau — interface plus simple et poids allégé).
 
 ### 4.3 Caméra, déplacements & accessibilité (PC + Mobile)
 - **Arrivée** : plan d'ensemble apaisé + léger glissement d'entrée vers la 1re œuvre montrant la courbe et l'îlot central (si l'on arrive depuis une série ou une œuvre précise, la caméra cadre directement celle-ci).
@@ -117,8 +117,8 @@ Deux expériences complémentaires : une landing page éditoriale forte et une v
 - Maximum **2 zones fixes** + cartel contextuel :
   1. **Haut gauche** : bouton explicite **`← Catalogue`** (zone tactile ≥ 44 px).
   2. **Bas** : barre fine papier chaud translucide (`0px`, libellés clairs et lisibles) :
-     - **PC** : les 4 séries directement cliquables, un mini-repère d'arc très fin (position sur la rotonde), `Précédent` / `Suivant`, bascule `Jour / Soir`.
-     - **Mobile** : `‹` / `›` généreux, bouton de série courante (ouvre un sélecteur clair des 4 séries), icône/libellé `Jour / Soir`.
+     - **PC** : les 4 séries directement cliquables, un mini-repère d'arc très fin (position sur la rotonde), `Précédent` / `Suivant`.
+     - **Mobile** : `‹` / `›` généreux et bouton de série courante (ouvre un sélecteur clair des 4 séries).
   3. **Cartel contextuel** : apparaît doucement quand une œuvre est focalisée (titre, technique, dimensions + bouton explicite **`Voir en grand`** vers le zoom HD) et s'efface dès que la caméra repart. Sur mobile, présenté en petit tiroir bas propre et facile à fermer.
 
 ---
