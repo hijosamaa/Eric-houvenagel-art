@@ -16,7 +16,7 @@ interface SeriesChaptersProps {
 
 const MEDIUM_OPTIONS: { value: MediumCategory; label: string }[] = [
   { value: 'all', label: 'Toutes' },
-  { value: 'huile', label: 'Huiles' },
+  { value: 'huile', label: 'Huiles et acryliques' },
   { value: 'aquarelle', label: 'Aquarelles' },
 ];
 

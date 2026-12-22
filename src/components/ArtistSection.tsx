@@ -85,7 +85,7 @@ export function ArtistSection({
               {!hasRichBio && (
                 <div className="space-y-4">
                   <p className="font-serif text-[clamp(1.4rem,2.2vw,1.85rem)] font-medium leading-[1.38] tracking-[-0.02em] text-ink">
-                    Un parcours dédié à la lumière, présenté en {roomCount} séries réunissant {workCount} huiles et aquarelles.
+                    Un parcours dédié à la lumière, présenté en {roomCount} séries réunissant {workCount} huiles, acryliques et aquarelles.
                   </p>
                   <p className="max-w-[58ch] text-[15.5px] leading-[1.75] text-muted">
                     Chaque toile peut être contemplée en grand format depuis le catalogue ou dans la rotonde virtuelle baignée de lumière naturelle.

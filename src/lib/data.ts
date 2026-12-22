@@ -71,7 +71,7 @@ export function getBestTextureUrl(work: Work, maxWidth = 1080): string {
 
 export function getMediumCategory(medium: string): Exclude<MediumCategory, 'all'> {
   const m = medium.toLowerCase();
-  if (m.includes('huile')) return 'huile';
+  if (m.includes('huile') || m.includes('acrylique')) return 'huile';
   if (m.includes('aquarelle')) return 'aquarelle';
   return 'autre';
 }
@@ -79,7 +79,7 @@ export function getMediumCategory(medium: string): Exclude<MediumCategory, 'all'
 export function getMediumLabel(category: MediumCategory): string {
   switch (category) {
     case 'huile':
-      return 'Huiles';
+      return 'Huiles et acryliques';
     case 'aquarelle':
       return 'Aquarelles';
     case 'autre':

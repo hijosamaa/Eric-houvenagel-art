@@ -278,22 +278,22 @@ function createSeriesSignageTexture(index: number, roomName: string): THREE.Canv
   ctx.textBaseline = 'middle';
 
   // Subtle bronze-taupe index number
-  ctx.fillStyle = 'rgba(94, 85, 73, 0.72)';
-  ctx.font = '500 24px Inter, system-ui, sans-serif';
-  ctx.fillText(`${num}`, w * 0.5, 42);
+  ctx.fillStyle = 'rgba(94, 85, 73, 0.78)';
+  ctx.font = '500 26px Inter, system-ui, sans-serif';
+  ctx.fillText(`${num}`, w * 0.5, 38);
 
   // Elegant thin hairline
-  ctx.strokeStyle = 'rgba(94, 85, 73, 0.34)';
+  ctx.strokeStyle = 'rgba(94, 85, 73, 0.36)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(w * 0.5 - 32, 68);
-  ctx.lineTo(w * 0.5 + 32, 68);
+  ctx.moveTo(w * 0.5 - 32, 64);
+  ctx.lineTo(w * 0.5 + 32, 64);
   ctx.stroke();
 
   // Architectural serif room name
-  ctx.fillStyle = 'rgba(66, 60, 52, 0.78)';
-  ctx.font = '400 66px "Cormorant Garamond", Georgia, serif';
-  ctx.fillText(roomName, w * 0.5, 126);
+  ctx.fillStyle = 'rgba(60, 54, 46, 0.86)';
+  ctx.font = '500 72px "Cormorant Garamond", Georgia, serif';
+  ctx.fillText(roomName, w * 0.5, 128);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -306,14 +306,6 @@ function createOakFrameMaterial(): THREE.MeshStandardMaterial {
     color: new THREE.Color('#BCA688'),
     roughness: 0.56,
     metalness: 0.02,
-  });
-}
-
-function createDarkRevealMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#23201C'),
-    roughness: 0.85,
-    metalness: 0.0,
   });
 }
 
@@ -332,7 +324,6 @@ function buildFramedArtwork(
   shadowTex: THREE.CanvasTexture,
   washTex: THREE.CanvasTexture,
   oakMat: THREE.MeshStandardMaterial,
-  revealMat: THREE.MeshStandardMaterial,
   matboardMat: THREE.MeshStandardMaterial,
   glazingMat: THREE.MeshStandardMaterial,
   maxAnisotropy: number,
@@ -419,13 +410,13 @@ function buildFramedArtwork(
 
   // 3) Invisible rear museum cleat + solid opaque backing panel (zero transparency from any angle!)
   const cleatGeo = new THREE.BoxGeometry(outerW * 0.78, outerH * 0.72, 0.034);
-  const cleatMesh = new THREE.Mesh(cleatGeo, revealMat);
+  const cleatMesh = new THREE.Mesh(cleatGeo, oakMat);
   cleatMesh.position.set(0, 0, -0.017);
   group.add(cleatMesh);
   disposables.push(cleatGeo);
 
-  const backGeo = new THREE.BoxGeometry(outerW + frameFace * 2, outerH + frameFace * 2, 0.014);
-  const backMesh = new THREE.Mesh(backGeo, revealMat);
+  const backGeo = new THREE.BoxGeometry(outerW - 0.004, outerH - 0.004, 0.014);
+  const backMesh = new THREE.Mesh(backGeo, oakMat);
   backMesh.position.set(0, 0, -0.005);
   group.add(backMesh);
   disposables.push(backGeo);
@@ -478,7 +469,7 @@ function buildFramedArtwork(
     onDirty?.();
   });
 
-  const canvasZ = isWatercolor ? 0.008 : frameDepth * 0.66;
+  const canvasZ = isWatercolor ? 0.008 : frameDepth * 0.72;
   const artMesh = new THREE.Mesh(artGeo, artMat);
   artMesh.position.set(0, 0, canvasZ);
   artMesh.userData = { workId: work.id };
@@ -499,18 +490,10 @@ function buildFramedArtwork(
     glzMesh.position.set(0, 0, frameDepth * 0.85);
     group.add(glzMesh);
     disposables.push(glzGeo);
-  } else {
-    // Dark recessed reveal gap of a museum floating shadow-box frame (caisse américaine)
-    const gap = 0.009;
-    const revGeo = new THREE.BoxGeometry(artW + gap * 2, artH + gap * 2, frameDepth * 0.62);
-    const revMesh = new THREE.Mesh(revGeo, revealMat);
-    revMesh.position.set(0, 0, frameDepth * 0.31);
-    group.add(revMesh);
-    disposables.push(revGeo);
   }
 
-  // 5) Slender natural pale oak perimeter frame bars
-  const revealPad = isWatercolor ? 0 : 0.009;
+  // 5) Slender natural pale oak perimeter frame bars (flush around oils, no black inner border)
+  const revealPad = 0;
   const fw = outerW + revealPad * 2;
   const fh = outerH + revealPad * 2;
   const topBotGeo = new THREE.BoxGeometry(fw + frameFace * 2, frameFace, frameDepth);
@@ -671,16 +654,20 @@ function buildOliveFoliage(
 function buildSeriesSignage(
   scene: THREE.Scene,
   manifest: RotundaManifest,
+  placed: PlacedArtwork[],
   disposables: Array<{ dispose: () => void }>,
 ) {
   const R = manifest.rOuter;
-  const signW = 2.40;
-  const signH = 0.45;
-  // Lowered to 2.68m so architectural series titles stay cleanly in view on both desktop and portrait mobile
-  const signY = 2.68;
+  const signW = 1.24;
+  const signH = 0.22;
 
   manifest.rooms.forEach((room, index) => {
-    const a = room.startAngle;
+    const first = placed.find((p) => p.slot.surface === 'outer' && p.slot.room === room.id);
+    const a = first ? first.slot.angle : room.startAngle;
+    const slotY = first ? first.slot.position[1] : 1.56;
+    // Dynamically sit just above the frame top so titles stay fully visible on portrait mobile
+    const signY = first ? slotY + first.displayHeight * 0.5 + 0.145 : 2.18;
+
     const tex = createSeriesSignageTexture(index, room.name);
     const geo = new THREE.PlaneGeometry(signW, signH, 16, 1);
     const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -697,7 +684,7 @@ function buildSeriesSignage(
       map: tex,
       transparent: true,
       depthWrite: false,
-      opacity: 0.92,
+      opacity: 0.94,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = `SeriesSign_${room.id}`;
@@ -888,16 +875,12 @@ export async function createRotundaScene(
   // Mount lush realistic botanical olive canopies directly onto sculpted Blender branch tips
   const updateFoliage = buildOliveFoliage(scene, manifest, disposables);
 
-  // Mount understated architectural series lettering curved onto the outer alabaster wall
-  buildSeriesSignage(scene, manifest, disposables);
-
   onProgress?.(85);
 
   // Shared artwork materials & feathered shadow/wash sprites
   const shadowTex = createSoftShadowTexture();
   const washTex = createSpotlightWashTexture();
   const oakMat = createOakFrameMaterial();
-  const revealMat = createDarkRevealMaterial();
   const matboardMat = createMatboardMaterial();
   const glazingMat = new THREE.MeshStandardMaterial({
     color: '#FFFFFF',
@@ -907,7 +890,7 @@ export async function createRotundaScene(
     metalness: 0.0,
     depthWrite: false,
   });
-  disposables.push(shadowTex, washTex, oakMat, revealMat, matboardMat, glazingMat);
+  disposables.push(shadowTex, washTex, oakMat, matboardMat, glazingMat);
 
   // Map works dynamically onto manifest slots (works seamlessly even if works are edited in CMS!)
   const worksById = new Map(works.map((w) => [w.id, w]));
@@ -931,7 +914,6 @@ export async function createRotundaScene(
       shadowTex,
       washTex,
       oakMat,
-      revealMat,
       matboardMat,
       glazingMat,
       maxAnisotropy,
@@ -941,6 +923,9 @@ export async function createRotundaScene(
     scene.add(item.group);
     placed.push(item);
   }
+
+  // Mount understated architectural series lettering curved onto the outer wall, anchored just above each series' first frame
+  buildSeriesSignage(scene, manifest, placed, disposables);
 
   // Crisp Matterport-style click/tap-to-walk destination ring (slate blue accent #33566E)
   const markerGeo = new THREE.RingGeometry(0.18, 0.26, 40);

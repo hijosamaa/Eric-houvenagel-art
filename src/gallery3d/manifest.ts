@@ -255,18 +255,18 @@ export function slotFocusPose(
   const tanHalfH = Math.tan(hFov * 0.5);
 
   const isPortrait = aspect < 0.85;
-  const artFillV = isPortrait ? 0.36 : 0.48;
-  const artFillH = isPortrait ? 0.66 : 0.39;
-  const frameFillV = isPortrait ? 0.44 : 0.60;
-  const frameFillH = isPortrait ? 0.82 : 0.45;
+  const artFillV = isPortrait ? 0.40 : 0.55;
+  const artFillH = isPortrait ? 0.72 : 0.45;
+  const frameFillV = isPortrait ? 0.48 : 0.68;
+  const frameFillH = isPortrait ? 0.88 : 0.52;
 
   const dArtV = artHeight / (2 * tanHalfV * artFillV);
   const dArtH = artWidth / (2 * tanHalfH * artFillH);
   const dFrameV = displayHeight / (2 * tanHalfV * frameFillV);
   const dFrameH = displayWidth / (2 * tanHalfH * frameFillH);
 
-  const maxDist = Math.min(3.8, Math.max(2.6, manifest.walkwayWidth - 1.5));
-  const minDist = isPortrait ? 1.15 : 1.05;
+  const maxDist = Math.min(3.6, Math.max(2.4, manifest.walkwayWidth - 1.5));
+  const minDist = isPortrait ? 1.05 : 0.95;
   const dist = Math.max(minDist, Math.min(maxDist, Math.max(dArtV, dArtH, dFrameV, dFrameH)));
 
   const [px, py, pz] = slot.position;
@@ -278,7 +278,7 @@ export function slotFocusPose(
 
   // Three.js camera looks along (-sin(yaw), 0, -cos(yaw)); match -normal
   const yaw = Math.atan2(nx, nz);
-  return { x: cx, y: py || EYE_Y, z: cz, yaw, pitch: isPortrait ? -0.08 : -0.015 };
+  return { x: cx, y: py || EYE_Y, z: cz, yaw, pitch: isPortrait ? -0.075 : -0.012 };
 }
 
 /**
