@@ -37,6 +37,12 @@ export function Footer({ artistName, tagline, onOpenGallery }: FooterProps) {
           >
             L’artiste
           </button>
+          <a
+            href="/admin"
+            className="flex min-h-[44px] items-center text-[13.5px] text-muted/75 transition-colors hover:text-ink"
+          >
+            Gestion
+          </a>
         </nav>
       </div>
     </footer>

@@ -1,7 +1,9 @@
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
+
+const AdminPage = lazy(() => import('./admin/AdminPage'));
 
 if (import.meta.env.PROD) {
   import('@vercel/analytics').then((m) => m.inject()).catch(() => undefined);
@@ -32,8 +34,22 @@ document.addEventListener(
   { passive: false },
 );
 
+const isAdminRoute = /^\/admin(\/|$)/i.test(window.location.pathname);
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {isAdminRoute ? (
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center bg-bg px-6">
+            <p className="text-[17px] text-muted">Ouverture de la gestion…</p>
+          </div>
+        }
+      >
+        <AdminPage />
+      </Suspense>
+    ) : (
+      <App />
+    )}
   </StrictMode>,
 );

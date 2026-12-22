@@ -892,19 +892,16 @@ export async function createRotundaScene(
   });
   disposables.push(shadowTex, washTex, oakMat, matboardMat, glazingMat);
 
-  // Map works dynamically onto manifest slots (works seamlessly even if works are edited in CMS!)
-  const worksById = new Map(works.map((w) => [w.id, w]));
+  // Map works dynamically onto manifest slots by room order so edits, additions, deletions,
+  // and reordering in /admin immediately reflect on the 3D walls!
   const placed: PlacedArtwork[] = [];
   const usedIds = new Set<string>();
 
   for (const slot of manifest.slots) {
-    let work = worksById.get(slot.workId);
-    if (!work) {
-      work =
-        works.find((w) => !usedIds.has(w.id) && w.room === slot.room) ??
-        works.find((w) => !usedIds.has(w.id));
-    }
-    if (!work || usedIds.has(work.id)) continue;
+    const work =
+      works.find((w) => !usedIds.has(w.id) && w.room === slot.room) ??
+      works.find((w) => !usedIds.has(w.id));
+    if (!work) continue;
     usedIds.add(work.id);
 
     const item = buildFramedArtwork(
