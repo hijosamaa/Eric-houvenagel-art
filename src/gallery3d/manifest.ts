@@ -1,0 +1,298 @@
+import { withBase } from '../lib/data';
+
+export interface ManifestArc {
+  a0: number;
+  a1: number;
+}
+
+export interface ManifestBench {
+  type: 'straight' | 'curved';
+  center?: [number, number, number];
+  halfSize?: [number, number];
+  radius?: number;
+  depth?: number;
+  a0?: number;
+  a1?: number;
+}
+
+export interface ManifestRoom {
+  id: string;
+  name: string;
+  startAngle: number;
+  endAngle: number;
+  centerAngle: number;
+  count: number;
+}
+
+export interface ManifestSlot {
+  surface: 'outer' | 'inner';
+  workId: string;
+  room: string;
+  angle: number;
+  width: number;
+  height: number;
+  mountRadius: number;
+  position: [number, number, number];
+  normal: [number, number, number];
+  spotPosition: [number, number, number];
+}
+
+export interface RotundaManifest {
+  version: number;
+  count: number;
+  outerCount: number;
+  innerCount: number;
+  rOuter: number;
+  rInner: number;
+  rCeil: number;
+  walkwayWidth: number;
+  ceilingH: number;
+  coveWidth: number;
+  coveRise: number;
+  islandThick: number;
+  arcs: ManifestArc[];
+  rooms: ManifestRoom[];
+  benches: ManifestBench[];
+  slots: ManifestSlot[];
+  assets: {
+    glb: string;
+    lightmapDay: string;
+  };
+}
+
+export interface CameraPose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+}
+
+export const EYE_Y = 1.54;
+const OUTER_CLEARANCE = 0.72;
+const ISLAND_CLEARANCE = 0.56;
+const BENCH_CLEARANCE = 0.48;
+
+export async function fetchRotundaManifest(): Promise<RotundaManifest> {
+  const res = await fetch(withBase('models/rotunda-manifest.json'));
+  if (!res.ok) {
+    throw new Error(`Impossible de charger le plan de la rotonde (${res.status}).`);
+  }
+  return (await res.json()) as RotundaManifest;
+}
+
+export function normalizeAngle(a: number): number {
+  let out = a;
+  while (out > Math.PI) out -= Math.PI * 2;
+  while (out < -Math.PI) out += Math.PI * 2;
+  return out;
+}
+
+export function lerpAngle(a: number, b: number, t: number): number {
+  return a + normalizeAngle(b - a) * t;
+}
+
+/**
+ * Computes distance from point (x, z) to an inner curved island arc in Three.js Y-up space.
+ * Note: Blender angle theta corresponds to Three.js (x = r cos(theta), z = -r sin(theta)).
+ */
+function closestPointOnArcXZ(x: number, z: number, arc: ManifestArc, rMid: number): [number, number] {
+  const theta = Math.atan2(-z, x);
+  // Map theta into the arc's periodic interval
+  let bestT = arc.a0;
+  let minDiff = Infinity;
+  const checkAngle = (a: number) => {
+    const d = Math.abs(normalizeAngle(theta - a));
+    if (d < minDiff) {
+      minDiff = d;
+      bestT = a;
+    }
+  };
+  // Check whether theta lies directly within [a0, a1]
+  const span = arc.a1 - arc.a0;
+  const delta = ((theta - arc.a0) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+  if (delta <= span) {
+    bestT = arc.a0 + delta;
+  } else {
+    checkAngle(arc.a0);
+    checkAngle(arc.a1);
+  }
+  return [rMid * Math.cos(bestT), -rMid * Math.sin(bestT)];
+}
+
+/**
+ * Keeps camera position safely inside the circular gallery, outside the curved island arcs,
+ * and outside sculptural benches.
+ */
+export function resolveCollision(x: number, z: number, manifest: RotundaManifest): [number, number] {
+  let px = x;
+  let pz = z;
+
+  // 1) Outer circular wall
+  const maxR = manifest.rOuter - OUTER_CLEARANCE;
+  const r = Math.hypot(px, pz);
+  if (r > maxR && r > 1e-4) {
+    px = (px / r) * maxR;
+    pz = (pz / r) * maxR;
+  }
+
+  // 2) Inner curved island arcs (rounded pill ends)
+  if (manifest.innerCount > 0 && manifest.arcs.length > 0) {
+    const rMid = manifest.rInner - manifest.islandThick * 0.5;
+    const minDist = manifest.islandThick * 0.5 + ISLAND_CLEARANCE;
+    for (const arc of manifest.arcs) {
+      const [cx, cz] = closestPointOnArcXZ(px, pz, arc, rMid);
+      const dx = px - cx;
+      const dz = pz - cz;
+      const d = Math.hypot(dx, dz);
+      if (d < minDist) {
+        if (d > 1e-4) {
+          px = cx + (dx / d) * minDist;
+          pz = cz + (dz / d) * minDist;
+        } else {
+          // Push radially outward
+          const cr = Math.hypot(cx, cz) || 1;
+          px = cx + (cx / cr) * minDist;
+          pz = cz + (cz / cr) * minDist;
+        }
+      }
+    }
+  }
+
+  // 3) Sculptural benches
+  for (const b of manifest.benches) {
+    if (b.type === 'straight' && b.center && b.halfSize) {
+      const hx = b.halfSize[0] + BENCH_CLEARANCE;
+      const hz = b.halfSize[1] + BENCH_CLEARANCE;
+      const dx = px - b.center[0];
+      const dz = pz - b.center[2];
+      if (Math.abs(dx) < hx && Math.abs(dz) < hz) {
+        const pushX = hx - Math.abs(dx);
+        const pushZ = hz - Math.abs(dz);
+        if (pushX < pushZ) px += dx >= 0 ? pushX : -pushX;
+        else pz += dz >= 0 ? pushZ : -pushZ;
+      }
+    } else if (b.type === 'curved' && b.radius && b.depth && b.a0 !== undefined && b.a1 !== undefined) {
+      const [cx, cz] = closestPointOnArcXZ(px, pz, { a0: b.a0, a1: b.a1 }, b.radius);
+      const dx = px - cx;
+      const dz = pz - cz;
+      const d = Math.hypot(dx, dz);
+      const minD = b.depth * 0.5 + BENCH_CLEARANCE;
+      if (d < minD && d > 1e-4) {
+        px = cx + (dx / d) * minD;
+        pz = cz + (dz / d) * minD;
+      }
+    }
+  }
+
+  return [px, pz];
+}
+
+export function isPointWalkable(x: number, z: number, manifest: RotundaManifest): boolean {
+  const [rx, rz] = resolveCollision(x, z, manifest);
+  return Math.hypot(rx - x, rz - z) < 0.08;
+}
+
+/**
+ * Computes the ideal museum-reading pose squarely facing an artwork slot.
+ * Automatically adjusts distance for narrow portrait mobile vs wide desktop screens.
+ */
+export function slotFocusPose(
+  slot: ManifestSlot,
+  manifest: RotundaManifest,
+  fovDeg: number,
+  aspect: number,
+  displayWidth = slot.width,
+  displayHeight = slot.height,
+): CameraPose {
+  const vFov = (fovDeg * Math.PI) / 180;
+  const hFov = 2 * Math.atan(Math.tan(vFov * 0.5) * Math.max(0.45, aspect));
+
+  const isPortrait = aspect < 0.85;
+  const fillV = isPortrait ? 0.32 : 0.31;
+  const fillH = isPortrait ? 0.58 : 0.42;
+  const dVert = displayHeight / (2 * Math.tan(vFov * 0.5) * fillV);
+  const dHorz = displayWidth / (2 * Math.tan(hFov * 0.5) * fillH);
+
+  // Use generous gallery distance showing floor, curve, and daylight cove
+  const maxDist = Math.max(2.6, manifest.walkwayWidth - 0.65);
+  const minDist = isPortrait ? 2.5 : 2.85;
+  const dist = Math.max(minDist, Math.min(maxDist, Math.max(dVert, dHorz)));
+
+  const [px, py, pz] = slot.position;
+  const [nx, , nz] = slot.normal;
+
+  let cx = px + nx * dist;
+  let cz = pz + nz * dist;
+  [cx, cz] = resolveCollision(cx, cz, manifest);
+
+  // Three.js camera looks along (-sin(yaw), 0, -cos(yaw)); match -normal
+  const yaw = Math.atan2(nx, nz);
+  return { x: cx, y: py || EYE_Y, z: cz, yaw, pitch: -0.015 };
+}
+
+/**
+ * Calm opening overview pose facing toward the first artwork with the smooth curve and central island visible.
+ */
+export function buildArrivalPose(
+  targetSlot: ManifestSlot,
+  manifest: RotundaManifest,
+  fovDeg: number,
+  aspect: number,
+  displayWidth = targetSlot.width,
+  displayHeight = targetSlot.height,
+): CameraPose {
+  const focus = slotFocusPose(targetSlot, manifest, fovDeg, aspect, displayWidth, displayHeight);
+  // Step slightly back along the ring curve for a calm architectural establishing shot
+  const rMid = manifest.rInner + manifest.walkwayWidth * 0.54;
+  const curTheta = Math.atan2(-focus.z, focus.x);
+  const offsetTheta = curTheta - 0.34;
+  let x = rMid * Math.cos(offsetTheta);
+  let z = -rMid * Math.sin(offsetTheta);
+  [x, z] = resolveCollision(x, z, manifest);
+  const dx = targetSlot.position[0] - x;
+  const dz = targetSlot.position[2] - z;
+  const yaw = Math.atan2(-dx, -dz);
+  return { x, y: EYE_Y + 0.04, z, yaw, pitch: -0.02 };
+}
+
+/**
+ * Evaluates a smooth circular-arc camera interpolation that naturally glides around the ring
+ * walkway without ever clipping straight through the central curved island walls.
+ */
+export function sampleArcTransition(
+  from: CameraPose,
+  to: CameraPose,
+  t: number,
+  manifest: RotundaManifest,
+): CameraPose {
+  // Smooth ease-in-out cubic
+  const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+  const rFrom = Math.hypot(from.x, from.z);
+  const rTo = Math.hypot(to.x, to.z);
+  const thFrom = Math.atan2(-from.z, from.x);
+  const thTo = Math.atan2(-to.z, to.x);
+  const dTheta = normalizeAngle(thTo - thFrom);
+
+  // If moving across a significant arc around the ring, bow smoothly toward the center of the walkway
+  const rWalkMid = manifest.rInner + manifest.walkwayWidth * 0.56;
+  const bowStrength = Math.min(1, Math.max(0, (Math.abs(dTheta) - 0.35) / 1.1));
+  const arcBell = Math.sin(e * Math.PI) * bowStrength;
+
+  const rLinear = rFrom + (rTo - rFrom) * e;
+  const r = rLinear + (rWalkMid - rLinear) * arcBell * 0.72;
+  const theta = thFrom + dTheta * e;
+
+  const rawX = r * Math.cos(theta);
+  const rawZ = -r * Math.sin(theta);
+  const [x, z] = resolveCollision(rawX, rawZ, manifest);
+
+  return {
+    x,
+    y: from.y + (to.y - from.y) * e,
+    z,
+    yaw: lerpAngle(from.yaw, to.yaw, e),
+    pitch: from.pitch + (to.pitch - from.pitch) * e,
+  };
+}
