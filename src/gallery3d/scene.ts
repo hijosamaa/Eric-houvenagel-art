@@ -73,8 +73,8 @@ function createSpotlightWashTexture(): THREE.CanvasTexture {
 
 function createOakFrameMaterial(): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#CAB89D'),
-    roughness: 0.58,
+    color: new THREE.Color('#BCA688'),
+    roughness: 0.56,
     metalness: 0.02,
   });
 }
@@ -143,7 +143,7 @@ function buildFramedArtwork(
     map: shadowTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.64,
+    opacity: 0.80,
   });
   const shMesh = new THREE.Mesh(shGeo, shMat);
   shMesh.position.set(0, -0.024, -0.028);
@@ -158,7 +158,7 @@ function buildFramedArtwork(
     transparent: true,
     depthWrite: false,
     blending: THREE.NormalBlending,
-    opacity: 0.42,
+    opacity: 0.36,
   });
   const washMesh = new THREE.Mesh(washGeo, washMat);
   washMesh.position.set(0, 0.42, -0.030);
@@ -403,12 +403,14 @@ export async function createRotundaScene(
       const tuned = mat.clone();
       tuned.lightMap = lightmapTex;
       // Three.js divides lightMap by PI in PBR diffuse; PI * 1.28 gives true bright sunlit alabaster
-      tuned.lightMapIntensity = isGap ? 1.85 : isFloor ? Math.PI * 1.18 : isTrim ? 1.2 : Math.PI * 1.28;
-      tuned.envMapIntensity = isFloor ? 0.34 : 0.16;
+      tuned.lightMapIntensity = isGap ? 1.75 : isFloor ? Math.PI * 0.94 : isTrim ? 1.15 : Math.PI * 1.26;
+      tuned.envMapIntensity = isFloor ? 0.30 : 0.16;
       if (tuned.map) tuned.map.anisotropy = Math.min(8, maxAnisotropy);
       if (tuned.normalMap) tuned.normalMap.anisotropy = Math.min(4, maxAnisotropy);
       if (isWall) {
         tuned.color.set('#FFFFFF');
+      } else if (isFloor) {
+        tuned.color.set('#F5EBDC');
       }
       obj.material = tuned;
       disposables.push(tuned);
