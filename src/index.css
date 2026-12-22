@@ -30,7 +30,10 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
     overflow-x: clip;
+    touch-action: pan-x pan-y;
+    overscroll-behavior: none;
   }
 
   body {
@@ -38,6 +41,15 @@
     color: var(--ink);
     min-height: 100vh;
     overflow-x: clip;
+    touch-action: pan-x pan-y;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button, a, nav, header, canvas {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
   }
 
   h1, h2, h3, h4 {

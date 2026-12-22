@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ArtistContent, GalleryData, MediumCategory, Work } from './types';
 import { cleanText, fetchArtistData, fetchGalleryData } from './lib/data';
 import { Header } from './components/Header';
@@ -10,6 +10,13 @@ import { ArtworkModal } from './components/ArtworkModal';
 import { Footer } from './components/Footer';
 
 const VirtualGallery = lazy(() => import('./gallery3d/VirtualGallery'));
+
+interface OverlayHistoryState {
+  ehaOverlay?: 'work' | 'gallery';
+  workId?: string;
+  roomId?: string;
+  fromGallery?: boolean;
+}
 
 class GalleryErrorBoundary extends Component<
   { onClose: () => void; children: ReactNode },
@@ -34,7 +41,7 @@ class GalleryErrorBoundary extends Component<
               <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="min-h-[44px] cursor-pointer bg-ink px-5 text-[14px] font-medium text-bg"
+                className="min-h-[44px] cursor-pointer bg-ink px-5 text-[14px] font-medium text-white"
               >
                 Recharger
               </button>
@@ -58,6 +65,7 @@ export default function App() {
   const [data, setData] = useState<GalleryData | null>(null);
   const [artist, setArtist] = useState<ArtistContent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const dataRef = useRef<GalleryData | null>(null);
 
   const [activeMedium, setActiveMedium] = useState<MediumCategory>('all');
   const [selectedWork, setSelectedWork] = useState<Work | null>(null);
@@ -65,6 +73,10 @@ export default function App() {
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryInitialWorkId, setGalleryInitialWorkId] = useState<string | undefined>(undefined);
   const [galleryInitialRoomId, setGalleryInitialRoomId] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
 
   useEffect(() => {
     let active = true;
@@ -83,6 +95,28 @@ export default function App() {
     };
   }, []);
 
+  // Native-feeling Back navigation on mobile & desktop browsers via History API
+  useEffect(() => {
+    const onPopState = (e: PopStateEvent) => {
+      const st = (e.state ?? {}) as OverlayHistoryState;
+      if (st.ehaOverlay === 'gallery') {
+        setSelectedWork(null);
+        setGalleryInitialWorkId(st.workId);
+        setGalleryInitialRoomId(st.roomId);
+        setGalleryOpen(true);
+      } else if (st.ehaOverlay === 'work' && st.workId) {
+        const w = dataRef.current?.works.find((item) => item.id === st.workId) ?? null;
+        setGalleryOpen(false);
+        setSelectedWork(w);
+      } else {
+        setSelectedWork(null);
+        setGalleryOpen(false);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   const heroWork = useMemo(() => {
     if (!data || data.works.length === 0) return undefined;
     return data.works.find((w) => w.id === 'marina-bleue') ?? data.works[0];
@@ -90,12 +124,56 @@ export default function App() {
 
   const contactEmail = cleanText(artist?.contact?.email);
 
-  const openGallery = (opts?: { workId?: string; roomId?: string }) => {
-    setSelectedWork(null);
-    setGalleryInitialWorkId(opts?.workId);
-    setGalleryInitialRoomId(opts?.roomId);
-    setGalleryOpen(true);
-  };
+  const openWork = useCallback((work: Work, fromGallery = false) => {
+    const nextState: OverlayHistoryState = {
+      ehaOverlay: 'work',
+      workId: work.id,
+      fromGallery,
+    };
+    window.history.pushState(nextState, '');
+    if (fromGallery) setGalleryOpen(false);
+    setSelectedWork(work);
+  }, []);
+
+  const navigateWork = useCallback((work: Work) => {
+    const prev = (window.history.state ?? {}) as OverlayHistoryState;
+    window.history.replaceState(
+      { ...prev, ehaOverlay: 'work', workId: work.id } satisfies OverlayHistoryState,
+      '',
+    );
+    setSelectedWork(work);
+  }, []);
+
+  const openGallery = useCallback(
+    (opts?: { workId?: string; roomId?: string }, replaceCurrent = false) => {
+      const nextState: OverlayHistoryState = {
+        ehaOverlay: 'gallery',
+        workId: opts?.workId,
+        roomId: opts?.roomId,
+      };
+      const cur = window.history.state as OverlayHistoryState | null;
+      if (replaceCurrent && cur?.ehaOverlay) {
+        window.history.replaceState(nextState, '');
+      } else {
+        window.history.pushState(nextState, '');
+      }
+      setSelectedWork(null);
+      setGalleryInitialWorkId(opts?.workId);
+      setGalleryInitialRoomId(opts?.roomId);
+      setGalleryOpen(true);
+    },
+    [],
+  );
+
+  const closeOverlay = useCallback(() => {
+    const cur = window.history.state as OverlayHistoryState | null;
+    if (cur?.ehaOverlay) {
+      window.history.back();
+    } else {
+      setSelectedWork(null);
+      setGalleryOpen(false);
+    }
+  }, []);
 
   if (error) {
     return (
@@ -137,7 +215,7 @@ export default function App() {
           featuredWork={heroWork}
           workCount={data.works.length}
           roomCount={data.rooms.length}
-          onSelectWork={setSelectedWork}
+          onSelectWork={(w) => openWork(w, false)}
           onOpenGallery={() => openGallery()}
         />
 
@@ -146,7 +224,7 @@ export default function App() {
           works={data.works}
           activeMedium={activeMedium}
           onMediumChange={setActiveMedium}
-          onSelectWork={setSelectedWork}
+          onSelectWork={(w) => openWork(w, false)}
           onVisitRoom3D={(roomId) => openGallery({ roomId })}
           onVisitWork3D={(workId) => openGallery({ workId })}
         />
@@ -179,14 +257,14 @@ export default function App() {
           works={data.works}
           rooms={data.rooms}
           contactEmail={contactEmail}
-          onClose={() => setSelectedWork(null)}
-          onNavigate={setSelectedWork}
-          onOpenInGallery={(w) => openGallery({ workId: w.id })}
+          onClose={closeOverlay}
+          onNavigate={navigateWork}
+          onOpenInGallery={(w) => openGallery({ workId: w.id }, true)}
         />
       )}
 
       {galleryOpen && (
-        <GalleryErrorBoundary onClose={() => setGalleryOpen(false)}>
+        <GalleryErrorBoundary onClose={closeOverlay}>
           <Suspense
             fallback={
               <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-bg text-center">
@@ -199,11 +277,8 @@ export default function App() {
               data={data}
               initialWorkId={galleryInitialWorkId}
               initialRoomId={galleryInitialRoomId}
-              onClose={() => setGalleryOpen(false)}
-              onSelectWork={(work) => {
-                setGalleryOpen(false);
-                setSelectedWork(work);
-              }}
+              onClose={closeOverlay}
+              onSelectWork={(work) => openWork(work, true)}
             />
           </Suspense>
         </GalleryErrorBoundary>

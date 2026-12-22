@@ -1,0 +1,17 @@
+{
+  "name": "Eric Houvenagel — Peintures & Galerie 3D",
+  "short_name": "E. Houvenagel",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

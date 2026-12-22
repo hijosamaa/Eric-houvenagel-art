@@ -273,6 +273,7 @@ export function ArtworkModal({
         <div className="relative flex min-h-0 flex-1 flex-col bg-surface/55">
           <div
             ref={stageRef}
+            data-allow-pinch="true"
             onWheel={handleWheel}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -456,7 +457,7 @@ export function ArtworkModal({
             type="button"
             aria-expanded={mobileDetailsOpen}
             onClick={() => setMobileDetailsOpen((v) => !v)}
-            className="flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-4 px-5 text-left"
+            className="flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-4 px-5 pb-[env(safe-area-inset-bottom)] text-left"
           >
             <span className="truncate font-serif text-[22px] leading-tight text-ink">
               {work.title}

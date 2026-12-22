@@ -739,7 +739,7 @@ export default function VirtualGallery({
       {ready && (
         <nav
           aria-label="Navigation dans la galerie 3D"
-          className="fixed bottom-0 left-0 right-0 z-20 flex h-[64px] items-center justify-between border-t border-line bg-bg/94 px-3 backdrop-blur-md sm:px-6"
+          className="fixed bottom-0 left-0 right-0 z-20 flex h-[calc(64px+env(safe-area-inset-bottom))] items-center justify-between border-t border-line bg-bg/94 px-3 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:px-6"
         >
           <button
             type="button"
