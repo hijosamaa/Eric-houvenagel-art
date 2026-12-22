@@ -116,6 +116,8 @@ export default function VirtualGallery({
         h.camera.aspect,
         item.displayWidth,
         item.displayHeight,
+        item.artWidth,
+        item.artHeight,
       );
 
       // Position dynamic warm gallery spotlight over the focused artwork
@@ -238,6 +240,8 @@ export default function VirtualGallery({
             handle.camera.aspect,
             first.displayWidth,
             first.displayHeight,
+            first.artWidth,
+            first.artHeight,
           );
           const arrivalPose = initialWorkId
             ? targetPose
@@ -248,6 +252,8 @@ export default function VirtualGallery({
                 handle.camera.aspect,
                 first.displayWidth,
                 first.displayHeight,
+                first.artWidth,
+                first.artHeight,
               );
 
           poseRef.current = { ...arrivalPose };

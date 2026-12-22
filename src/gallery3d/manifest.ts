@@ -87,8 +87,8 @@ export interface CameraPose {
 
 export const EYE_Y = 1.56;
 // Generous safety margins prevent touching or clipping through paintings on either wall
-const OUTER_CLEARANCE = 1.05;
-const ISLAND_CLEARANCE = 1.05;
+const OUTER_CLEARANCE = 0.85;
+const ISLAND_CLEARANCE = 0.85;
 const BENCH_CLEARANCE = 0.68;
 const OBSTACLE_CLEARANCE = 0.55;
 
@@ -246,19 +246,28 @@ export function slotFocusPose(
   aspect: number,
   displayWidth = slot.width,
   displayHeight = slot.height,
+  artWidth = displayWidth,
+  artHeight = displayHeight,
 ): CameraPose {
   const vFov = (fovDeg * Math.PI) / 180;
-  const hFov = 2 * Math.atan(Math.tan(vFov * 0.5) * Math.max(0.45, aspect));
+  const tanHalfV = Math.tan(vFov * 0.5);
+  const hFov = 2 * Math.atan(tanHalfV * Math.max(0.45, aspect));
+  const tanHalfH = Math.tan(hFov * 0.5);
 
   const isPortrait = aspect < 0.85;
-  const fillV = isPortrait ? 0.30 : 0.30;
-  const fillH = isPortrait ? 0.56 : 0.40;
-  const dVert = displayHeight / (2 * Math.tan(vFov * 0.5) * fillV);
-  const dHorz = displayWidth / (2 * Math.tan(hFov * 0.5) * fillH);
+  const artFillV = isPortrait ? 0.36 : 0.48;
+  const artFillH = isPortrait ? 0.66 : 0.39;
+  const frameFillV = isPortrait ? 0.44 : 0.60;
+  const frameFillH = isPortrait ? 0.82 : 0.45;
 
-  const maxDist = Math.min(4.4, Math.max(3.0, manifest.walkwayWidth - 1.35));
-  const minDist = isPortrait ? 2.75 : 3.15;
-  const dist = Math.max(minDist, Math.min(maxDist, Math.max(dVert, dHorz)));
+  const dArtV = artHeight / (2 * tanHalfV * artFillV);
+  const dArtH = artWidth / (2 * tanHalfH * artFillH);
+  const dFrameV = displayHeight / (2 * tanHalfV * frameFillV);
+  const dFrameH = displayWidth / (2 * tanHalfH * frameFillH);
+
+  const maxDist = Math.min(3.8, Math.max(2.6, manifest.walkwayWidth - 1.5));
+  const minDist = isPortrait ? 1.15 : 1.05;
+  const dist = Math.max(minDist, Math.min(maxDist, Math.max(dArtV, dArtH, dFrameV, dFrameH)));
 
   const [px, py, pz] = slot.position;
   const [nx, , nz] = slot.normal;
@@ -269,7 +278,7 @@ export function slotFocusPose(
 
   // Three.js camera looks along (-sin(yaw), 0, -cos(yaw)); match -normal
   const yaw = Math.atan2(nx, nz);
-  return { x: cx, y: py || EYE_Y, z: cz, yaw, pitch: -0.02 };
+  return { x: cx, y: py || EYE_Y, z: cz, yaw, pitch: isPortrait ? -0.08 : -0.015 };
 }
 
 /**
@@ -282,8 +291,19 @@ export function buildArrivalPose(
   aspect: number,
   displayWidth = targetSlot.width,
   displayHeight = targetSlot.height,
+  artWidth = displayWidth,
+  artHeight = displayHeight,
 ): CameraPose {
-  const focus = slotFocusPose(targetSlot, manifest, fovDeg, aspect, displayWidth, displayHeight);
+  const focus = slotFocusPose(
+    targetSlot,
+    manifest,
+    fovDeg,
+    aspect,
+    displayWidth,
+    displayHeight,
+    artWidth,
+    artHeight,
+  );
   const rMid = manifest.rInner + manifest.walkwayWidth * 0.52;
   const curTheta = Math.atan2(-focus.z, focus.x);
   const offsetTheta = curTheta - 0.36;

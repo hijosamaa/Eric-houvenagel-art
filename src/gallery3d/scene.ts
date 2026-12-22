@@ -10,6 +10,8 @@ export interface PlacedArtwork {
   slot: ManifestSlot;
   displayWidth: number;
   displayHeight: number;
+  artWidth: number;
+  artHeight: number;
   group: THREE.Group;
   hitMesh: THREE.Mesh;
 }
@@ -568,6 +570,8 @@ function buildFramedArtwork(
     slot,
     displayWidth: fw + frameFace * 2,
     displayHeight: fh + frameFace * 2,
+    artWidth: artW,
+    artHeight: artH,
     group,
     hitMesh,
   };
@@ -732,7 +736,8 @@ export async function createRotundaScene(
   scene.background = new THREE.Color('#EFEAE1');
   scene.fog = new THREE.Fog('#EFEAE1', 26, 56);
 
-  const camera = new THREE.PerspectiveCamera(58, width / Math.max(1, height), 0.15, 85);
+  const aspect = width / Math.max(1, height);
+  const camera = new THREE.PerspectiveCamera(aspect < 0.85 ? 58 : 48, aspect, 0.15, 85);
 
   // Subtle neutral interior environment reflection (for warm oak sheen, bronze track, ceramics & watercolor glass)
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -956,7 +961,9 @@ export async function createRotundaScene(
   const resize = (w: number, h: number) => {
     const sw = Math.max(1, w);
     const sh = Math.max(1, h);
-    camera.aspect = sw / sh;
+    const nextAspect = sw / sh;
+    camera.fov = nextAspect < 0.85 ? 58 : 48;
+    camera.aspect = nextAspect;
     camera.updateProjectionMatrix();
     renderer.setSize(sw, sh);
   };
