@@ -54,6 +54,7 @@ export interface RotundaManifest {
   count: number;
   outerCount: number;
   innerCount: number;
+  solidCore?: boolean;
   rOuter: number;
   rInner: number;
   rCeil: number;
@@ -63,6 +64,7 @@ export interface RotundaManifest {
   coveRise: number;
   islandThick: number;
   arcs: ManifestArc[];
+  revealAngles?: number[];
   rooms: ManifestRoom[];
   benches: ManifestBench[];
   obstacles?: ManifestObstacle[];
@@ -135,8 +137,8 @@ function closestPointOnArcXZ(x: number, z: number, arc: ManifestArc, rMid: numbe
 }
 
 /**
- * Keeps camera safely inside the circular gallery, generously clear of the inner island walls
- * (impossible to clip into paintings or see their backs), benches, planters, and central plinth.
+ * Keeps camera safely inside the circular gallery, generously clear of the solid central drum
+ * (or legacy inner island arcs), benches, planters, and plinths.
  */
 export function resolveCollision(x: number, z: number, manifest: RotundaManifest): [number, number] {
   let px = x;
@@ -150,8 +152,20 @@ export function resolveCollision(x: number, z: number, manifest: RotundaManifest
     pz = (pz / r) * maxR;
   }
 
-  // 2) Inner curved island arcs (rounded pill ends)
-  if (manifest.innerCount > 0 && manifest.arcs.length > 0) {
+  // 2) Solid central drum (v4+) OR legacy inner curved island arcs
+  if (manifest.solidCore) {
+    const minR = manifest.rInner + ISLAND_CLEARANCE;
+    const rc = Math.hypot(px, pz);
+    if (rc < minR) {
+      if (rc > 1e-4) {
+        px = (px / rc) * minR;
+        pz = (pz / rc) * minR;
+      } else {
+        px = minR;
+        pz = 0;
+      }
+    }
+  } else if (manifest.innerCount > 0 && manifest.arcs.length > 0) {
     const rMid = manifest.rInner - manifest.islandThick * 0.5;
     const minDist = manifest.islandThick * 0.5 + ISLAND_CLEARANCE;
     for (const arc of manifest.arcs) {
@@ -198,7 +212,7 @@ export function resolveCollision(x: number, z: number, manifest: RotundaManifest
     }
   }
 
-  // 4) Planters & central plinth circular obstacles
+  // 4) Planters & plinths circular obstacles
   if (manifest.obstacles) {
     for (const obs of manifest.obstacles) {
       const dx = px - obs.x;
@@ -241,7 +255,7 @@ export function slotFocusPose(
   const dVert = displayHeight / (2 * Math.tan(vFov * 0.5) * fillV);
   const dHorz = displayWidth / (2 * Math.tan(hFov * 0.5) * fillH);
 
-  const maxDist = Math.max(3.0, manifest.walkwayWidth - 1.15);
+  const maxDist = Math.min(4.4, Math.max(3.0, manifest.walkwayWidth - 1.35));
   const minDist = isPortrait ? 2.75 : 3.15;
   const dist = Math.max(minDist, Math.min(maxDist, Math.max(dVert, dHorz)));
 

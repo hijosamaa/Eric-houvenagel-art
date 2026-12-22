@@ -99,25 +99,23 @@ def work_dimensions_m(w):
 
 def compute_layout(rooms, works):
     n = len(works)
-    # Assign outer vs inner wall slots so BOTH spaces look curated from 15 to 50+ works
+    # Assign outer vs inner wall slots so BOTH walls feel curated from 15 to 50+ works
     if n <= 10:
         inner_count = 0
     elif n <= 18:
         inner_count = min(4, max(2, round(n * 0.27)))
     else:
         inner_count = round(n * 0.36)
-        # Keep inner count even for visual symmetry across the two arcs
         if inner_count % 2 == 1:
             inner_count -= 1
     outer_count = n - inner_count
 
-    # Partition works cleanly: pick evenly-spaced featured works per series for the inner curved island
+    # Pick evenly-spaced featured works for the solid central drum
     inner_indices = set()
     if inner_count > 0:
         step = n / inner_count
         for k in range(inner_count):
             inner_indices.add(int(round(k * step + step * 0.5)) % n)
-        # Guarantee exact count
         idx = 0
         while len(inner_indices) < inner_count:
             if idx not in inner_indices:
@@ -130,40 +128,33 @@ def compute_layout(rooms, works):
     inner_works = [w for i, w in enumerate(works) if i in inner_indices]
 
     # Generous museum slot widths
-    def slot_w(w, min_gap=1.45, min_slot=2.45):
+    def slot_w(w, min_gap=1.65, min_slot=2.80):
         wm, _ = work_dimensions_m(w)
         return max(wm + min_gap, min_slot)
 
-    outer_arc_needed = sum(slot_w(w, min_gap=1.35, min_slot=2.45) for w in outer_works)
+    outer_arc_needed = sum(slot_w(w, min_gap=1.60, min_slot=2.80) for w in outer_works)
     r_outer_from_outer = outer_arc_needed / (2.0 * math.pi)
-    walkway_w = 5.50 if n <= 24 else 5.65
-    ceiling_h = 4.60 if n <= 24 else 4.75
+    walkway_w = 6.55 if n <= 24 else 6.70
+    ceiling_h = 4.90 if n <= 24 else 5.05
 
-    # Compute minimum inner radius needed for 2 curved arc walls + 2 wide open sightline portals
-    island_thick = 0.46
-    half_portal_clear = 1.65 if n <= 24 else 1.95
+    # Closed solid central drum generously sized for 360° hanging + diagonal lounges
     if inner_count > 0:
-        inner_arc_needed = sum(slot_w(w, min_gap=1.20, min_slot=2.25) for w in inner_works)
-        extra_per_arc = 2 * (half_portal_clear + island_thick * 0.5 + 0.55)
-        r_inner_needed = (inner_arc_needed + 2 * extra_per_arc) / (2.0 * math.pi)
+        inner_arc_needed = sum(slot_w(w, min_gap=2.20, min_slot=3.80) for w in inner_works)
+        r_inner_needed = inner_arc_needed / (2.0 * math.pi)
     else:
-        r_inner_needed = 2.6
+        r_inner_needed = 4.20
 
-    r_outer = max(9.20, r_outer_from_outer, r_inner_needed + walkway_w)
-    r_inner = max(3.65, r_outer - walkway_w) if inner_count > 0 else 2.8
+    r_inner = max(4.65, r_inner_needed)
+    r_outer = max(11.20, r_outer_from_outer, r_inner + walkway_w)
+    r_inner = max(4.65, r_outer - walkway_w)
 
-    cove_width = 0.72
-    cove_rise = 0.96
+    cove_width = 0.82
+    inner_cove_w = 0.62
+    cove_rise = 1.05
     r_ceil = r_outer - cove_width
-    shadow_gap_h = 0.036
-    shadow_gap_d = 0.030
-
-    # Two symmetrical arc segments on East (-90..+90) and West (90..270), portals along Y axis
-    portal_half_angle = math.asin(min(0.88, (half_portal_clear + island_thick * 0.5) / max(r_inner, 0.5)))
-    arc1_start = -math.pi / 2 + portal_half_angle
-    arc1_end = math.pi / 2 - portal_half_angle
-    arc2_start = math.pi / 2 + portal_half_angle
-    arc2_end = 3 * math.pi / 2 - portal_half_angle
+    r_ceil_in = r_inner + inner_cove_w
+    shadow_gap_h = 0.042
+    shadow_gap_d = 0.032
 
     # Build artwork slots (Blender Z-up)
     eye_center_z = 1.56
@@ -172,8 +163,7 @@ def compute_layout(rooms, works):
     outer_slots = []
     if outer_works:
         step = (2.0 * math.pi) / len(outer_works)
-        # Clockwise progression (decreasing angle in Blender Z-up) so when facing the outer wall,
-        # moving forward ("Suivant" / Right arrow) naturally steps to the painting on your RIGHT!
+        # Clockwise progression so facing the outer wall, "Suivant" / Right arrow moves RIGHT
         start_a = math.pi * 0.72
         for i, w in enumerate(outer_works):
             a = start_a - i * step
@@ -181,9 +171,8 @@ def compute_layout(rooms, works):
             nx, ny = -math.cos(a), -math.sin(a)
             r_mount = r_outer - wall_cleat_offset
             pos = [r_mount * math.cos(a), r_mount * math.sin(a), eye_center_z]
-            # Track spotlight sits cleanly on the circular ceiling track ring
-            r_spot = r_ceil - 0.72
-            spot_pos = [r_spot * math.cos(a), r_spot * math.sin(a), ceiling_h - 0.09]
+            r_spot = r_outer - 1.48
+            spot_pos = [r_spot * math.cos(a), r_spot * math.sin(a), ceiling_h - 0.16]
             outer_slots.append({
                 "surface": "outer",
                 "workId": w["id"],
@@ -199,46 +188,38 @@ def compute_layout(rooms, works):
 
     inner_slots = []
     if inner_works:
-        half = len(inner_works) // 2
-        groups = [
-            (inner_works[:half], arc1_start, arc1_end),
-            (inner_works[half:], arc2_start, arc2_end),
-        ]
-        end_margin_a = (island_thick * 0.5 + 0.72) / max(r_inner, 0.5)
-        for g_works, a0, a1 in groups:
-            if not g_works:
-                continue
-            ua0 = a0 + end_margin_a
-            ua1 = a1 - end_margin_a
-            span = max(0.05, ua1 - ua0)
-            for j, w in enumerate(g_works):
-                t = (j + 0.5) / len(g_works)
-                a = ua0 + t * span
-                wm, hm = work_dimensions_m(w)
-                nx, ny = math.cos(a), math.sin(a)
-                r_mount = r_inner + wall_cleat_offset
-                pos = [r_mount * math.cos(a), r_mount * math.sin(a), eye_center_z]
-                r_spot = r_inner + 1.28
-                spot_pos = [r_spot * math.cos(a), r_spot * math.sin(a), ceiling_h - 0.09]
-                inner_slots.append({
-                    "surface": "inner",
-                    "workId": w["id"],
-                    "room": w.get("room", ""),
-                    "angle": a,
-                    "width": wm,
-                    "height": hm,
-                    "pos_b": pos,
-                    "norm_b": [nx, ny, 0.0],
-                    "spot_b": spot_pos,
-                    "mountRadius": r_inner,
-                })
+        step_in = (2.0 * math.pi) / len(inner_works)
+        # Evenly spaced around full 360° solid central drum (90°, 0°, -90°, -180° for 4 works)
+        start_in = math.pi * 0.5
+        for j, w in enumerate(inner_works):
+            a = start_in - j * step_in
+            wm, hm = work_dimensions_m(w)
+            nx, ny = math.cos(a), math.sin(a)
+            r_mount = r_inner + wall_cleat_offset
+            pos = [r_mount * math.cos(a), r_mount * math.sin(a), eye_center_z]
+            r_spot = r_inner + 1.48
+            spot_pos = [r_spot * math.cos(a), r_spot * math.sin(a), ceiling_h - 0.16]
+            inner_slots.append({
+                "surface": "inner",
+                "workId": w["id"],
+                "room": w.get("room", ""),
+                "angle": a,
+                "width": wm,
+                "height": hm,
+                "pos_b": pos,
+                "norm_b": [nx, ny, 0.0],
+                "spot_b": spot_pos,
+                "mountRadius": r_inner,
+            })
 
     # Room/series angular metadata based on outer works (clockwise ordering)
     room_meta = []
+    room_slot_lists = []
     for r in rooms:
         r_slots = [s for s in outer_slots if s["room"] == r["id"]]
         if not r_slots:
             continue
+        room_slot_lists.append(r_slots)
         ang_mean = sum(s["angle"] for s in r_slots) / len(r_slots)
         room_meta.append({
             "id": r["id"],
@@ -249,44 +230,63 @@ def compute_layout(rooms, works):
             "count": sum(1 for w in works if w.get("room") == r["id"]),
         })
 
-    # Two warm curved benches cradling the calm inner courtyard
-    b_rad = max(1.85, r_inner - island_thick - 1.05)
+    # Vertical architectural reveal joints between consecutive series quadrants (breaks flatness!)
+    reveal_angles = []
+    for idx_r in range(len(room_slot_lists)):
+        cur_last = room_slot_lists[idx_r][-1]["angle"]
+        nxt_first = room_slot_lists[(idx_r + 1) % len(room_slot_lists)][0]["angle"]
+        # Moving clockwise, angle decreases from cur_last to nxt_first (wrap by -2*pi if needed)
+        diff = nxt_first - cur_last
+        while diff > 0:
+            diff -= 2.0 * math.pi
+        while diff < -2.0 * math.pi:
+            diff += 2.0 * math.pi
+        reveal_angles.append(round(cur_last + diff * 0.5, 5))
+
+    # Furnishings cleanly tucked along 45° diagonals hugging the solid central drum
+    # (never blocking inner paintings at 90°/0°/-90°/-180° and leaving >4m clear promenade!)
+    b_rad = r_inner + 1.35
     benches = [
-        {"type": "curved", "radius": b_rad, "a0": -0.36, "a1": 0.36, "depth": 0.58},
-        {"type": "curved", "radius": b_rad, "a0": math.pi - 0.36, "a1": math.pi + 0.36, "depth": 0.58},
+        {"type": "curved", "radius": b_rad, "a0": -math.pi * 0.25 - 0.20, "a1": -math.pi * 0.25 + 0.20, "depth": 0.58},
+        {"type": "curved", "radius": b_rad, "a0": math.pi * 0.75 - 0.20, "a1": math.pi * 0.75 + 0.20, "depth": 0.58},
     ]
 
-    # Central architectural plinth with open art monograph book & stacked catalogues
-    plinth = {"x": 0.0, "y": 0.0, "size": 0.78, "height": 0.54}
+    # Low travertine plinth with open monograph + stacked books beside Bench 1
+    pl_a = -math.pi * 0.25 + 0.34
+    pl_r = r_inner + 1.25
+    plinth = {"x": pl_r * math.cos(pl_a), "y": pl_r * math.sin(pl_a), "size": 0.72, "height": 0.56}
 
-    # Offset low cylindrical travertine side pedestal with sculptural matte ceramic vessels
-    side_plinth = {"x": 1.02, "y": -0.82, "radius": 0.24, "height": 0.68}
+    # Cylindrical travertine side pedestal with matte ceramic vessels beside Bench 2
+    sp_a = math.pi * 0.75 + 0.34
+    sp_r = r_inner + 1.25
+    side_plinth = {"x": sp_r * math.cos(sp_a), "y": sp_r * math.sin(sp_a), "radius": 0.23, "height": 0.68}
 
-    # Two sculptural travertine planters with realistic olive trees flanking the wide sightline portals
-    pr = max(2.2, r_inner - island_thick - 0.48)
+    # Two travertine planters with realistic olive trees flanking the other two 45° diagonals
+    pr = r_inner + 0.76
     planters = [
-        {"x": pr * math.cos(arc1_end - 0.24), "y": pr * math.sin(arc1_end - 0.24), "radius": 0.36, "height": 0.66, "seed": 1},
-        {"x": pr * math.cos(arc2_end - 0.24), "y": pr * math.sin(arc2_end - 0.24), "radius": 0.36, "height": 0.66, "seed": 2},
+        {"x": pr * math.cos(math.pi * 0.25), "y": pr * math.sin(math.pi * 0.25), "radius": 0.38, "height": 0.68, "seed": 1},
+        {"x": pr * math.cos(-math.pi * 0.75), "y": pr * math.sin(-math.pi * 0.75), "radius": 0.38, "height": 0.68, "seed": 2},
     ]
 
     return {
         "count": n,
         "outerCount": outer_count,
         "innerCount": inner_count,
+        "solidCore": True,
         "rOuter": r_outer,
         "rInner": r_inner,
         "rCeil": r_ceil,
+        "rCeilIn": r_ceil_in,
         "walkwayWidth": r_outer - r_inner,
         "ceilingH": ceiling_h,
         "coveWidth": cove_width,
+        "innerCoveWidth": inner_cove_w,
         "coveRise": cove_rise,
-        "islandThick": island_thick,
+        "islandThick": 0.0,
         "shadowGapH": shadow_gap_h,
         "shadowGapD": shadow_gap_d,
-        "arcs": [
-            {"a0": arc1_start, "a1": arc1_end},
-            {"a0": arc2_start, "a1": arc2_end},
-        ],
+        "arcs": [],
+        "revealAngles": reveal_angles,
         "outerSlots": outer_slots,
         "innerSlots": inner_slots,
         "rooms": room_meta,
@@ -430,10 +430,11 @@ def finalize_bmesh(name, bm, mat, smooth=True):
 
 def build_outer_wall(layout, mat_wall, mat_gap):
     r_out = layout["rOuter"]
-    h_top = layout["ceilingH"] + layout["coveRise"]
+    h = layout["ceilingH"]
+    h_top = h + layout["coveRise"]
     gap_h = layout["shadowGapH"]
     gap_d = layout["shadowGapD"]
-    segs = 160 if layout["count"] <= 24 else 192
+    segs = 192
 
     # Main smooth alabaster outer cylinder (inward facing normals)
     bm = bmesh.new()
@@ -446,12 +447,11 @@ def build_outer_wall(layout, mat_wall, mat_gap):
         rings.append(ring)
     for i in range(segs):
         j = (i + 1) % segs
-        # Inward-facing quad
         bm.faces.new((rings[0][j], rings[0][i], rings[1][i], rings[1][j]))
     add_cylindrical_uv(bm, r_out, tile_m=2.6)
     outer_obj = finalize_bmesh("OuterWall", bm, mat_wall, smooth=True)
 
-    # Recessed shadow-gap baseboard + soffit lip
+    # Bottom recessed shadow-gap baseboard + upper cornice reveal ring (breaks vertical flatness!)
     bm_g = bmesh.new()
     r_back = r_out + gap_d
     g0 = [bm_g.verts.new((r_back * math.cos((i / segs) * 2 * math.pi), r_back * math.sin((i / segs) * 2 * math.pi), 0.0)) for i in range(segs)]
@@ -461,21 +461,66 @@ def build_outer_wall(layout, mat_wall, mat_gap):
         j = (i + 1) % segs
         bm_g.faces.new((g0[j], g0[i], g1[i], g1[j]))
         bm_g.faces.new((g1[j], g1[i], g2[i], g2[j]))
+
+    # Subtle upper horizontal shadow-reveal band at z = h - 0.28
+    z_rev0 = h - 0.296
+    z_rev1 = h - 0.264
+    r_rev = r_out - 0.008
+    rv0 = [bm_g.verts.new((r_rev * math.cos((i / segs) * 2 * math.pi), r_rev * math.sin((i / segs) * 2 * math.pi), z_rev0)) for i in range(segs)]
+    rv1 = [bm_g.verts.new((r_rev * math.cos((i / segs) * 2 * math.pi), r_rev * math.sin((i / segs) * 2 * math.pi), z_rev1)) for i in range(segs)]
+    for i in range(segs):
+        j = (i + 1) % segs
+        bm_g.faces.new((rv0[j], rv0[i], rv1[i], rv1[j]))
+
     add_cylindrical_uv(bm_g, r_back, tile_m=2.0)
     gap_obj = finalize_bmesh("OuterBaseboard", bm_g, mat_gap, smooth=True)
-    return outer_obj, gap_obj
+
+    # 4 crisp vertical architectural reveal joints separating series quadrants
+    bm_rv = bmesh.new()
+    bm_mold = bmesh.new()
+    rev_h = z_rev0 - gap_h
+    rev_z_mid = gap_h + rev_h * 0.5
+    for ang in layout.get("revealAngles", []):
+        nx, ny = -math.cos(ang), -math.sin(ang)
+        rot_z = math.atan2(ny, nx) - math.pi * 0.5
+        # Dark recessed center joint channel
+        m_ch = (
+            Matrix.Translation(((r_out - 0.005) * math.cos(ang), (r_out - 0.005) * math.sin(ang), rev_z_mid))
+            @ Euler((0, 0, rot_z)).to_matrix().to_4x4()
+            @ Matrix.Diagonal((0.036, 0.012, rev_h, 1.0))
+        )
+        bmesh.ops.create_cube(bm_rv, size=1.0, matrix=m_ch)
+        # Flanking subtle plaster chamfer pilasters (relief depth catches soft light!)
+        tx, ty = -ny, nx
+        for side in (-1.0, 1.0):
+            off_t = side * 0.044
+            m_m = (
+                Matrix.Translation((
+                    (r_out - 0.010) * math.cos(ang) + tx * off_t,
+                    (r_out - 0.010) * math.sin(ang) + ty * off_t,
+                    rev_z_mid,
+                ))
+                @ Euler((0, 0, rot_z)).to_matrix().to_4x4()
+                @ Matrix.Diagonal((0.048, 0.022, rev_h, 1.0))
+            )
+            bmesh.ops.create_cube(bm_mold, size=1.0, matrix=m_m)
+
+    add_box_uv(bm_rv, 0.8, 0.8)
+    add_box_uv(bm_mold, 0.5, 0.5)
+    rev_obj = finalize_bmesh("WallReveals", bm_rv, mat_gap, smooth=False)
+    mold_obj = finalize_bmesh("WallMoldings", bm_mold, mat_wall, smooth=False)
+    return outer_obj, gap_obj, rev_obj, mold_obj
 
 
 def build_floor(layout, mat_floor):
     r = layout["rOuter"] + layout["shadowGapD"] + 0.08
-    segs = 128
+    segs = 144
     bm = bmesh.new()
     center = bm.verts.new((0.0, 0.0, 0.0))
     ring = [bm.verts.new((r * math.cos((i / segs) * 2 * math.pi), r * math.sin((i / segs) * 2 * math.pi), 0.0)) for i in range(segs)]
     for i in range(segs):
         j = (i + 1) % segs
         bm.faces.new((center, ring[i], ring[j]))
-    # Wide bleached-oak planks oriented along X (1 tile = 2.4m x 2.4m)
     uv_layer = bm.loops.layers.uv.verify()
     for f in bm.faces:
         for l in f.loops:
@@ -484,49 +529,61 @@ def build_floor(layout, mat_floor):
 
 
 def build_ceiling_and_cove(layout, mat_ceil, mat_cove_light):
+    """Multi-level stepped coffered annular ceiling with dual peripheral skylight coves."""
     r_ceil = layout["rCeil"]
+    r_ceil_in = layout["rCeilIn"]
+    r_in = layout["rInner"]
     r_out = layout["rOuter"]
     h = layout["ceilingH"]
     rise = layout["coveRise"]
-    segs = 160 if layout["count"] <= 24 else 192
+    r_mid = (r_ceil_in + r_ceil) * 0.5
+    coffer_half = min(1.18, (r_ceil - r_ceil_in) * 0.23)
+    coffer_h = h + 0.24
+    segs = 192
 
-    bm = bmesh.new()
-    # Flat ceiling disk (downward normal = -Z), NO central oculus
-    center = bm.verts.new((0.0, 0.0, h))
-    # Tiny crisp bevel around the floating ceiling lip (3 profile rings for silky light wrap)
+    # Continuous radial profile from inner cove lip -> inner soffit -> raised central coffer -> outer soffit -> outer cove lip
     profile = [
-        (r_ceil - 0.03, h),
-        (r_ceil - 0.008, h + 0.008),
+        (r_ceil_in, h + rise),
+        (r_ceil_in, h + 0.03),
+        (r_ceil_in + 0.012, h + 0.010),
+        (r_ceil_in + 0.036, h),
+        (r_mid - coffer_half, h),
+        (r_mid - coffer_half, coffer_h),
+        (r_mid + coffer_half, coffer_h),
+        (r_mid + coffer_half, h),
+        (r_ceil - 0.036, h),
+        (r_ceil - 0.012, h + 0.010),
         (r_ceil, h + 0.03),
         (r_ceil, h + rise),
     ]
+
+    bm = bmesh.new()
     rings = []
     for rad, z in profile:
         rings.append([bm.verts.new((rad * math.cos((i / segs) * 2 * math.pi), rad * math.sin((i / segs) * 2 * math.pi), z)) for i in range(segs)])
-    # Downward-facing ceiling triangles
-    for i in range(segs):
-        j = (i + 1) % segs
-        bm.faces.new((center, rings[0][j], rings[0][i]))
-    # Smooth curved return lip facing outward into the cove
+
     for k in range(len(rings) - 1):
         for i in range(segs):
             j = (i + 1) % segs
+            # Winding ensures undersides point -Z, outer cove lip points +R, inner cove lip points -R,
+            # and central coffer riser faces face inward toward the center of the coffer!
             bm.faces.new((rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]))
+
     add_box_uv(bm, 0.38, 0.38)
     ceil_obj = finalize_bmesh("Ceiling", bm, mat_ceil, smooth=True)
-    # Keep flat shading crisp on ceiling underside while smoothing the vertical return lip
+    # Keep horizontal ceiling planes & crisp stepped risers flat-shaded, smooth only tiny bevel lips
     for poly in ceil_obj.data.polygons:
-        poly.use_smooth = poly.normal.z > -0.85
+        poly.use_smooth = abs(poly.normal.z) > 0.15 and abs(poly.normal.z) < 0.88
 
-    # Upper skylight cove diffuser ring (hidden above ceiling plane, emits soft daylight straight down wall!)
+    # Dual peripheral skylight cove diffuser rings (outer wall + central drum)
     bm_l = bmesh.new()
     z_l = h + rise - 0.04
-    ri = [bm_l.verts.new(((r_ceil + 0.02) * math.cos((i / segs) * 2 * math.pi), (r_ceil + 0.02) * math.sin((i / segs) * 2 * math.pi), z_l)) for i in range(segs)]
-    ro = [bm_l.verts.new(((r_out - 0.02) * math.cos((i / segs) * 2 * math.pi), (r_out - 0.02) * math.sin((i / segs) * 2 * math.pi), z_l)) for i in range(segs)]
-    for i in range(segs):
-        j = (i + 1) % segs
-        # Downward normal (-Z): (+theta) x (+r) = -Z
-        bm_l.faces.new((ri[i], ri[j], ro[j], ro[i]))
+    for ra, rb in ((r_ceil + 0.02, r_out - 0.02), (r_in + 0.02, r_ceil_in - 0.02)):
+        ri = [bm_l.verts.new((ra * math.cos((i / segs) * 2 * math.pi), ra * math.sin((i / segs) * 2 * math.pi), z_l)) for i in range(segs)]
+        ro = [bm_l.verts.new((rb * math.cos((i / segs) * 2 * math.pi), rb * math.sin((i / segs) * 2 * math.pi), z_l)) for i in range(segs)]
+        for i in range(segs):
+            j = (i + 1) % segs
+            bm_l.faces.new((ri[i], ri[j], ro[j], ro[i]))
     add_box_uv(bm_l, 0.5, 0.5)
     cove_obj = finalize_bmesh("CoveLight", bm_l, mat_cove_light, smooth=True)
     return ceil_obj, cove_obj
@@ -537,21 +594,17 @@ def arc_pill_points(r_outer_face, thick, a0, a1, arc_segs=48, cap_segs=18):
     r_mid = r_outer_face - thick * 0.5
     half_t = thick * 0.5
     pts = []
-    # Outer face from a0 -> a1
     for i in range(arc_segs + 1):
         a = a0 + (a1 - a0) * (i / arc_segs)
         pts.append((r_outer_face * math.cos(a), r_outer_face * math.sin(a)))
-    # End cap at a1 (rounded semicircle sweeping outward -> inward along tangent +a1)
     c1x, c1y = r_mid * math.cos(a1), r_mid * math.sin(a1)
     for i in range(1, cap_segs):
         phi = a1 + math.pi * (i / cap_segs)
         pts.append((c1x + half_t * math.cos(phi), c1y + half_t * math.sin(phi)))
-    # Inner face from a1 -> a0
     r_in = r_outer_face - thick
     for i in range(arc_segs + 1):
         a = a1 - (a1 - a0) * (i / arc_segs)
         pts.append((r_in * math.cos(a), r_in * math.sin(a)))
-    # End cap at a0 (sweeping inward -> outward along tangent -a0)
     c0x, c0y = r_mid * math.cos(a0), r_mid * math.sin(a0)
     for i in range(1, cap_segs):
         phi = (a0 + math.pi) + math.pi * (i / cap_segs)
@@ -592,23 +645,48 @@ def extrude_closed_loop(name, pts_2d, z0, z1, mat, cap_top=True, cap_bottom=Fals
     return obj
 
 
-def build_inner_island(layout, mat_wall, mat_gap):
-    objs = []
-    if layout["innerCount"] == 0:
-        return objs
+def build_central_drum(layout, mat_wall, mat_gap):
+    """Solid closed cylindrical museum drum anchoring the center of the wide circular gallery."""
     r_in = layout["rInner"]
-    thick = layout["islandThick"]
     h = layout["ceilingH"]
+    h_top = h + layout["coveRise"]
     gap_h = layout["shadowGapH"]
     gap_d = layout["shadowGapD"]
+    segs = 144
 
-    for idx, arc in enumerate(layout["arcs"]):
-        pts_wall = arc_pill_points(r_in, thick, arc["a0"], arc["a1"], arc_segs=56, cap_segs=20)
-        objs.append(extrude_closed_loop(f"InnerArc_{idx + 1}", pts_wall, gap_h, h, mat_wall, cap_top=True))
-        # Subtle recessed shadow-gap baseboard underneath
-        pts_gap = arc_pill_points(r_in - gap_d, thick - gap_d * 2.0, arc["a0"], arc["a1"], arc_segs=48, cap_segs=16)
-        objs.append(extrude_closed_loop(f"InnerBase_{idx + 1}", pts_gap, 0.0, gap_h + 0.002, mat_gap, cap_top=False))
-    return objs
+    # Smooth alabaster central drum rising cleanly into the inner skylight cove (outward normals)
+    bm = bmesh.new()
+    r0 = [bm.verts.new((r_in * math.cos((i / segs) * 2 * math.pi), r_in * math.sin((i / segs) * 2 * math.pi), gap_h)) for i in range(segs)]
+    r1 = [bm.verts.new((r_in * math.cos((i / segs) * 2 * math.pi), r_in * math.sin((i / segs) * 2 * math.pi), h_top)) for i in range(segs)]
+    for i in range(segs):
+        j = (i + 1) % segs
+        bm.faces.new((r0[i], r0[j], r1[j], r1[i]))
+    add_cylindrical_uv(bm, r_in, tile_m=2.6)
+    drum_obj = finalize_bmesh("CentralDrum", bm, mat_wall, smooth=True)
+
+    # Recessed shadow-gap baseboard + matching upper horizontal reveal band at z = h - 0.28
+    bm_g = bmesh.new()
+    r_b = r_in - gap_d
+    g0 = [bm_g.verts.new((r_b * math.cos((i / segs) * 2 * math.pi), r_b * math.sin((i / segs) * 2 * math.pi), 0.0)) for i in range(segs)]
+    g1 = [bm_g.verts.new((r_b * math.cos((i / segs) * 2 * math.pi), r_b * math.sin((i / segs) * 2 * math.pi), gap_h)) for i in range(segs)]
+    g2 = [bm_g.verts.new((r_in * math.cos((i / segs) * 2 * math.pi), r_in * math.sin((i / segs) * 2 * math.pi), gap_h)) for i in range(segs)]
+    for i in range(segs):
+        j = (i + 1) % segs
+        bm_g.faces.new((g0[i], g0[j], g1[j], g1[i]))
+        bm_g.faces.new((g1[i], g1[j], g2[j], g2[i]))
+
+    z_rev0 = h - 0.296
+    z_rev1 = h - 0.264
+    r_rev = r_in + 0.008
+    rv0 = [bm_g.verts.new((r_rev * math.cos((i / segs) * 2 * math.pi), r_rev * math.sin((i / segs) * 2 * math.pi), z_rev0)) for i in range(segs)]
+    rv1 = [bm_g.verts.new((r_rev * math.cos((i / segs) * 2 * math.pi), r_rev * math.sin((i / segs) * 2 * math.pi), z_rev1)) for i in range(segs)]
+    for i in range(segs):
+        j = (i + 1) % segs
+        bm_g.faces.new((rv0[i], rv0[j], rv1[j], rv1[i]))
+
+    add_cylindrical_uv(bm_g, r_in, tile_m=2.0)
+    base_obj = finalize_bmesh("CentralBaseboard", bm_g, mat_gap, smooth=True)
+    return [drum_obj, base_obj]
 
 
 def build_bench_straight(name, b, mat_oak, mat_linen):
@@ -674,26 +752,35 @@ def build_benches(layout, mat_oak, mat_linen):
     return objs
 
 
-def build_track_and_spots(layout, mat_bronze):
-    """Thin architectural circular lighting tracks with angled museum spotlight canisters."""
+def build_track_and_spots(layout, mat_bronze, mat_spot_lens):
+    """Suspended architectural circular lighting tracks with hanger rods, coffer trim rings,
+    detailed museum spotlight canisters, and warm glowing optical lenses."""
     objs = []
     h = layout["ceilingH"]
-    track_h = 0.032
-    track_w = 0.028
-    track_z = h - track_h * 0.5
+    r_ceil = layout["rCeil"]
+    r_ceil_in = layout["rCeilIn"]
+    r_mid = (r_ceil_in + r_ceil) * 0.5
+    coffer_half = min(1.18, (r_ceil - r_ceil_in) * 0.23)
+    coffer_h = h + 0.24
 
-    # Circular track rings (outer ring for outer wall artworks, inner ring for island artworks)
-    ring_radii = [layout["rCeil"] - 0.72]
+    track_h = 0.036
+    track_w = 0.032
+    drop = 0.055
+    track_z = h - drop - track_h * 0.5
+
+    # Twin suspended circular track rings (outer wall + central drum)
+    ring_radii = [layout["rOuter"] - 1.48]
     if layout["innerCount"] > 0:
-        ring_radii.append(layout["rInner"] + 1.28)
+        ring_radii.append(layout["rInner"] + 1.48)
 
     bm_t = bmesh.new()
-    segs = 128
-    for rad in ring_radii:
-        r0 = rad - track_w * 0.5
-        r1 = rad + track_w * 0.5
-        z0 = track_z - track_h * 0.5
-        z1 = track_z + track_h * 0.5
+    segs = 144
+
+    def add_ring(rad, w, th, z_center):
+        r0 = rad - w * 0.5
+        r1 = rad + w * 0.5
+        z0 = z_center - th * 0.5
+        z1 = z_center + th * 0.5
         v00 = [bm_t.verts.new((r0 * math.cos(i / segs * 2 * math.pi), r0 * math.sin(i / segs * 2 * math.pi), z0)) for i in range(segs)]
         v10 = [bm_t.verts.new((r1 * math.cos(i / segs * 2 * math.pi), r1 * math.sin(i / segs * 2 * math.pi), z0)) for i in range(segs)]
         v11 = [bm_t.verts.new((r1 * math.cos(i / segs * 2 * math.pi), r1 * math.sin(i / segs * 2 * math.pi), z1)) for i in range(segs)]
@@ -703,11 +790,29 @@ def build_track_and_spots(layout, mat_bronze):
             bm_t.faces.new((v00[i], v00[j], v10[j], v10[i]))  # bottom
             bm_t.faces.new((v10[i], v10[j], v11[j], v11[i]))  # outer
             bm_t.faces.new((v01[i], v01[j], v00[j], v00[i]))  # inner
+            bm_t.faces.new((v01[i], v11[i], v11[j], v01[j]))  # top
+
+    for rad in ring_radii:
+        add_ring(rad, track_w, track_h, track_z)
+        # Slim vertical hanger rods every 30° connecting track cleanly to ceiling soffit
+        for k in range(12):
+            ang = (k / 12.0) * 2.0 * math.pi
+            rx = rad * math.cos(ang)
+            ry = rad * math.sin(ang)
+            m_rod = Matrix.Translation((rx, ry, h - drop * 0.5))
+            bmesh.ops.create_cone(bm_t, cap_ends=True, segments=6, radius1=0.008, radius2=0.008, depth=drop + 0.01, matrix=m_rod)
+
+    # Twin delicate bronze trim bands framing the stepped central ceiling coffer
+    add_ring(r_mid - coffer_half + 0.014, 0.028, 0.022, h + 0.004)
+    add_ring(r_mid + coffer_half - 0.014, 0.028, 0.022, h + 0.004)
+
     add_box_uv(bm_t, 1.0, 1.0)
     objs.append(finalize_bmesh("CeilingTrack", bm_t, mat_bronze, smooth=True))
 
-    # Angled cylindrical museum spotlight canisters aligned to every artwork
+    # Detailed museum spotlights (adapter box, stem, bevelled canister) + separate glowing lens disks
     bm_s = bmesh.new()
+    bm_lens = bmesh.new()
+
     for s in layout["outerSlots"] + layout["innerSlots"]:
         sx, sy, sz = s["spot_b"]
         tx, ty, tz = s["pos_b"]
@@ -715,58 +820,72 @@ def build_track_and_spots(layout, mat_bronze):
         target = Vector((tx, ty, tz))
         direction = (target - origin).normalized()
         rot_q = direction.to_track_quat("Z", "Y")
-        m_can = Matrix.Translation(origin) @ rot_q.to_matrix().to_4x4()
-        # Stem mount down from track
-        m_stem = Matrix.Translation((sx, sy, (h - track_h + sz) * 0.5))
-        bmesh.ops.create_cone(bm_s, cap_ends=True, segments=8, radius1=0.012, radius2=0.012, depth=max(0.05, h - track_h - sz), matrix=m_stem)
-        # Canister body
-        bmesh.ops.create_cone(bm_s, cap_ends=True, segments=12, radius1=0.036, radius2=0.042, depth=0.14, matrix=m_can)
+        rot_m = rot_q.to_matrix().to_4x4()
+        m_can = Matrix.Translation(origin) @ rot_m
 
-    # Discreet recessed bronze downlight trim rings above the central courtyard
-    for i in range(6):
-        ang = (i / 6.0) * 2.0 * math.pi + math.pi / 6.0
-        dl_r = min(1.85, layout["rInner"] * 0.52)
-        m_dl = Matrix.Translation((dl_r * math.cos(ang), dl_r * math.sin(ang), h - 0.008))
-        bmesh.ops.create_cone(bm_s, cap_ends=True, segments=16, radius1=0.055, radius2=0.042, depth=0.018, matrix=m_dl)
+        # Track adapter box hugging underside of track rail
+        ang_s = math.atan2(sy, sx)
+        m_adp = (
+            Matrix.Translation((sx, sy, track_z - track_h * 0.5 - 0.014))
+            @ Euler((0, 0, ang_s)).to_matrix().to_4x4()
+            @ Matrix.Diagonal((0.038, 0.088, 0.028, 1.0))
+        )
+        bmesh.ops.create_cube(bm_s, size=1.0, matrix=m_adp)
+
+        # Slim mounting stem from adapter down to canister yoke
+        stem_top = track_z - track_h * 0.5 - 0.026
+        stem_len = max(0.03, stem_top - sz)
+        m_stem = Matrix.Translation((sx, sy, sz + stem_len * 0.5))
+        bmesh.ops.create_cone(bm_s, cap_ends=True, segments=8, radius1=0.010, radius2=0.010, depth=stem_len, matrix=m_stem)
+
+        # Sculpted cylindrical canister body + slim front snoot ring
+        bmesh.ops.create_cone(bm_s, cap_ends=True, segments=14, radius1=0.042, radius2=0.048, depth=0.16, matrix=m_can)
+
+        # Emissive warm glass optical lens disk seated at the front opening of the canister
+        lens_pos = origin + direction * 0.081
+        m_lens = Matrix.Translation(lens_pos) @ rot_m
+        bmesh.ops.create_cone(bm_lens, cap_ends=True, segments=14, radius1=0.039, radius2=0.039, depth=0.008, matrix=m_lens)
+
+    # 12 discreet recessed downlight trims + warm glowing lenses inside the raised central coffer
+    for i in range(12):
+        ang = (i / 12.0) * 2.0 * math.pi + math.pi / 12.0
+        dlx = r_mid * math.cos(ang)
+        dly = r_mid * math.sin(ang)
+        m_dl = Matrix.Translation((dlx, dly, coffer_h - 0.008))
+        bmesh.ops.create_cone(bm_s, cap_ends=True, segments=16, radius1=0.068, radius2=0.052, depth=0.018, matrix=m_dl)
+        m_dl_lens = Matrix.Translation((dlx, dly, coffer_h - 0.018))
+        bmesh.ops.create_cone(bm_lens, cap_ends=True, segments=14, radius1=0.042, radius2=0.042, depth=0.006, matrix=m_dl_lens)
 
     add_box_uv(bm_s, 1.0, 1.0)
+    add_box_uv(bm_lens, 1.0, 1.0)
     objs.append(finalize_bmesh("SpotTrims", bm_s, mat_bronze, smooth=True))
+    objs.append(finalize_bmesh("SpotLenses", bm_lens, mat_spot_lens, smooth=True))
     return objs
 
 
-def build_woven_rug(layout, mat_rug, mat_rug_border):
-    """Large round woven sandy-linen architectural rug anchoring the central courtyard."""
+def build_bench_rugs(layout, mat_rug, mat_rug_border):
+    """Two curved sandy-linen woven lounge rugs grounding each diagonal seating area along the promenade."""
     objs = []
-    r_inner_max = max(2.2, layout["rInner"] - layout["islandThick"] - 0.62)
-    r_rug = min(2.68, r_inner_max)
-    r_border = r_rug - 0.095
-    rug_h = 0.011
-    segs = 72
-
-    # Inner woven sandy-linen field disk
-    bm = bmesh.new()
-    c_top = bm.verts.new((0.0, 0.0, rug_h))
-    ring_top = [bm.verts.new((r_border * math.cos(i / segs * 2 * math.pi), r_border * math.sin(i / segs * 2 * math.pi), rug_h)) for i in range(segs)]
-    for i in range(segs):
-        j = (i + 1) % segs
-        bm.faces.new((c_top, ring_top[i], ring_top[j]))
-    uv_l = bm.loops.layers.uv.verify()
-    for f in bm.faces:
-        for l in f.loops:
-            l[uv_l].uv = (l.vert.co.x / 1.15, l.vert.co.y / 1.15)
-    objs.append(finalize_bmesh("CourtyardRug", bm, mat_rug, smooth=False))
-
-    # Contrasting woven border ring with soft rounded outer edge dropping to parquet floor
-    bm_b = bmesh.new()
-    r0 = [bm_b.verts.new((r_border * math.cos(i / segs * 2 * math.pi), r_border * math.sin(i / segs * 2 * math.pi), rug_h + 0.001)) for i in range(segs)]
-    r1 = [bm_b.verts.new(((r_rug - 0.012) * math.cos(i / segs * 2 * math.pi), (r_rug - 0.012) * math.sin(i / segs * 2 * math.pi), rug_h + 0.001)) for i in range(segs)]
-    r2 = [bm_b.verts.new((r_rug * math.cos(i / segs * 2 * math.pi), r_rug * math.sin(i / segs * 2 * math.pi), 0.002)) for i in range(segs)]
-    for i in range(segs):
-        j = (i + 1) % segs
-        bm_b.faces.new((r0[i], r1[i], r1[j], r0[j]))
-        bm_b.faces.new((r1[i], r2[i], r2[j], r1[j]))
-    add_box_uv(bm_b, 1.4, 1.4)
-    objs.append(finalize_bmesh("CourtyardRugBorder", bm_b, mat_rug_border, smooth=True))
+    rug_h = 0.010
+    for idx, b in enumerate(layout["benches"]):
+        if b["type"] != "curved":
+            continue
+        rad = b["radius"]
+        a0 = b["a0"] - 0.08
+        a1 = b["a1"] + 0.14
+        half_w = 0.68
+        pts_outer = arc_pill_points(rad + half_w, half_w * 2.0, a0, a1, arc_segs=32, cap_segs=12)
+        objs.append(extrude_closed_loop(f"LoungeRugBorder_{idx + 1}", pts_outer, 0.0, rug_h, mat_rug_border, cap_top=True))
+        pts_inner = arc_pill_points(rad + half_w - 0.07, (half_w - 0.07) * 2.0, a0 + 0.014, a1 - 0.014, arc_segs=32, cap_segs=12)
+        rug_obj = extrude_closed_loop(f"LoungeRug_{idx + 1}", pts_inner, 0.0, rug_h + 0.002, mat_rug, cap_top=True)
+        # Re-project fine woven basket UV cleanly across top surface
+        mesh = rug_obj.data
+        uv_layer = mesh.uv_layers["UVMap"].data
+        for poly in mesh.polygons:
+            for li in poly.loop_indices:
+                v = mesh.vertices[mesh.loops[li].vertex_index].co
+                uv_layer[li].uv = (v.x / 1.05, v.y / 1.05)
+        objs.append(rug_obj)
     return objs
 
 
@@ -1341,10 +1460,11 @@ def write_manifest(layout, out_dir, olive_anchors=None):
         obstacles_out.append({"x": sx, "z": sz, "radius": round(layout["sidePlinth"]["radius"] + 0.12, 4)})
 
     manifest = {
-        "version": 3,
+        "version": 4,
         "count": layout["count"],
         "outerCount": layout["outerCount"],
         "innerCount": layout["innerCount"],
+        "solidCore": bool(layout.get("solidCore", True)),
         "rOuter": round(layout["rOuter"], 4),
         "rInner": round(layout["rInner"], 4),
         "rCeil": round(layout["rCeil"], 4),
@@ -1354,6 +1474,7 @@ def write_manifest(layout, out_dir, olive_anchors=None):
         "coveRise": round(layout["coveRise"], 4),
         "islandThick": round(layout["islandThick"], 4),
         "arcs": [{"a0": round(a["a0"], 5), "a1": round(a["a1"], 5)} for a in layout["arcs"]],
+        "revealAngles": layout.get("revealAngles", []),
         "rooms": layout["rooms"],
         "benches": benches_out,
         "obstacles": obstacles_out,
@@ -1367,7 +1488,7 @@ def write_manifest(layout, out_dir, olive_anchors=None):
     path = os.path.join(out_dir, "rotunda-manifest.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2, ensure_ascii=False)
-    print(f"[manifest] wrote {path} (R_outer={layout['rOuter']:.2f}m, R_inner={layout['rInner']:.2f}m, walkway={layout['walkwayWidth']:.2f}m, H={layout['ceilingH']:.2f}m, oliveAnchors={len(olive_anchors or [])})")
+    print(f"[manifest] wrote {path} (solidCore={manifest['solidCore']}, R_outer={layout['rOuter']:.2f}m, R_inner={layout['rInner']:.2f}m, walkway={layout['walkwayWidth']:.2f}m, H={layout['ceilingH']:.2f}m, oliveAnchors={len(olive_anchors or [])})")
 
 
 def bake_ao_crevice(bake_objs, out_path, res, samples=16, distance=0.75):
@@ -1454,7 +1575,7 @@ def main():
     works_by_id = {w["id"]: w for w in works}
     layout = compute_layout(rooms, works)
     print(
-        f"[rotunda] Building for {layout['count']} works "
+        f"[rotunda] Building solid-core ring for {layout['count']} works "
         f"(outer={layout['outerCount']}, inner={layout['innerCount']}, "
         f"R_outer={layout['rOuter']:.2f}m, R_inner={layout['rInner']:.2f}m, "
         f"walkway={layout['walkwayWidth']:.2f}m, H={layout['ceilingH']:.2f}m)"
@@ -1490,33 +1611,37 @@ def main():
     tex_p.image = load_img("pebbles_albedo.png", "sRGB")
     nt_p.links.new(tex_p.outputs["Color"], bsdf_p.inputs["Base Color"])
 
-    mat_cove, cove_em = make_emissive_mat("Mat_CoveLight", (1.0, 0.97, 0.91), 3.1)
+    mat_cove, cove_em = make_emissive_mat("Mat_CoveLight", (1.0, 0.97, 0.91), 3.3)
+    mat_spot_lens, _ = make_emissive_mat("Mat_SpotLens", (1.0, 0.94, 0.80), 4.0)
 
-    outer_obj, gap_obj = build_outer_wall(layout, mat_wall, mat_gap)
+    outer_obj, gap_obj, rev_obj, mold_obj = build_outer_wall(layout, mat_wall, mat_gap)
     floor_obj = build_floor(layout, mat_floor)
-    rug_objs = build_woven_rug(layout, mat_rug, mat_rug_border)
+    rug_objs = build_bench_rugs(layout, mat_rug, mat_rug_border)
     ceil_obj, cove_obj = build_ceiling_and_cove(layout, mat_ceil, mat_cove)
     cove_obj.visible_shadow = False
-    island_objs = build_inner_island(layout, mat_wall, mat_gap)
+    drum_objs = build_central_drum(layout, mat_wall, mat_gap)
     bench_objs = build_benches(layout, mat_oak, mat_linen)
-    track_objs = build_track_and_spots(layout, mat_bronze)
+    track_objs = build_track_and_spots(layout, mat_bronze, mat_spot_lens)
     plinth_objs = build_plinth_and_book(layout, mat_stone, mat_book_pages, mat_book_cover, mat_book_sand, mat_book_charcoal)
     ceramic_objs = build_ceramics_and_pedestal(layout, mat_stone, mat_ceramic_cream, mat_ceramic_terra)
     plant_objs, olive_anchors = build_planters_and_trees(layout, mat_stone, mat_pebbles, mat_bark)
 
-    # Keep olive trunks out of lightmap atlas so architecture keeps maximum texel crispness
+    # Keep olive trunks and emissive lenses out of lightmap atlas so architecture keeps max texel crispness
     arch_plant_pots = [o for o in plant_objs if o.name.startswith("Planter_") or o.name.startswith("PlanterPebbles_")]
+    baked_tracks = [o for o in track_objs if o.name != "SpotLenses"]
+    emissive_objs = [cove_obj] + [o for o in track_objs if o.name == "SpotLenses"]
+
     bake_objs = (
-        [outer_obj, gap_obj, floor_obj, ceil_obj]
+        [outer_obj, gap_obj, rev_obj, mold_obj, floor_obj, ceil_obj]
         + rug_objs
-        + island_objs
+        + drum_objs
         + bench_objs
         + plinth_objs
         + ceramic_objs
         + arch_plant_pots
-        + track_objs
+        + baked_tracks
     )
-    all_export_objs = bake_objs + [cove_obj] + [o for o in plant_objs if o not in arch_plant_pots]
+    all_export_objs = bake_objs + emissive_objs + [o for o in plant_objs if o not in arch_plant_pots]
     setup_lightmap_uvs(bake_objs)
 
     # Restore UVMap active render before exporting glTF
@@ -1525,16 +1650,16 @@ def main():
             obj.data.uv_layers["UVMap"].active_render = True
             obj.data.uv_layers["UVMap"].active = True
 
-    # Write manifest (with olive branch anchors for alpha-cutout sprigs in Three.js)
+    # Write manifest (with solidCore, revealAngles, and olive branch anchors)
     write_manifest(layout, out_dir, olive_anchors)
 
-    # Bake Day and crevice AO passes (warm daylight cove + soft angled natural SUN bounce)
+    # Bake Day and crevice AO passes (warm dual-cove daylight + soft angled natural SUN bounce)
     if not args.skip_bake:
         add_world_and_fill_lights("day", layout)
         cove_em.inputs["Color"].default_value = (1.0, 0.97, 0.91, 1.0)
-        cove_em.inputs["Strength"].default_value = 3.1
+        cove_em.inputs["Strength"].default_value = 3.3
 
-        # Gentle warm directional sunlight angled through the peripheral cove
+        # Gentle warm directional sunlight angled through the peripheral coves
         sun_data = bpy.data.lights.new("WarmDaySun", type="SUN")
         sun_data.energy = 1.45
         sun_data.color = (1.0, 0.94, 0.84)

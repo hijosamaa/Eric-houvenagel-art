@@ -670,12 +670,13 @@ function buildSeriesSignage(
   disposables: Array<{ dispose: () => void }>,
 ) {
   const R = manifest.rOuter;
-  const signW = 2.65;
-  const signH = 0.50;
-  const signY = 3.16;
+  const signW = 2.40;
+  const signH = 0.45;
+  // Lowered to 2.68m so architectural series titles stay cleanly in view on both desktop and portrait mobile
+  const signY = 2.68;
 
   manifest.rooms.forEach((room, index) => {
-    const a = room.centerAngle;
+    const a = room.startAngle;
     const tex = createSeriesSignageTexture(index, room.name);
     const geo = new THREE.PlaneGeometry(signW, signH, 16, 1);
     const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -816,23 +817,34 @@ export async function createRotundaScene(
       return;
     }
 
-    if (lower.includes('floor') || lower.includes('courtyardrug')) {
+    if (lower.includes('spotlenses')) {
+      const lensMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#FFF5DF') });
+      obj.material = lensMat;
+      disposables.push(lensMat);
+      return;
+    }
+
+    if (lower.includes('floor') || lower.includes('loungerug')) {
       if (lower.includes('floor')) floorMesh = obj;
     }
 
     if (mat && hasUV1) {
       const isFloor = lower.includes('floor');
-      const isRug = lower.includes('courtyardrug');
+      const isRug = lower.includes('loungerug') || lower.includes('courtyardrug');
       const isCeramic = lower.includes('ceramic');
       const isPebble = lower.includes('pebbles');
-      const isGap = lower.includes('base');
+      const isGap = lower.includes('base') || lower.includes('wallreveals');
       const isTrack = lower.includes('spottrim') || lower.includes('ceilingtrack');
-      const isWall = lower.includes('wall') || lower.includes('arc') || lower.includes('ceiling');
+      const isWall =
+        lower.includes('wall') ||
+        lower.includes('drum') ||
+        lower.includes('arc') ||
+        lower.includes('ceiling');
       const tuned = mat.clone();
       tuned.lightMap = lightmapTex;
       // Preserve true cove gradients, sunlit floor warmth, and soft shadows of trees/benches
       tuned.lightMapIntensity = isGap
-        ? 1.5
+        ? 1.45
         : isFloor
           ? Math.PI * 0.92
           : isRug
@@ -923,8 +935,8 @@ export async function createRotundaScene(
     placed.push(item);
   }
 
-  // Subtle click-to-walk floor marker ring (slate blue accent #33566E)
-  const markerGeo = new THREE.RingGeometry(0.16, 0.21, 36);
+  // Crisp Matterport-style click/tap-to-walk destination ring (slate blue accent #33566E)
+  const markerGeo = new THREE.RingGeometry(0.18, 0.26, 40);
   markerGeo.rotateX(-Math.PI / 2);
   const markerMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color('#33566E'),
@@ -933,7 +945,7 @@ export async function createRotundaScene(
     depthWrite: false,
   });
   const floorMarker = new THREE.Mesh(markerGeo, markerMat);
-  floorMarker.position.set(0, 0.015, 0);
+  floorMarker.position.set(0, 0.016, 0);
   scene.add(floorMarker);
   disposables.push(markerGeo, markerMat);
 

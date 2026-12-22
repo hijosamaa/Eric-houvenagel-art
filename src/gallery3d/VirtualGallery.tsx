@@ -315,9 +315,9 @@ export default function VirtualGallery({
             }
             if (d.moved) {
               const sensitivity = e.pointerType === 'touch' ? 0.0046 : 0.0036;
-              // Natural look: dragging right rotates gaze right (decreases yaw), dragging left looks left
-              poseRef.current.yaw -= dx * sensitivity;
-              poseRef.current.pitch = clamp(poseRef.current.pitch - dy * sensitivity * 0.85, -0.48, 0.56);
+              // Intuitive Matterport / Street View feel: dragging "pulls the room" under your finger
+              poseRef.current.yaw += dx * sensitivity;
+              poseRef.current.pitch = clamp(poseRef.current.pitch + dy * sensitivity * 0.85, -0.48, 0.56);
               dirtyRef.current = true;
             }
             return;
@@ -379,7 +379,7 @@ export default function VirtualGallery({
             }
           }
 
-          // 2) Floor click -> glide smoothly to clicked point keeping current gaze direction
+          // 2) Floor click/tap -> clear destination ring + glide smoothly keeping current gaze
           if (handle.floorMesh) {
             const floorHits = raycaster.intersectObject(handle.floorMesh, false);
             if (floorHits.length > 0) {
@@ -388,6 +388,8 @@ export default function VirtualGallery({
                 setShowHint(false);
                 setCartelVisible(false);
                 const [tx, tz] = resolveCollision(pt.x, pt.z, manifest);
+                handle.floorMarker.position.set(tx, 0.016, tz);
+                markerFadeRef.current = 0.85;
                 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
                 animRef.current = {
                   from: { ...poseRef.current },
@@ -432,6 +434,7 @@ export default function VirtualGallery({
                 const reveal = anim.revealCartel;
                 animRef.current = null;
                 if (reveal) setCartelVisible(true);
+                else markerFadeRef.current = 0; // fade destination ring after arriving
               }
             }
           } else {
@@ -640,12 +643,12 @@ export default function VirtualGallery({
 
       {/* One-time gentle welcome hint (explicitly dismissible) */}
       {ready && showHint && (
-        <div className="pointer-events-none fixed left-1/2 top-[72px] z-20 w-[calc(100%-32px)] max-w-lg -translate-x-1/2 text-center sm:top-6">
+        <div className="pointer-events-none fixed left-1/2 top-[72px] z-20 w-[calc(100%-32px)] max-w-xl -translate-x-1/2 text-center sm:top-6">
           <div className="pointer-events-auto inline-flex items-center gap-2 border border-line bg-bg/95 py-1.5 pl-4 pr-1.5 text-[13px] text-ink backdrop-blur-md sm:text-[14px]">
             <span>
               {isTouch
-                ? 'Glissez pour regarder · Flèches pour parcourir'
-                : 'Glissez pour regarder · Flèches ou clic pour parcourir'}
+                ? 'Glissez pour regarder · Touchez le parquet pour marcher'
+                : 'Glissez pour regarder · Cliquez au sol pour marcher · Flèches pour parcourir'}
             </span>
             <button
               type="button"
@@ -659,18 +662,27 @@ export default function VirtualGallery({
         </div>
       )}
 
-      {/* Contextual Museum Cartel (appears smoothly when focused on an artwork) */}
+      {/* Contextual Museum Cartel (dismissible anytime to clear view of the floor) */}
       {ready && cartelVisible && currentWork && (
         <aside
           aria-live="polite"
           className="fixed bottom-[76px] left-4 right-4 z-20 border border-line bg-bg/95 p-4 backdrop-blur-md sm:bottom-[84px] sm:left-auto sm:right-6 sm:w-[340px] sm:p-6"
         >
-          <p className="text-[12px] uppercase tracking-[0.16em] text-muted">
+          <button
+            type="button"
+            onClick={() => setCartelVisible(false)}
+            aria-label="Masquer le cartel"
+            className="absolute right-2 top-2 inline-flex h-9 w-9 cursor-pointer items-center justify-center text-muted transition-colors hover:text-ink"
+          >
+            <X className="h-4 w-4" strokeWidth={1.6} />
+          </button>
+
+          <p className="pr-8 text-[12px] uppercase tracking-[0.16em] text-muted">
             {currentRoomName}
             <span className="mx-2 text-line">·</span>
             <span className="tabular-nums">{formatWorkIndex(catalogIndex, data.works.length)}</span>
           </p>
-          <h3 className="mt-1.5 font-serif text-[26px] leading-[1.12] text-ink sm:text-[30px]">
+          <h3 className="mt-1.5 pr-6 font-serif text-[26px] leading-[1.12] text-ink sm:text-[30px]">
             {currentWork.title}
             {currentYear ? <span className="text-muted">, {currentYear}</span> : null}
           </h3>
