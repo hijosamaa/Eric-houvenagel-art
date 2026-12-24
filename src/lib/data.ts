@@ -19,6 +19,9 @@ export async function fetchGalleryData(): Promise<GalleryData> {
   if (!data || !Array.isArray(data.works) || !Array.isArray(data.rooms)) {
     throw new Error('Format de catalogue invalide.');
   }
+  if (data.tagline && /huiles?\s*(?:&|et)\s*aquarelles?/i.test(data.tagline)) {
+    data.tagline = 'Huiles, acryliques et aquarelles';
+  }
   return data;
 }
 

@@ -54,7 +54,7 @@ export function RotundaBanner({ workCount, roomCount, onOpenGallery }: RotundaBa
               Visiter l’exposition à échelle réelle
             </h2>
             <p className="mt-5 max-w-[38ch] text-[15.5px] leading-[1.7] text-white/72">
-              Parcourez les {workCount} œuvres réparties en {roomCount} séries dans une rotonde lumineuse, sur ordinateur comme sur mobile.
+              Parcourez les {workCount} œuvres réparties en {roomCount} séries dans une rotonde lumineuse.
             </p>
 
             <button
