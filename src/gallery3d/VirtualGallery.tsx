@@ -612,14 +612,14 @@ export default function VirtualGallery({
 
       {/* Load Error State */}
       {loadError && (
-        <div className="fixed inset-0 z-30 flex flex-col items-center justify-center bg-bg px-6 text-center">
-          <div className="max-w-md border border-line bg-wall p-8">
+        <div className="fixed inset-0 z-30 flex flex-col items-center justify-center bg-[#FAF9F6] px-6 text-center">
+          <div className="max-w-md rounded-2xl border border-black/[0.08] bg-white p-8 shadow-sm">
             <h2 className="font-serif text-3xl text-ink">Galerie 3D indisponible</h2>
             <p className="mt-3 text-[15px] leading-relaxed text-muted">{loadError}</p>
             <button
               type="button"
               onClick={onClose}
-              className="mt-6 min-h-[44px] cursor-pointer bg-ink px-6 text-[14px] font-medium text-bg"
+              className="mt-6 min-h-[44px] cursor-pointer rounded-full bg-ink px-6 text-[14px] font-medium text-bg transition-colors hover:bg-accent"
             >
               Retour au catalogue
             </button>
@@ -627,30 +627,43 @@ export default function VirtualGallery({
         </div>
       )}
 
-      {/* HUD Zone 1: Top-left explicit return button */}
+      {/* HUD Zone 1: Floating top pills */}
       {ready && (
         <div className="pointer-events-none fixed left-0 right-0 top-0 z-20 flex items-center justify-between p-4 sm:p-6">
           <button
             type="button"
             onClick={onClose}
-            className="pointer-events-auto inline-flex min-h-[44px] cursor-pointer items-center gap-2 border border-line bg-bg/92 px-4 text-[14px] text-ink backdrop-blur-md transition-colors hover:border-ink hover:text-accent"
+            className="pointer-events-auto inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-full border border-black/[0.08] bg-[#FAF9F6]/88 px-4 text-[13.5px] font-medium text-ink shadow-[0_2px_12px_rgba(17,17,17,0.06)] backdrop-blur-md transition-colors hover:bg-white"
           >
-            <ArrowLeft className="h-4 w-4" strokeWidth={1.6} />
+            <ArrowLeft className="h-4 w-4" strokeWidth={1.7} />
             <span>Catalogue</span>
           </button>
 
           {currentWork && (
-            <span className="hidden border border-line bg-bg/90 px-3.5 py-2 text-[13px] text-muted backdrop-blur-md tabular-nums sm:inline-block">
-              {formatWorkIndex(catalogIndex, data.works.length)}
-            </span>
+            <div
+              className="pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-full border border-black/[0.08] bg-[#FAF9F6]/88 px-3.5 text-[13px] font-medium text-ink shadow-[0_2px_12px_rgba(17,17,17,0.06)] backdrop-blur-md tabular-nums"
+              aria-label={`Œuvre ${catalogIndex + 1} sur ${data.works.length}`}
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                className="shrink-0 text-black/20"
+              >
+                <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                <circle cx={dotX} cy={dotY} r="2.6" fill="var(--accent)" />
+              </svg>
+              <span>{formatWorkIndex(catalogIndex, data.works.length)}</span>
+            </div>
           )}
         </div>
       )}
 
       {/* One-time gentle welcome hint (explicitly dismissible) */}
       {ready && showHint && (
-        <div className="pointer-events-none fixed left-1/2 top-[72px] z-20 w-[calc(100%-32px)] max-w-xl -translate-x-1/2 text-center sm:top-6">
-          <div className="pointer-events-auto inline-flex items-center gap-2 border border-line bg-bg/95 py-1.5 pl-4 pr-1.5 text-[13px] text-ink backdrop-blur-md sm:text-[14px]">
+        <div className="pointer-events-none fixed left-1/2 top-[68px] z-20 w-[calc(100%-32px)] max-w-xl -translate-x-1/2 text-center sm:top-6">
+          <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-black/[0.08] bg-[#FAF9F6]/92 py-1.5 pl-4 pr-1.5 text-[13px] text-ink shadow-[0_4px_16px_rgba(17,17,17,0.06)] backdrop-blur-md">
             <span>
               {isTouch
                 ? 'Glissez pour regarder · Touchez le parquet pour marcher'
@@ -660,39 +673,39 @@ export default function VirtualGallery({
               type="button"
               onClick={dismissHint}
               aria-label="Fermer l’indication"
-              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-muted transition-colors hover:text-ink"
+              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-black/[0.05] hover:text-ink"
             >
-              <X className="h-4 w-4" strokeWidth={1.6} />
+              <X className="h-4 w-4" strokeWidth={1.7} />
             </button>
           </div>
         </div>
       )}
 
-      {/* Contextual Museum Cartel (dismissible anytime to clear view of the floor) */}
+      {/* Contextual Museum Cartel (compact floating card, dismissible) */}
       {ready && cartelVisible && currentWork && (
         <aside
           aria-live="polite"
-          className="fixed bottom-[76px] left-4 right-4 z-20 border border-line bg-bg/95 p-4 backdrop-blur-md sm:bottom-[84px] sm:left-auto sm:right-6 sm:w-[340px] sm:p-6"
+          className={`fixed bottom-[calc(82px+env(safe-area-inset-bottom))] left-4 right-4 z-20 mx-auto max-w-[380px] rounded-2xl border border-black/[0.08] bg-[#FAF9F6]/92 p-4 shadow-[0_8px_28px_rgba(17,17,17,0.08)] backdrop-blur-md sm:p-5 md:bottom-[82px] md:left-auto md:right-6 md:mx-0 md:w-[300px] xl:bottom-5 xl:right-6 ${
+            mobileRoomsOpen ? 'hidden md:block' : ''
+          }`}
         >
           <button
             type="button"
             onClick={() => setCartelVisible(false)}
             aria-label="Masquer le cartel"
-            className="absolute right-2 top-2 inline-flex h-9 w-9 cursor-pointer items-center justify-center text-muted transition-colors hover:text-ink"
+            className="absolute right-2.5 top-2.5 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-black/[0.05] hover:text-ink"
           >
-            <X className="h-4 w-4" strokeWidth={1.6} />
+            <X className="h-4 w-4" strokeWidth={1.7} />
           </button>
 
-          <p className="pr-8 text-[12px] uppercase tracking-[0.16em] text-muted">
+          <p className="pr-8 text-[11px] font-medium uppercase tracking-[0.16em] text-muted">
             {currentRoomName}
-            <span className="mx-2 text-line">·</span>
-            <span className="tabular-nums">{formatWorkIndex(catalogIndex, data.works.length)}</span>
           </p>
-          <h3 className="mt-1.5 pr-6 font-serif text-[26px] leading-[1.12] text-ink sm:text-[30px]">
+          <h3 className="mt-1 pr-6 font-serif text-[22px] font-medium leading-[1.15] tracking-[-0.02em] text-ink">
             {currentWork.title}
-            {currentYear ? <span className="text-muted">, {currentYear}</span> : null}
+            {currentYear ? <span className="font-normal text-muted">, {currentYear}</span> : null}
           </h3>
-          <p className="mt-1 text-[13px] text-muted sm:text-[14px]">
+          <p className="mt-1 text-[13.5px] text-muted">
             {currentWork.medium}
             {currentWork.dimensions ? ` · ${currentWork.dimensions}` : ''}
           </p>
@@ -700,21 +713,21 @@ export default function VirtualGallery({
           <button
             type="button"
             onClick={() => onSelectWork(currentWork)}
-            className="mt-4 inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center bg-ink px-5 text-[14px] font-medium text-bg transition-colors hover:bg-accent"
+            className="mt-4 inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center rounded-full bg-accent px-5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#16334A]"
           >
             Voir en grand
           </button>
         </aside>
       )}
 
-      {/* Mobile Series Picker Drawer */}
+      {/* Mobile Series Picker Popover */}
       {ready && mobileRoomsOpen && (
         <div
           role="menu"
           aria-label="Choisir une série"
-          className="fixed bottom-[72px] left-4 right-4 z-30 border border-line bg-bg/98 backdrop-blur-md md:hidden"
+          className="fixed bottom-[calc(82px+env(safe-area-inset-bottom))] left-4 right-4 z-30 mx-auto max-w-[380px] overflow-hidden rounded-2xl border border-black/[0.08] bg-[#FAF9F6]/96 p-1.5 shadow-[0_12px_36px_rgba(17,17,17,0.14)] backdrop-blur-md md:hidden"
         >
-          <div className="divide-y divide-line">
+          <div className="space-y-0.5">
             {data.rooms.map((room, i) => {
               const active = room.id === currentRoomId;
               return (
@@ -723,8 +736,10 @@ export default function VirtualGallery({
                   type="button"
                   role="menuitem"
                   onClick={() => jumpToRoom(room.id)}
-                  className={`flex min-h-[48px] w-full cursor-pointer items-center justify-between px-4 text-left text-[15px] ${
-                    active ? 'bg-surface font-medium text-accent' : 'text-ink'
+                  className={`flex min-h-[46px] w-full cursor-pointer items-center justify-between rounded-xl px-3.5 text-left text-[14.5px] transition-colors ${
+                    active
+                      ? 'bg-white font-medium text-ink shadow-[0_1px_4px_rgba(17,17,17,0.06)] ring-1 ring-black/[0.05]'
+                      : 'text-ink/85 hover:bg-white/60'
                   }`}
                 >
                   <span>
@@ -733,7 +748,7 @@ export default function VirtualGallery({
                     </span>
                     {room.name}
                   </span>
-                  {active && <span className="text-[12px] text-accent">Actuelle</span>}
+                  {active && <span className="text-[12px] font-medium text-accent">Actuelle</span>}
                 </button>
               );
             })}
@@ -741,74 +756,79 @@ export default function VirtualGallery({
         </div>
       )}
 
-      {/* HUD Zone 2: Bottom Minimal Navigation Bar (Day-only, clean, ≥44px targets) */}
+      {/* HUD Zone 2 — Desktop: Centered floating frosted glass dock */}
       {ready && (
         <nav
           aria-label="Navigation dans la galerie 3D"
-          className="fixed bottom-0 left-0 right-0 z-20 flex h-[calc(64px+env(safe-area-inset-bottom))] items-center justify-between border-t border-line bg-bg/94 px-3 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:px-6"
+          className="fixed bottom-5 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-1 rounded-full border border-black/[0.08] bg-[#FAF9F6]/88 p-1.5 shadow-[0_6px_24px_rgba(17,17,17,0.08)] backdrop-blur-md md:flex"
         >
           <button
             type="button"
             onClick={stepPrev}
             aria-label="Œuvre précédente (à gauche)"
-            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 px-2 text-[14px] text-ink transition-colors hover:text-accent sm:px-3"
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05]"
           >
-            <ChevronLeft className="h-5 w-5" strokeWidth={1.6} />
-            <span className="hidden sm:inline">Précédent</span>
+            <ChevronLeft className="h-[18px] w-[18px]" strokeWidth={1.7} />
           </button>
 
-          {/* Desktop: Direct series tabs + ultra-minimal circular rotunda position dot */}
-          <div className="hidden items-center gap-6 md:flex">
-            <div className="flex items-center gap-5">
-              {data.rooms.map((room) => {
-                const active = room.id === currentRoomId;
-                return (
-                  <button
-                    key={room.id}
-                    type="button"
-                    onClick={() => jumpToRoom(room.id)}
-                    className={`relative flex min-h-[44px] cursor-pointer items-center text-[14px] transition-colors ${
-                      active ? 'font-medium text-accent' : 'text-muted hover:text-ink'
-                    }`}
-                  >
-                    {room.name}
-                    {active && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute bottom-2 left-0 right-0 h-px bg-accent"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              role="img"
-              aria-label={`Position dans la rotonde : œuvre ${focusedIndex + 1} sur ${ringCount}`}
-              className="shrink-0 text-line"
-            >
-              <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1" />
-              <circle cx={dotX} cy={dotY} r="2.2" fill="var(--accent)" />
-            </svg>
+          <div className="flex items-center gap-0.5">
+            {data.rooms.map((room) => {
+              const active = room.id === currentRoomId;
+              return (
+                <button
+                  key={room.id}
+                  type="button"
+                  onClick={() => jumpToRoom(room.id)}
+                  className={`min-h-[40px] cursor-pointer whitespace-nowrap rounded-full px-4 text-[13.5px] transition-all ${
+                    active
+                      ? 'bg-white font-medium text-ink shadow-[0_1px_4px_rgba(17,17,17,0.08)] ring-1 ring-black/[0.05]'
+                      : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {room.name}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Mobile: Explicit current series button opening clean drawer */}
+          <button
+            type="button"
+            onClick={stepNext}
+            aria-label="Œuvre suivante (à droite)"
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05]"
+          >
+            <ChevronRight className="h-[18px] w-[18px]" strokeWidth={1.7} />
+          </button>
+        </nav>
+      )}
+
+      {/* HUD Zone 2 — Mobile: Compact floating capsule dock */}
+      {ready && (
+        <nav
+          aria-label="Navigation dans la galerie 3D"
+          className="fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-4 right-4 z-20 mx-auto flex max-w-[380px] items-center justify-between gap-1 rounded-full border border-black/[0.08] bg-[#FAF9F6]/92 p-1.5 shadow-[0_6px_24px_rgba(17,17,17,0.09)] backdrop-blur-md md:hidden"
+        >
+          <button
+            type="button"
+            onClick={stepPrev}
+            aria-label="Œuvre précédente (à gauche)"
+            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05]"
+          >
+            <ChevronLeft className="h-5 w-5" strokeWidth={1.7} />
+          </button>
+
           <button
             type="button"
             onClick={() => setMobileRoomsOpen((v) => !v)}
             aria-expanded={mobileRoomsOpen}
-            className="inline-flex min-h-[44px] max-w-[200px] cursor-pointer items-center justify-center gap-1.5 border border-line bg-bg px-3.5 text-[14px] text-ink md:hidden"
+            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-[14px] font-medium text-ink transition-colors hover:bg-white/70"
           >
             <span className="truncate">{currentRoomName}</span>
             <ChevronDown
               className={`h-4 w-4 shrink-0 text-muted transition-transform ${
                 mobileRoomsOpen ? 'rotate-180' : ''
               }`}
-              strokeWidth={1.6}
+              strokeWidth={1.7}
             />
           </button>
 
@@ -816,10 +836,9 @@ export default function VirtualGallery({
             type="button"
             onClick={stepNext}
             aria-label="Œuvre suivante (à droite)"
-            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 px-2 text-[14px] text-ink transition-colors hover:text-accent sm:px-3"
+            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05]"
           >
-            <span className="hidden sm:inline">Suivant</span>
-            <ChevronRight className="h-5 w-5" strokeWidth={1.6} />
+            <ChevronRight className="h-5 w-5" strokeWidth={1.7} />
           </button>
         </nav>
       )}
