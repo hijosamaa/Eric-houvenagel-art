@@ -69,6 +69,7 @@ export default function App() {
 
   const [activeMedium, setActiveMedium] = useState<MediumCategory>('all');
   const [selectedWork, setSelectedWork] = useState<Work | null>(null);
+  const [selectedFromGallery, setSelectedFromGallery] = useState(false);
 
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryInitialWorkId, setGalleryInitialWorkId] = useState<string | undefined>(undefined);
@@ -101,15 +102,18 @@ export default function App() {
       const st = (e.state ?? {}) as OverlayHistoryState;
       if (st.ehaOverlay === 'gallery') {
         setSelectedWork(null);
+        setSelectedFromGallery(false);
         setGalleryInitialWorkId(st.workId);
         setGalleryInitialRoomId(st.roomId);
         setGalleryOpen(true);
       } else if (st.ehaOverlay === 'work' && st.workId) {
         const w = dataRef.current?.works.find((item) => item.id === st.workId) ?? null;
         setGalleryOpen(false);
+        setSelectedFromGallery(Boolean(st.fromGallery));
         setSelectedWork(w);
       } else {
         setSelectedWork(null);
+        setSelectedFromGallery(false);
         setGalleryOpen(false);
       }
     };
@@ -132,6 +136,7 @@ export default function App() {
     };
     window.history.pushState(nextState, '');
     if (fromGallery) setGalleryOpen(false);
+    setSelectedFromGallery(fromGallery);
     setSelectedWork(work);
   }, []);
 
@@ -257,6 +262,7 @@ export default function App() {
           works={data.works}
           rooms={data.rooms}
           contactEmail={contactEmail}
+          fromGallery={selectedFromGallery}
           onClose={closeOverlay}
           onNavigate={navigateWork}
           onOpenInGallery={(w) => openGallery({ workId: w.id }, true)}

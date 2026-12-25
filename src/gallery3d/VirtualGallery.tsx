@@ -728,7 +728,7 @@ export default function VirtualGallery({
           className="fixed bottom-[calc(82px+env(safe-area-inset-bottom))] left-4 right-4 z-30 mx-auto max-w-[380px] overflow-hidden rounded-2xl border border-black/[0.08] bg-[#FAF9F6]/96 p-1.5 shadow-[0_12px_36px_rgba(17,17,17,0.14)] backdrop-blur-md md:hidden"
         >
           <div className="space-y-0.5">
-            {data.rooms.map((room, i) => {
+            {data.rooms.map((room) => {
               const active = room.id === currentRoomId;
               return (
                 <button
@@ -742,12 +742,7 @@ export default function VirtualGallery({
                       : 'text-ink/85 hover:bg-white/60'
                   }`}
                 >
-                  <span>
-                    <span className="mr-3 text-[12px] text-muted tabular-nums">
-                      {String(i + 1).padStart(2, '0')}
-                    </span>
-                    {room.name}
-                  </span>
+                  <span>{room.name}</span>
                   {active && <span className="text-[12px] font-medium text-accent">Actuelle</span>}
                 </button>
               );

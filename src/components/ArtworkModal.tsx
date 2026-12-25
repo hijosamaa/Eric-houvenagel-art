@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 import {
   ArrowLeft,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
-  Maximize2,
-  Minimize2,
+  Info,
   Minus,
   Plus,
   RotateCcw,
+  X,
 } from 'lucide-react';
 import type { RoomMeta, Work } from '../types';
 import {
@@ -28,6 +26,7 @@ interface ArtworkModalProps {
   works: Work[];
   rooms: RoomMeta[];
   contactEmail: string | null;
+  fromGallery?: boolean;
   onClose: () => void;
   onNavigate: (work: Work) => void;
   onOpenInGallery: (work: Work) => void;
@@ -46,6 +45,7 @@ export function ArtworkModal({
   works,
   rooms,
   contactEmail,
+  fromGallery = false,
   onClose,
   onNavigate,
   onOpenInGallery,
@@ -53,8 +53,7 @@ export function ArtworkModal({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
-  const [contemplationOnly, setContemplationOnly] = useState(false);
-  const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [useFallback, setUseFallback] = useState(false);
 
@@ -69,12 +68,11 @@ export function ArtworkModal({
   const nextWork = works.length > 1 ? works[(currentIndex + 1) % works.length] : null;
 
   const roomName = getRoomName(rooms, work.room);
-  const roomIdx = rooms.findIndex((r) => r.id === work.room);
-  const chapterNum = roomIdx >= 0 ? String(roomIdx + 1).padStart(2, '0') : '';
   const year = formatYear(work);
   const availability = formatAvailability(work);
   const description = cleanText(work.description);
   const isOil = getMediumCategory(work.medium) === 'huile';
+  const isTransformed = zoom > MIN_ZOOM || pan.x !== 0 || pan.y !== 0;
 
   const hdSrc = useFallback ? getFallbackSrc(work) : withBase(work.imageFull || work.image);
 
@@ -82,8 +80,8 @@ export function ArtworkModal({
     if (z <= 1) return { x: 0, y: 0 };
     const stage = stageRef.current;
     if (!stage) return { x, y };
-    const maxX = ((z - 1) * stage.clientWidth) * 0.52;
-    const maxY = ((z - 1) * stage.clientHeight) * 0.52;
+    const maxX = (z - 1) * stage.clientWidth * 0.52;
+    const maxY = (z - 1) * stage.clientHeight * 0.52;
     return {
       x: clamp(x, -maxX, maxX),
       y: clamp(y, -maxY, maxY),
@@ -104,16 +102,16 @@ export function ArtworkModal({
     setPan({ x: 0, y: 0 });
   }, []);
 
-  // Reset zoom/pan and collapse mobile details drawer when changing artwork
+  // Reset zoom/pan and close info popover when changing artwork
   useEffect(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
-    setMobileDetailsOpen(false);
+    setInfoOpen(false);
     setImgLoaded(false);
     setUseFallback(false);
   }, [work.id]);
 
-  // Lock background scroll (html + body prevents double scrollbar on mobile) and focus close button on open
+  // Lock background scroll (html + body prevents double scrollbar on mobile) and focus return button
   useEffect(() => {
     const prevBodyOverflow = document.body.style.overflow;
     const prevHtmlOverflow = document.documentElement.style.overflow;
@@ -131,7 +129,11 @@ export function ArtworkModal({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        if (infoOpen) {
+          setInfoOpen(false);
+        } else {
+          onClose();
+        }
       } else if (e.key === 'ArrowLeft' && prevWork) {
         e.preventDefault();
         onNavigate(prevWork);
@@ -151,7 +153,7 @@ export function ArtworkModal({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, onNavigate, prevWork, nextWork, applyZoom, resetView, zoom]);
+  }, [infoOpen, onClose, onNavigate, prevWork, nextWork, applyZoom, resetView, zoom]);
 
   const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -214,333 +216,345 @@ export function ArtworkModal({
     else applyZoom(2.25);
   };
 
+  const specSummary = [work.medium, work.dimensions].filter(Boolean).join(' · ');
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`Voir en grand : ${work.title}`}
-      className="fixed inset-0 z-50 flex flex-col bg-bg text-ink"
+      className="fixed inset-0 z-50 overflow-hidden bg-[#F6F5F1] text-ink"
     >
-      {/* Top Bar */}
-      <header className="flex h-[64px] shrink-0 items-center justify-between border-b border-line bg-bg px-4 sm:px-8">
+      {/* Full-bleed HD artwork zoom & pan stage */}
+      <div
+        ref={stageRef}
+        data-allow-pinch="true"
+        onWheel={handleWheel}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onDoubleClick={handleDoubleClick}
+        className={`absolute inset-0 flex touch-none select-none items-center justify-center overflow-hidden px-4 pb-[92px] pt-[72px] sm:px-20 sm:pb-[88px] sm:pt-[76px] ${
+          zoom > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'
+        }`}
+      >
+        <div
+          className="relative flex max-h-full max-w-full items-center justify-center"
+          style={{
+            transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+            transition: isDragging ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+        >
+          <div className="overflow-hidden bg-white shadow-[0_18px_48px_-14px_rgba(17,17,17,0.24),0_4px_14px_-4px_rgba(17,17,17,0.12)]">
+            <div
+              className="relative w-[min(90vw,calc(68vh*var(--art-ratio)))] overflow-hidden bg-[#EFEDE8] sm:w-[min(78vw,calc(74vh*var(--art-ratio)))]"
+              style={{
+                aspectRatio: String(work.ratio > 0 ? work.ratio : 1),
+                ['--art-ratio' as string]: String(work.ratio > 0 ? work.ratio : 1),
+              }}
+            >
+              {work.lqip && !imgLoaded && (
+                <img
+                  src={work.lqip}
+                  alt=""
+                  aria-hidden="true"
+                  className="absolute inset-0 h-full w-full scale-105 object-cover blur-md"
+                />
+              )}
+              <img
+                src={hdSrc}
+                alt={`${work.title} — ${work.medium}${work.dimensions ? `, ${work.dimensions}` : ''}`}
+                draggable={false}
+                onLoad={() => setImgLoaded(true)}
+                onError={() => {
+                  if (!useFallback) setUseFallback(true);
+                }}
+                className={`relative block h-full w-full object-cover transition-opacity duration-500 ${
+                  isOil ? 'scale-[1.03]' : ''
+                } ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Top floating pills */}
+      <div className="pointer-events-none fixed left-0 right-0 top-0 z-20 flex items-center justify-between p-4 sm:p-6">
         <button
           ref={closeBtnRef}
           type="button"
           onClick={onClose}
-          className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 pr-3 text-[14px] text-ink transition-colors hover:text-accent"
+          className="pointer-events-auto inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-full border border-black/[0.08] bg-[#FAF9F6]/90 px-4 text-[13.5px] font-medium text-ink shadow-[0_2px_12px_rgba(17,17,17,0.06)] backdrop-blur-md transition-colors hover:bg-white"
         >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.6} />
-          <span>Catalogue</span>
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.7} />
+          <span>{fromGallery ? 'Galerie 3D' : 'Catalogue'}</span>
         </button>
 
-        <div className="hidden items-center gap-3 text-[13px] text-muted sm:flex">
+        <div className="pointer-events-auto flex items-center gap-2">
           {currentIndex >= 0 && (
-            <span className="tabular-nums">{formatWorkIndex(currentIndex, works.length)}</span>
-          )}
-          <span aria-hidden="true" className="text-line">·</span>
-          <span>{roomName}</span>
-        </div>
-
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {prevWork && (
-            <button
-              type="button"
-              onClick={() => onNavigate(prevWork)}
-              aria-label={`Œuvre précédente : ${prevWork.title}`}
-              className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1 border border-line px-2.5 text-[14px] text-ink transition-colors hover:border-ink sm:px-3.5"
+            <span
+              className="inline-flex min-h-[42px] items-center rounded-full border border-black/[0.08] bg-[#FAF9F6]/90 px-3.5 text-[13px] font-medium text-ink shadow-[0_2px_12px_rgba(17,17,17,0.06)] backdrop-blur-md tabular-nums"
+              aria-label={`Œuvre ${currentIndex + 1} sur ${works.length}`}
             >
-              <ChevronLeft className="h-4 w-4" strokeWidth={1.6} />
-              <span className="hidden md:inline">Précédent</span>
-            </button>
-          )}
-          {nextWork && (
-            <button
-              type="button"
-              onClick={() => onNavigate(nextWork)}
-              aria-label={`Œuvre suivante : ${nextWork.title}`}
-              className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1 border border-line px-2.5 text-[14px] text-ink transition-colors hover:border-ink sm:px-3.5"
-            >
-              <span className="hidden md:inline">Suivant</span>
-              <ChevronRight className="h-4 w-4" strokeWidth={1.6} />
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
-        {/* Artwork Contemplation & HD Zoom Stage */}
-        <div className="relative flex min-h-0 flex-1 flex-col bg-surface/55">
-          <div
-            ref={stageRef}
-            data-allow-pinch="true"
-            onWheel={handleWheel}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            onDoubleClick={handleDoubleClick}
-            className={`relative flex flex-1 touch-none select-none items-center justify-center overflow-hidden p-4 sm:p-8 lg:p-12 ${
-              zoom > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'
-            }`}
-          >
-            <div
-              className="relative flex max-h-full max-w-full items-center justify-center"
-              style={{
-                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-                transition: isDragging ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
-              }}
-            >
-              <div className="gallery-frame-shadow overflow-hidden border border-line bg-wall p-2 sm:p-3">
-                <div
-                  className={`relative overflow-hidden bg-surface ${
-                    contemplationOnly
-                      ? 'w-[min(88vw,calc(62vh*var(--art-ratio)))] lg:w-[min(86vw,calc(74vh*var(--art-ratio)))]'
-                      : 'w-[min(88vw,calc(62vh*var(--art-ratio)))] lg:w-[min(56vw,calc(68vh*var(--art-ratio)))]'
-                  }`}
-                  style={{
-                    aspectRatio: String(work.ratio > 0 ? work.ratio : 1),
-                    ['--art-ratio' as string]: String(work.ratio > 0 ? work.ratio : 1),
-                  }}
-                >
-                  {work.lqip && !imgLoaded && (
-                    <img
-                      src={work.lqip}
-                      alt=""
-                      aria-hidden="true"
-                      className="absolute inset-0 h-full w-full scale-105 object-cover blur-md"
-                    />
-                  )}
-                  <img
-                    src={hdSrc}
-                    alt={`${work.title} — ${work.medium}${work.dimensions ? `, ${work.dimensions}` : ''}`}
-                    draggable={false}
-                    onLoad={() => setImgLoaded(true)}
-                    onError={() => {
-                      if (!useFallback) setUseFallback(true);
-                    }}
-                    className={`relative block h-full w-full object-cover transition-opacity duration-500 ${
-                      isOil ? 'scale-[1.03]' : ''
-                    } ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Accessible Zoom Toolbar (ultra-compact on mobile: reset appears only when zoomed) */}
-          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-bg px-4 py-2 sm:px-8">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => applyZoom(zoom - ZOOM_STEP)}
-                disabled={zoom <= MIN_ZOOM}
-                aria-label="Dézoomer"
-                className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center border border-line text-ink transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-35"
-              >
-                <Minus className="h-4 w-4" strokeWidth={1.6} />
-              </button>
-
-              <span
-                aria-live="polite"
-                className="min-w-[54px] text-center text-[14px] text-ink tabular-nums"
-              >
-                {Math.round(zoom * 100)}&nbsp;%
-              </span>
-
-              <button
-                type="button"
-                onClick={() => applyZoom(zoom + ZOOM_STEP)}
-                disabled={zoom >= MAX_ZOOM}
-                aria-label="Zoomer en haute définition"
-                className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center border border-line text-ink transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-35"
-              >
-                <Plus className="h-4 w-4" strokeWidth={1.6} />
-              </button>
-
-              {(zoom > MIN_ZOOM || pan.x !== 0 || pan.y !== 0) && (
-                <button
-                  type="button"
-                  onClick={resetView}
-                  aria-label="Réinitialiser le zoom"
-                  className="ml-1 inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 border border-line px-3 text-[13px] text-ink transition-colors hover:border-ink sm:text-[14px]"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.6} />
-                  <span className="hidden sm:inline">Réinitialiser</span>
-                </button>
-              )}
-            </div>
-
-            <span className="text-[13px] text-muted tabular-nums lg:hidden">
-              {currentIndex >= 0 ? formatWorkIndex(currentIndex, works.length) : ''}
+              {formatWorkIndex(currentIndex, works.length)}
             </span>
-
-            <button
-              type="button"
-              onClick={() => setContemplationOnly((v) => !v)}
-              className="hidden min-h-[44px] cursor-pointer items-center gap-2 border border-line px-4 text-[14px] text-ink transition-colors hover:border-accent hover:text-accent lg:inline-flex"
-            >
-              {contemplationOnly ? (
-                <>
-                  <Minimize2 className="h-4 w-4" strokeWidth={1.6} />
-                  <span>Afficher la fiche</span>
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="h-4 w-4" strokeWidth={1.6} />
-                  <span>Plein écran</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile Collapsed Bottom Bar / Expandable Details Drawer */}
-        <div className="shrink-0 border-t border-line bg-bg lg:hidden">
-          {mobileDetailsOpen && (
-            <div className="max-h-[54vh] overflow-y-auto border-b border-line px-5 pb-5 pt-4">
-              <p className="text-[12px] uppercase tracking-[0.18em] text-muted">
-                {chapterNum ? `${chapterNum} · ` : ''}
-                {roomName}
-              </p>
-
-              <dl className="mt-4 space-y-2 border-y border-line py-3.5 text-[14px]">
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted">Technique</dt>
-                  <dd className="text-right text-ink">{work.medium}</dd>
-                </div>
-                {work.dimensions && (
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-muted">Format</dt>
-                    <dd className="text-right text-ink tabular-nums">{work.dimensions}</dd>
-                  </div>
-                )}
-                {year && (
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-muted">Année</dt>
-                    <dd className="text-right text-ink tabular-nums">{year}</dd>
-                  </div>
-                )}
-                {availability && (
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-muted">Statut</dt>
-                    <dd className="text-right text-ink">{availability}</dd>
-                  </div>
-                )}
-              </dl>
-
-              {description && (
-                <p className="mt-4 text-[14px] leading-[1.7] text-ink/85">{description}</p>
-              )}
-
-              <div className="mt-5 flex flex-col gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => onOpenInGallery(work)}
-                  className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center bg-ink px-6 text-[14px] font-medium tracking-[0.02em] text-bg transition-colors hover:bg-accent"
-                >
-                  Voir dans la galerie 3D
-                </button>
-                {contactEmail && (
-                  <a
-                    href={`mailto:${contactEmail}?subject=${encodeURIComponent(`Demande d'information — ${work.title}`)}`}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center border border-line px-6 text-[14px] text-ink"
-                  >
-                    Demander des informations
-                  </a>
-                )}
-              </div>
-            </div>
           )}
 
           <button
             type="button"
-            aria-expanded={mobileDetailsOpen}
-            onClick={() => setMobileDetailsOpen((v) => !v)}
-            className="flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-4 px-5 pb-[env(safe-area-inset-bottom)] text-left"
+            onClick={() => setInfoOpen((v) => !v)}
+            aria-expanded={infoOpen}
+            aria-label={infoOpen ? 'Fermer les informations' : 'Afficher les informations'}
+            className={`inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-[13.5px] font-medium shadow-[0_2px_12px_rgba(17,17,17,0.06)] backdrop-blur-md transition-all ${
+              infoOpen
+                ? 'border-black/15 bg-white text-accent ring-1 ring-black/[0.05]'
+                : 'border-black/[0.08] bg-[#FAF9F6]/90 text-ink hover:bg-white'
+            }`}
           >
-            <span className="truncate font-serif text-[22px] leading-tight text-ink">
-              {work.title}
-              {year ? <span className="text-muted">, {year}</span> : null}
-            </span>
-            <span className="inline-flex shrink-0 items-center gap-1.5 border border-line px-3 py-1.5 text-[13px] font-medium text-ink">
-              <span>{mobileDetailsOpen ? 'Fermer' : 'Détails & 3D'}</span>
-              {mobileDetailsOpen ? (
-                <ChevronDown className="h-4 w-4 text-muted" strokeWidth={1.6} />
-              ) : (
-                <ChevronUp className="h-4 w-4 text-muted" strokeWidth={1.6} />
-              )}
-            </span>
+            {infoOpen ? (
+              <X className="h-4 w-4" strokeWidth={1.7} />
+            ) : (
+              <Info className="h-4 w-4 text-muted" strokeWidth={1.7} />
+            )}
+            <span>Infos</span>
           </button>
         </div>
+      </div>
 
-        {/* Desktop Museum Cartel Side Panel */}
-        {!contemplationOnly && (
-          <aside className="hidden shrink-0 flex-col justify-between overflow-y-auto border-l border-line bg-bg px-10 py-12 lg:flex lg:w-[390px]">
-            <div>
-              <p className="text-[13px] uppercase tracking-[0.18em] text-muted">
-                {chapterNum ? `${chapterNum} · ` : ''}
-                {roomName}
-              </p>
+      {/* Desktop quiet circular side arrows */}
+      {prevWork && (
+        <button
+          type="button"
+          onClick={() => onNavigate(prevWork)}
+          aria-label={`Œuvre précédente : ${prevWork.title}`}
+          className="fixed left-6 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-black/[0.08] bg-[#FAF9F6]/88 text-ink shadow-[0_2px_12px_rgba(17,17,17,0.06)] backdrop-blur-md transition-colors hover:bg-white sm:inline-flex"
+        >
+          <ChevronLeft className="h-5 w-5" strokeWidth={1.6} />
+        </button>
+      )}
+      {nextWork && (
+        <button
+          type="button"
+          onClick={() => onNavigate(nextWork)}
+          aria-label={`Œuvre suivante : ${nextWork.title}`}
+          className="fixed right-6 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-black/[0.08] bg-[#FAF9F6]/88 text-ink shadow-[0_2px_12px_rgba(17,17,17,0.06)] backdrop-blur-md transition-colors hover:bg-white sm:inline-flex"
+        >
+          <ChevronRight className="h-5 w-5" strokeWidth={1.6} />
+        </button>
+      )}
 
-              <h2 className="mt-3 font-serif text-[clamp(2rem,3vw,2.65rem)] leading-[1.08] tracking-[-0.015em] text-ink">
-                {work.title}
-                {year ? <span className="text-muted">, {year}</span> : null}
-              </h2>
+      {/* Click-outside backdrop when Infos popover is open */}
+      {infoOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setInfoOpen(false)}
+          className="fixed inset-0 z-20"
+        />
+      )}
 
-              <dl className="mt-6 space-y-2.5 border-y border-line py-5 text-[14px]">
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted">Technique</dt>
-                  <dd className="text-right text-ink">{work.medium}</dd>
-                </div>
-                {work.dimensions && (
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-muted">Format</dt>
-                    <dd className="text-right text-ink tabular-nums">{work.dimensions}</dd>
-                  </div>
-                )}
-                {year && (
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-muted">Année</dt>
-                    <dd className="text-right text-ink tabular-nums">{year}</dd>
-                  </div>
-                )}
-                {availability && (
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-muted">Statut</dt>
-                    <dd className="text-right text-ink">{availability}</dd>
-                  </div>
-                )}
-              </dl>
+      {/* Floating Infos popover card */}
+      {infoOpen && (
+        <aside
+          aria-label="Informations sur l’œuvre"
+          className="fixed right-4 top-[68px] z-30 max-h-[calc(100vh-160px)] w-[calc(100vw-32px)] max-w-[340px] overflow-y-auto rounded-2xl border border-black/[0.08] bg-[#FAF9F6]/96 p-5 shadow-[0_14px_40px_rgba(17,17,17,0.12)] backdrop-blur-md sm:right-6 sm:top-[76px]"
+        >
+          <button
+            type="button"
+            onClick={() => setInfoOpen(false)}
+            aria-label="Fermer les informations"
+            className="absolute right-3 top-3 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-black/[0.05] hover:text-ink"
+          >
+            <X className="h-4 w-4" strokeWidth={1.7} />
+          </button>
 
-              {description && (
-                <p className="mt-6 text-[15px] leading-[1.75] text-ink/85">{description}</p>
-              )}
+          <p className="pr-8 text-[11px] font-medium uppercase tracking-[0.16em] text-muted">
+            {roomName}
+          </p>
+          <h2 className="mt-1 pr-6 font-serif text-[23px] font-medium leading-[1.15] tracking-[-0.02em] text-ink">
+            {work.title}
+            {year ? <span className="font-normal text-muted">, {year}</span> : null}
+          </h2>
 
-              <p className="mt-6 text-[13px] leading-relaxed text-muted">
-                Utilisez les boutons <strong className="font-medium text-ink">+</strong> / <strong className="font-medium text-ink">−</strong>, la molette ou le pincement pour observer la touche et la matière.
-              </p>
+          <dl className="mt-4 space-y-2 border-y border-black/[0.08] py-3.5 text-[13.5px]">
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted">Technique</dt>
+              <dd className="text-right font-medium text-ink">{work.medium}</dd>
             </div>
+            {work.dimensions && (
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted">Format</dt>
+                <dd className="text-right font-medium text-ink tabular-nums">{work.dimensions}</dd>
+              </div>
+            )}
+            {year && (
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted">Année</dt>
+                <dd className="text-right font-medium text-ink tabular-nums">{year}</dd>
+              </div>
+            )}
+            {availability && (
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted">Statut</dt>
+                <dd className="text-right font-medium text-ink">{availability}</dd>
+              </div>
+            )}
+          </dl>
 
-            <div className="mt-9 flex flex-col gap-3">
-              <button
-                type="button"
-                onClick={() => onOpenInGallery(work)}
-                className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center bg-ink px-6 text-[14px] font-medium tracking-[0.02em] text-bg transition-colors duration-300 hover:bg-accent"
-              >
-                Voir dans la galerie 3D
-              </button>
+          {description && (
+            <p className="mt-4 text-[14px] leading-[1.65] text-ink/85">{description}</p>
+          )}
 
+          <p className="mt-4 text-[12.5px] leading-relaxed text-muted">
+            Utilisez la molette, le pincement ou les boutons + / − pour observer les détails de la matière.
+          </p>
+
+          {(!fromGallery || contactEmail) && (
+            <div className="mt-4 flex flex-col gap-2">
+              {!fromGallery && (
+                <button
+                  type="button"
+                  onClick={() => onOpenInGallery(work)}
+                  className="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center rounded-full bg-accent px-5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#16334A]"
+                >
+                  Voir dans la galerie 3D
+                </button>
+              )}
               {contactEmail && (
                 <a
                   href={`mailto:${contactEmail}?subject=${encodeURIComponent(`Demande d'information — ${work.title}`)}`}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center border border-line px-6 text-[14px] text-ink transition-colors hover:border-accent hover:text-accent"
+                  className="inline-flex min-h-[42px] w-full items-center justify-center rounded-full border border-black/[0.12] bg-white px-5 text-[13.5px] font-medium text-ink transition-colors hover:border-black/25"
                 >
                   Demander des informations
                 </a>
               )}
             </div>
-          </aside>
+          )}
+        </aside>
+      )}
+
+      {/* Desktop: Unified bottom floating capsule bar */}
+      <div className="fixed bottom-5 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-4 rounded-full border border-black/[0.08] bg-[#FAF9F6]/92 py-1.5 pl-5 pr-2 shadow-[0_6px_24px_rgba(17,17,17,0.08)] backdrop-blur-md sm:flex">
+        <button
+          type="button"
+          onClick={() => setInfoOpen((v) => !v)}
+          className="flex cursor-pointer items-baseline gap-2.5 whitespace-nowrap text-left transition-opacity hover:opacity-80"
+          aria-label="Afficher les détails de l’œuvre"
+        >
+          <span className="text-[14px] font-medium text-ink">
+            {work.title}
+            {year ? <span className="font-normal text-muted">, {year}</span> : null}
+          </span>
+          {specSummary && (
+            <span className="text-[13.5px] text-muted">{specSummary}</span>
+          )}
+        </button>
+
+        <span aria-hidden="true" className="h-5 w-px bg-black/10" />
+
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => applyZoom(zoom - ZOOM_STEP)}
+            disabled={zoom <= MIN_ZOOM}
+            aria-label="Dézoomer"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            <Minus className="h-4 w-4" strokeWidth={1.7} />
+          </button>
+
+          <span
+            aria-live="polite"
+            className="min-w-[50px] text-center text-[13px] font-medium text-ink tabular-nums"
+          >
+            {Math.round(zoom * 100)}&nbsp;%
+          </span>
+
+          <button
+            type="button"
+            onClick={() => applyZoom(zoom + ZOOM_STEP)}
+            disabled={zoom >= MAX_ZOOM}
+            aria-label="Zoomer en haute définition"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            <Plus className="h-4 w-4" strokeWidth={1.7} />
+          </button>
+
+          {isTransformed && (
+            <button
+              type="button"
+              onClick={resetView}
+              aria-label="Réinitialiser le zoom"
+              title="Réinitialiser le zoom"
+              className="ml-0.5 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.7} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Mobile: Single compact floating capsule (always-visible title & specs, no accordion) */}
+      <div className="fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-3 right-3 z-20 mx-auto flex max-w-[400px] items-center justify-between gap-1.5 rounded-2xl border border-black/[0.08] bg-[#FAF9F6]/94 px-1.5 py-1.5 shadow-[0_6px_24px_rgba(17,17,17,0.1)] backdrop-blur-md sm:hidden">
+        {prevWork ? (
+          <button
+            type="button"
+            onClick={() => onNavigate(prevWork)}
+            aria-label={`Œuvre précédente : ${prevWork.title}`}
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05]"
+          >
+            <ChevronLeft className="h-5 w-5" strokeWidth={1.7} />
+          </button>
+        ) : (
+          <span className="h-10 w-10 shrink-0" />
+        )}
+
+        <button
+          type="button"
+          onClick={() => setInfoOpen((v) => !v)}
+          className="min-w-0 flex-1 cursor-pointer px-1 text-center"
+          aria-label="Afficher les détails de l’œuvre"
+        >
+          <p className="truncate text-[14.5px] font-medium leading-tight text-ink">
+            {work.title}
+            {year ? <span className="font-normal text-muted">, {year}</span> : null}
+          </p>
+          {specSummary && (
+            <p className="mt-0.5 truncate text-[12px] text-muted">{specSummary}</p>
+          )}
+        </button>
+
+        {isTransformed ? (
+          <button
+            type="button"
+            onClick={resetView}
+            aria-label="Réinitialiser le zoom"
+            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-black/[0.05] text-ink transition-colors hover:bg-black/[0.08]"
+          >
+            <RotateCcw className="h-4 w-4" strokeWidth={1.7} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => applyZoom(zoom + 1)}
+            aria-label="Zoomer"
+            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05]"
+          >
+            <Plus className="h-4 w-4" strokeWidth={1.7} />
+          </button>
+        )}
+
+        {nextWork ? (
+          <button
+            type="button"
+            onClick={() => onNavigate(nextWork)}
+            aria-label={`Œuvre suivante : ${nextWork.title}`}
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05]"
+          >
+            <ChevronRight className="h-5 w-5" strokeWidth={1.7} />
+          </button>
+        ) : (
+          <span className="h-10 w-10 shrink-0" />
         )}
       </div>
     </div>

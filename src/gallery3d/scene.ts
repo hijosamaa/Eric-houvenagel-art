@@ -264,7 +264,7 @@ function createCartelTexture(work: Work, artistName: string): THREE.CanvasTextur
 }
 
 /** Understated architectural series lettering painted cleanly onto the curved outer wall. */
-function createSeriesSignageTexture(index: number, roomName: string): THREE.CanvasTexture {
+function createSeriesSignageTexture(roomName: string): THREE.CanvasTexture {
   const w = 1024;
   const h = 192;
   const canvas = document.createElement('canvas');
@@ -273,27 +273,13 @@ function createSeriesSignageTexture(index: number, roomName: string): THREE.Canv
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, w, h);
 
-  const num = String(index + 1).padStart(2, '0');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // Subtle bronze-taupe index number
-  ctx.fillStyle = 'rgba(94, 85, 73, 0.78)';
-  ctx.font = '500 26px Inter, system-ui, sans-serif';
-  ctx.fillText(`${num}`, w * 0.5, 38);
-
-  // Elegant thin hairline
-  ctx.strokeStyle = 'rgba(94, 85, 73, 0.36)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(w * 0.5 - 32, 64);
-  ctx.lineTo(w * 0.5 + 32, 64);
-  ctx.stroke();
-
-  // Architectural serif room name
-  ctx.fillStyle = 'rgba(60, 54, 46, 0.86)';
-  ctx.font = '500 72px "Cormorant Garamond", Georgia, serif';
-  ctx.fillText(roomName, w * 0.5, 128);
+  // Clean architectural serif room name without index number
+  ctx.fillStyle = 'rgba(60, 54, 46, 0.88)';
+  ctx.font = '500 76px "Cormorant Garamond", Georgia, serif';
+  ctx.fillText(roomName, w * 0.5, h * 0.54);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -661,14 +647,14 @@ function buildSeriesSignage(
   const signW = 1.24;
   const signH = 0.22;
 
-  manifest.rooms.forEach((room, index) => {
+  manifest.rooms.forEach((room) => {
     const first = placed.find((p) => p.slot.surface === 'outer' && p.slot.room === room.id);
     const a = first ? first.slot.angle : room.startAngle;
     const slotY = first ? first.slot.position[1] : 1.56;
     // Dynamically sit just above the frame top so titles stay fully visible on portrait mobile
-    const signY = first ? slotY + first.displayHeight * 0.5 + 0.145 : 2.18;
+    const signY = first ? slotY + first.displayHeight * 0.5 + 0.115 : 2.15;
 
-    const tex = createSeriesSignageTexture(index, room.name);
+    const tex = createSeriesSignageTexture(room.name);
     const geo = new THREE.PlaneGeometry(signW, signH, 16, 1);
     const pos = geo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
