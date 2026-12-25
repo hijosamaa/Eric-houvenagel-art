@@ -13,8 +13,8 @@ interface ArtistSectionProps {
 export function ArtistSection({
   artistName,
   tagline,
-  workCount,
-  roomCount,
+  workCount: _workCount,
+  roomCount: _roomCount,
   artist,
   onOpenGallery,
 }: ArtistSectionProps) {
@@ -85,10 +85,10 @@ export function ArtistSection({
               {!hasRichBio && (
                 <div className="space-y-4">
                   <p className="font-serif text-[clamp(1.4rem,2.2vw,1.85rem)] font-medium leading-[1.38] tracking-[-0.02em] text-ink">
-                    Un parcours dédié à la lumière, présenté en {roomCount} séries réunissant {workCount} huiles, acryliques et aquarelles.
+                    Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.
                   </p>
                   <p className="max-w-[58ch] text-[15.5px] leading-[1.75] text-muted">
-                    Chaque toile peut être contemplée en grand format depuis le catalogue ou dans la rotonde virtuelle baignée de lumière naturelle.
+                    Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore.
                   </p>
                 </div>
               )}

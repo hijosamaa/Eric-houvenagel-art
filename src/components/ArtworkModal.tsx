@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type WheelEvent,
+} from 'react';
 import {
   ArrowLeft,
   Check,
@@ -17,10 +25,10 @@ import {
   formatAvailability,
   formatWorkIndex,
   formatYear,
+  getBestTextureUrl,
   getFallbackSrc,
   getMediumCategory,
   getRoomName,
-  withBase,
 } from '../lib/data';
 
 interface ArtworkModalProps {
@@ -37,10 +45,147 @@ interface ArtworkModalProps {
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.5;
-const SWIPE_THRESHOLD_PX = 55;
+const SETTLE_MS = 300;
+const SNAP_BACK_MS = 260;
+
+// Module-level cache of URLs that have already finished loading/decoding
+const loadedModalUrls = new Set<string>();
+const pendingPreloads = new Set<string>();
 
 function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
+}
+
+function getModalImageSrc(work: Work, useFallback = false): string {
+  return useFallback ? getFallbackSrc(work) : getBestTextureUrl(work, 2000);
+}
+
+function preloadWorkImage(work: Work): void {
+  const url = getModalImageSrc(work, false);
+  if (!url || loadedModalUrls.has(url) || pendingPreloads.has(url)) return;
+  pendingPreloads.add(url);
+  const img = new Image();
+  img.src = url;
+  const finish = () => {
+    pendingPreloads.delete(url);
+    loadedModalUrls.add(url);
+  };
+  if (typeof img.decode === 'function') {
+    img.decode().then(finish).catch(() => {
+      if (img.complete && img.naturalWidth > 0) finish();
+      else pendingPreloads.delete(url);
+    });
+  } else {
+    img.onload = finish;
+    img.onerror = () => {
+      pendingPreloads.delete(url);
+    };
+  }
+}
+
+interface ArtworkSlideProps {
+  work: Work;
+  slot: 'prev' | 'curr' | 'next';
+  zoom: number;
+  pan: { x: number; y: number };
+  isDragging: boolean;
+}
+
+function ArtworkSlide({ work, slot, zoom, pan, isDragging }: ArtworkSlideProps) {
+  const isActive = slot === 'curr';
+  const [useFallback, setUseFallback] = useState(false);
+  const src = getModalImageSrc(work, useFallback);
+  const [loaded, setLoaded] = useState(() => loadedModalUrls.has(src));
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const isOil = getMediumCategory(work.medium) === 'huile';
+
+  useEffect(() => {
+    setUseFallback(false);
+  }, [work.id]);
+
+  useLayoutEffect(() => {
+    if (loadedModalUrls.has(src)) {
+      setLoaded(true);
+      return;
+    }
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      loadedModalUrls.add(src);
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
+  }, [src]);
+
+  const handleLoad = () => {
+    loadedModalUrls.add(src);
+    setLoaded(true);
+  };
+
+  const handleError = () => {
+    if (!useFallback) setUseFallback(true);
+  };
+
+  const slotPositionClass =
+    slot === 'prev'
+      ? 'absolute inset-0 -translate-x-full flex items-center justify-center px-4 pb-[92px] pt-[72px] sm:px-20 sm:pb-[88px] sm:pt-[76px]'
+      : slot === 'next'
+        ? 'absolute inset-0 translate-x-full flex items-center justify-center px-4 pb-[92px] pt-[72px] sm:px-20 sm:pb-[88px] sm:pt-[76px]'
+        : 'relative flex h-full w-full items-center justify-center px-4 pb-[92px] pt-[72px] sm:px-20 sm:pb-[88px] sm:pt-[76px]';
+
+  const ratio = work.ratio > 0 ? work.ratio : 1;
+
+  return (
+    <div
+      data-carousel-slot={slot}
+      aria-hidden={!isActive}
+      className={slotPositionClass}
+    >
+      <div
+        className="relative flex max-h-full max-w-full items-center justify-center"
+        style={
+          isActive && (zoom !== 1 || pan.x !== 0 || pan.y !== 0)
+            ? {
+                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+                transition: isDragging
+                  ? 'none'
+                  : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }
+            : undefined
+        }
+      >
+        <div className="overflow-hidden bg-white shadow-[0_18px_48px_-14px_rgba(17,17,17,0.24),0_4px_14px_-4px_rgba(17,17,17,0.12)]">
+          <div
+            className="relative w-[min(90vw,calc(68vh*var(--art-ratio)))] overflow-hidden bg-[#EFEDE8] sm:w-[min(78vw,calc(74vh*var(--art-ratio)))]"
+            style={{
+              aspectRatio: String(ratio),
+              ['--art-ratio' as string]: String(ratio),
+            }}
+          >
+            {work.lqip && !loaded && (
+              <img
+                src={work.lqip}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full scale-105 object-cover blur-md"
+              />
+            )}
+            <img
+              ref={imgRef}
+              src={src}
+              alt={`${work.title} — ${work.medium}${work.dimensions ? `, ${work.dimensions}` : ''}`}
+              draggable={false}
+              onLoad={handleLoad}
+              onError={handleError}
+              className={`relative block h-full w-full object-cover text-transparent ${
+                isOil ? 'scale-[1.03]' : ''
+              } ${loaded ? 'opacity-100' : 'opacity-0 transition-opacity duration-200'}`}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function ArtworkModal({
@@ -56,19 +201,27 @@ export function ArtworkModal({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [swipeOffsetX, setSwipeOffsetX] = useState(0);
-  const [navDir, setNavDir] = useState<-1 | 0 | 1>(0);
+  const [settlingDir, setSettlingDir] = useState<-1 | 0 | 1>(0);
+  const [skipTrackTransition, setSkipTrackTransition] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [imgLoaded, setImgLoaded] = useState(false);
-  const [useFallback, setUseFallback] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
-  const swipeRef = useRef<{ startX: number; startY: number; pointerId: number } | null>(null);
+  const swipeRef = useRef<{
+    startX: number;
+    startY: number;
+    startTime: number;
+    pointerId: number;
+    axis: 'none' | 'x' | 'y';
+  } | null>(null);
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchRef = useRef<{ dist: number; startZoom: number } | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const settleTimerRef = useRef<number | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const raf2Ref = useRef<number | null>(null);
 
   const currentIndex = works.findIndex((w) => w.id === work.id);
   const prevWork = works.length > 1 ? works[(currentIndex - 1 + works.length) % works.length] : null;
@@ -78,11 +231,29 @@ export function ArtworkModal({
   const year = formatYear(work);
   const availability = formatAvailability(work);
   const description = cleanText(work.description);
-  const isOil = getMediumCategory(work.medium) === 'huile';
   const isZoomed = zoom > 1.05;
   const isTransformed = zoom > MIN_ZOOM || pan.x !== 0 || pan.y !== 0;
 
-  const hdSrc = useFallback ? getFallbackSrc(work) : withBase(work.imageFull || work.image);
+  // Preload current work and neighbors (±1, ±2) so swipes are instant
+  useEffect(() => {
+    preloadWorkImage(work);
+    if (works.length <= 1 || currentIndex < 0) return;
+    const offsets = works.length > 3 ? [-2, -1, 1, 2] : [-1, 1];
+    for (const offset of offsets) {
+      const idx = (currentIndex + offset + works.length) % works.length;
+      const neighbor = works[idx];
+      if (neighbor) preloadWorkImage(neighbor);
+    }
+  }, [work, works, currentIndex]);
+
+  // Clean up pending settle timers and animation frames on unmount
+  useEffect(() => {
+    return () => {
+      if (settleTimerRef.current !== null) window.clearTimeout(settleTimerRef.current);
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+      if (raf2Ref.current !== null) window.cancelAnimationFrame(raf2Ref.current);
+    };
+  }, []);
 
   const handleShare = useCallback(async () => {
     const shareUrl = new URL(window.location.href);
@@ -107,7 +278,6 @@ export function ArtworkModal({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2200);
     } catch {
-      // Fallback for restricted clipboard contexts
       const input = document.createElement('input');
       input.value = urlStr;
       document.body.appendChild(input);
@@ -121,10 +291,38 @@ export function ArtworkModal({
 
   const navigateWithDir = useCallback(
     (target: Work, dir: -1 | 1) => {
-      setNavDir(dir);
-      onNavigate(target);
+      if (settlingDir !== 0) return;
+
+      // If zoomed in, reset zoom immediately and switch cleanly
+      if (zoom > 1.05) {
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+        setSwipeOffsetX(0);
+        onNavigate(target);
+        return;
+      }
+
+      setSettlingDir(dir);
+      setIsDragging(false);
+
+      if (settleTimerRef.current !== null) window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = window.setTimeout(() => {
+        settleTimerRef.current = null;
+        setSkipTrackTransition(true);
+        setSettlingDir(0);
+        setSwipeOffsetX(0);
+        onNavigate(target);
+
+        if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+        if (raf2Ref.current !== null) window.cancelAnimationFrame(raf2Ref.current);
+        rafRef.current = window.requestAnimationFrame(() => {
+          raf2Ref.current = window.requestAnimationFrame(() => {
+            setSkipTrackTransition(false);
+          });
+        });
+      }, SETTLE_MS + 10);
     },
-    [onNavigate],
+    [settlingDir, zoom, onNavigate],
   );
 
   const clampPan = useCallback((x: number, y: number, z: number) => {
@@ -162,8 +360,6 @@ export function ArtworkModal({
     setSwipeOffsetX(0);
     setInfoOpen(false);
     setCopied(false);
-    setImgLoaded(false);
-    setUseFallback(false);
   }, [work.id]);
 
   // Lock background scroll (html + body prevents double scrollbar on mobile) and focus return button
@@ -212,11 +408,13 @@ export function ArtworkModal({
 
   const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
+    if (settlingDir !== 0) return;
     const delta = e.deltaY < 0 ? 0.35 : -0.35;
     applyZoom(zoom + delta);
   };
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (settlingDir !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -238,11 +436,13 @@ export function ArtworkModal({
         };
         swipeRef.current = null;
         setIsDragging(true);
-      } else {
+      } else if (works.length > 1) {
         swipeRef.current = {
           startX: e.clientX,
           startY: e.clientY,
+          startTime: performance.now(),
           pointerId: e.pointerId,
+          axis: 'none',
         };
         dragRef.current = null;
         setIsDragging(true);
@@ -270,27 +470,51 @@ export function ArtworkModal({
       return;
     }
 
-    if (swipeRef.current && swipeRef.current.pointerId === e.pointerId && zoom <= 1.05) {
-      const dx = e.clientX - swipeRef.current.startX;
-      const dy = e.clientY - swipeRef.current.startY;
-      if (Math.abs(dx) > Math.abs(dy) * 0.9) {
-        setSwipeOffsetX(clamp(dx * 0.55, -110, 110));
+    const sw = swipeRef.current;
+    if (sw && sw.pointerId === e.pointerId && zoom <= 1.05 && settlingDir === 0) {
+      const dx = e.clientX - sw.startX;
+      const dy = e.clientY - sw.startY;
+      if (sw.axis === 'none') {
+        if (Math.hypot(dx, dy) > 8) {
+          sw.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+        } else {
+          return;
+        }
+      }
+      if (sw.axis === 'x') {
+        const stageW = stageRef.current?.clientWidth || window.innerWidth || 1;
+        setSwipeOffsetX(clamp(dx, -stageW, stageW));
       }
     }
   };
 
   const handlePointerUp = (e: PointerEvent<HTMLDivElement>) => {
     const sw = swipeRef.current;
-    if (sw && sw.pointerId === e.pointerId && zoom <= 1.05 && !pinchRef.current) {
+    let triggered = false;
+
+    if (sw && sw.pointerId === e.pointerId && zoom <= 1.05 && !pinchRef.current && sw.axis === 'x') {
       const dx = e.clientX - sw.startX;
-      const dy = e.clientY - sw.startY;
-      if (Math.abs(dx) > SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy) * 1.35) {
+      const dt = Math.max(1, performance.now() - sw.startTime);
+      const velocity = Math.abs(dx) / dt; // px / ms
+      const stageW = stageRef.current?.clientWidth || window.innerWidth || 1;
+      const distanceThreshold = Math.min(80, stageW * 0.18);
+      const shouldAdvance =
+        Math.abs(dx) > distanceThreshold || (Math.abs(dx) > 30 && velocity > 0.35);
+
+      if (shouldAdvance) {
         if (dx < 0 && nextWork) {
+          triggered = true;
           navigateWithDir(nextWork, 1);
         } else if (dx > 0 && prevWork) {
+          triggered = true;
           navigateWithDir(prevWork, -1);
         }
       }
+      swipeRef.current = null;
+      if (!triggered) {
+        setSwipeOffsetX(0);
+      }
+    } else if (sw && sw.pointerId === e.pointerId) {
       swipeRef.current = null;
       setSwipeOffsetX(0);
     }
@@ -300,27 +524,38 @@ export function ArtworkModal({
     if (pointersRef.current.size === 0) {
       dragRef.current = null;
       swipeRef.current = null;
-      setSwipeOffsetX(0);
+      if (!triggered) setSwipeOffsetX(0);
       setIsDragging(false);
     }
   };
 
   const handleDoubleClick = () => {
+    if (settlingDir !== 0) return;
     if (isZoomed) resetView();
     else applyZoom(2.25);
   };
 
   const handleMobileZoomToggle = () => {
+    if (settlingDir !== 0) return;
     if (isZoomed) resetView();
     else applyZoom(2.25);
   };
 
   const specSummary = [work.medium, work.dimensions].filter(Boolean).join(' · ');
-  const swipeActive = !isZoomed && swipeOffsetX !== 0;
-  const dragOpacity = swipeActive ? 1 - Math.min(0.45, Math.abs(swipeOffsetX) / 220) : 1;
-  const dragScale = swipeActive ? 1 - Math.min(0.03, Math.abs(swipeOffsetX) / 2600) : 1;
-  const enterClass =
-    navDir === 1 ? 'eha-enter-next' : navDir === -1 ? 'eha-enter-prev' : '';
+  const showNeighbors = !isZoomed && works.length > 1 && prevWork && nextWork;
+  const distinctKeys = prevWork && nextWork && prevWork.id !== nextWork.id;
+  const trackTransform =
+    settlingDir === 1
+      ? 'translate3d(-100%, 0, 0)'
+      : settlingDir === -1
+        ? 'translate3d(100%, 0, 0)'
+        : `translate3d(${swipeOffsetX}px, 0, 0)`;
+  const trackTransition =
+    isDragging || skipTrackTransition
+      ? 'none'
+      : settlingDir !== 0
+        ? `transform ${SETTLE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
+        : `transform ${SNAP_BACK_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
 
   return (
     <div
@@ -329,7 +564,7 @@ export function ArtworkModal({
       aria-label={`Voir en grand : ${work.title}`}
       className="fixed inset-0 z-50 overflow-hidden bg-[#F6F5F1] text-ink"
     >
-      {/* Full-bleed HD artwork zoom, pan & directional swipe stage */}
+      {/* Full-bleed HD artwork carousel stage (prev | curr | next) */}
       <div
         ref={stageRef}
         data-allow-pinch="true"
@@ -339,52 +574,45 @@ export function ArtworkModal({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onDoubleClick={handleDoubleClick}
-        className={`absolute inset-0 flex touch-none select-none items-center justify-center overflow-hidden px-4 pb-[92px] pt-[72px] sm:px-20 sm:pb-[88px] sm:pt-[76px] ${
+        className={`absolute inset-0 touch-none select-none overflow-hidden ${
           isZoomed ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'
         }`}
       >
         <div
-          className="relative flex max-h-full max-w-full items-center justify-center"
+          className="relative h-full w-full will-change-transform"
           style={{
-            transform: `translate3d(${pan.x + swipeOffsetX}px, ${pan.y}px, 0) scale(${zoom * dragScale})`,
-            opacity: dragOpacity,
-            transition: isDragging
-              ? 'none'
-              : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out',
+            transform: trackTransform,
+            transition: trackTransition,
           }}
         >
-          <div key={work.id} className={enterClass}>
-            <div className="overflow-hidden bg-white shadow-[0_18px_48px_-14px_rgba(17,17,17,0.24),0_4px_14px_-4px_rgba(17,17,17,0.12)]">
-              <div
-                className="relative w-[min(90vw,calc(68vh*var(--art-ratio)))] overflow-hidden bg-[#EFEDE8] sm:w-[min(78vw,calc(74vh*var(--art-ratio)))]"
-                style={{
-                  aspectRatio: String(work.ratio > 0 ? work.ratio : 1),
-                  ['--art-ratio' as string]: String(work.ratio > 0 ? work.ratio : 1),
-                }}
-              >
-                {work.lqip && !imgLoaded && (
-                  <img
-                    src={work.lqip}
-                    alt=""
-                    aria-hidden="true"
-                    className="absolute inset-0 h-full w-full scale-105 object-cover blur-md"
-                  />
-                )}
-                <img
-                  src={hdSrc}
-                  alt={`${work.title} — ${work.medium}${work.dimensions ? `, ${work.dimensions}` : ''}`}
-                  draggable={false}
-                  onLoad={() => setImgLoaded(true)}
-                  onError={() => {
-                    if (!useFallback) setUseFallback(true);
-                  }}
-                  className={`relative block h-full w-full object-cover transition-opacity duration-500 ${
-                    isOil ? 'scale-[1.03]' : ''
-                  } ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
-                />
-              </div>
-            </div>
-          </div>
+          {showNeighbors && (
+            <ArtworkSlide
+              key={distinctKeys ? prevWork.id : `prev-${prevWork.id}`}
+              work={prevWork}
+              slot="prev"
+              zoom={1}
+              pan={{ x: 0, y: 0 }}
+              isDragging={false}
+            />
+          )}
+          <ArtworkSlide
+            key={distinctKeys ? work.id : `curr-${work.id}`}
+            work={work}
+            slot="curr"
+            zoom={zoom}
+            pan={pan}
+            isDragging={isDragging}
+          />
+          {showNeighbors && (
+            <ArtworkSlide
+              key={distinctKeys ? nextWork.id : `next-${nextWork.id}`}
+              work={nextWork}
+              slot="next"
+              zoom={1}
+              pan={{ x: 0, y: 0 }}
+              isDragging={false}
+            />
+          )}
         </div>
       </div>
 
