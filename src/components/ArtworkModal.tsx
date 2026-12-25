@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 import {
   ArrowLeft,
+  Check,
   ChevronLeft,
   ChevronRight,
   Info,
   RotateCcw,
+  Share2,
   X,
   ZoomIn,
   ZoomOut,
@@ -57,6 +59,7 @@ export function ArtworkModal({
   const [navDir, setNavDir] = useState<-1 | 0 | 1>(0);
   const [isDragging, setIsDragging] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [useFallback, setUseFallback] = useState(false);
 
@@ -80,6 +83,41 @@ export function ArtworkModal({
   const isTransformed = zoom > MIN_ZOOM || pan.x !== 0 || pan.y !== 0;
 
   const hdSrc = useFallback ? getFallbackSrc(work) : withBase(work.imageFull || work.image);
+
+  const handleShare = useCallback(async () => {
+    const shareUrl = new URL(window.location.href);
+    shareUrl.searchParams.set('oeuvre', work.id);
+    const urlStr = shareUrl.toString();
+
+    const isCoarse = window.matchMedia('(pointer: coarse)').matches;
+    if (isCoarse && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${work.title} — Eric Houvenagel`,
+          url: urlStr,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(urlStr);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2200);
+    } catch {
+      // Fallback for restricted clipboard contexts
+      const input = document.createElement('input');
+      input.value = urlStr;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand('copy');
+      document.body.removeChild(input);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2200);
+    }
+  }, [work.id, work.title]);
 
   const navigateWithDir = useCallback(
     (target: Work, dir: -1 | 1) => {
@@ -123,6 +161,7 @@ export function ArtworkModal({
     setPan({ x: 0, y: 0 });
     setSwipeOffsetX(0);
     setInfoOpen(false);
+    setCopied(false);
     setImgLoaded(false);
     setUseFallback(false);
   }, [work.id]);
@@ -373,6 +412,20 @@ export function ArtworkModal({
 
           <button
             type="button"
+            onClick={handleShare}
+            aria-label={copied ? 'Lien copié' : 'Copier le lien de l’œuvre'}
+            title={copied ? 'Lien copié' : 'Copier le lien de l’œuvre'}
+            className="hidden h-[42px] w-[42px] cursor-pointer items-center justify-center border border-black/[0.1] bg-[#FAF9F6]/92 text-ink shadow-[0_2px_10px_rgba(17,17,17,0.05)] backdrop-blur-md transition-colors hover:border-ink hover:bg-white sm:inline-flex"
+          >
+            {copied ? (
+              <Check className="h-4 w-4 text-[#15803D]" strokeWidth={2} />
+            ) : (
+              <Share2 className="h-4 w-4 text-muted" strokeWidth={1.7} />
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setInfoOpen((v) => !v)}
             aria-expanded={infoOpen}
             aria-label={infoOpen ? 'Fermer les informations' : 'Afficher les informations'}
@@ -475,27 +528,42 @@ export function ArtworkModal({
             <p className="mt-4 text-[14px] leading-[1.65] text-ink/85">{description}</p>
           )}
 
-          {(!fromGallery || contactEmail) && (
-            <div className="mt-4 flex flex-col gap-2">
-              {!fromGallery && (
-                <button
-                  type="button"
-                  onClick={() => onOpenInGallery(work)}
-                  className="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center bg-ink px-5 text-[13.5px] font-medium text-white transition-colors hover:bg-accent"
-                >
-                  Voir dans la galerie 3D
-                </button>
+          <div className="mt-4 flex flex-col gap-2">
+            {!fromGallery && (
+              <button
+                type="button"
+                onClick={() => onOpenInGallery(work)}
+                className="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center bg-ink px-5 text-[13.5px] font-medium text-white transition-colors hover:bg-accent"
+              >
+                Voir dans la galerie 3D
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleShare}
+              className="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 border border-black/[0.12] bg-white px-5 text-[13.5px] font-medium text-ink transition-colors hover:border-ink"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-4 w-4 text-[#15803D]" strokeWidth={2} />
+                  <span className="text-[#15803D]">Lien copié</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-4 w-4 text-muted" strokeWidth={1.7} />
+                  <span>Partager ce tableau</span>
+                </>
               )}
-              {contactEmail && (
-                <a
-                  href={`mailto:${contactEmail}?subject=${encodeURIComponent(`Demande d'information — ${work.title}`)}`}
-                  className="inline-flex min-h-[42px] w-full items-center justify-center border border-black/[0.12] bg-white px-5 text-[13.5px] font-medium text-ink transition-colors hover:border-ink"
-                >
-                  Demander des informations
-                </a>
-              )}
-            </div>
-          )}
+            </button>
+            {contactEmail && (
+              <a
+                href={`mailto:${contactEmail}?subject=${encodeURIComponent(`Demande d'information — ${work.title}`)}`}
+                className="inline-flex min-h-[42px] w-full items-center justify-center border border-black/[0.12] bg-white px-5 text-[13.5px] font-medium text-ink transition-colors hover:border-ink"
+              >
+                Demander des informations
+              </a>
+            )}
+          </div>
         </aside>
       )}
 

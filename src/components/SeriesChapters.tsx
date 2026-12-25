@@ -131,7 +131,7 @@ export function SeriesChapters({
           <div
             role="tablist"
             aria-label="Filtrer par technique"
-            className="inline-flex w-fit items-center bg-surface p-1"
+            className="flex w-full items-center bg-surface p-1 sm:inline-flex sm:w-fit"
           >
             {MEDIUM_OPTIONS.map((opt) => {
               const isActive = activeMedium === opt.value;
@@ -142,7 +142,7 @@ export function SeriesChapters({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => onMediumChange(opt.value)}
-                  className={`min-h-[38px] cursor-pointer px-4 text-[13.5px] transition-all ${
+                  className={`min-h-[40px] flex-1 cursor-pointer whitespace-nowrap px-2.5 text-[12.5px] transition-all sm:flex-none sm:px-4 sm:text-[13.5px] ${
                     isActive
                       ? 'bg-white font-medium text-ink shadow-xs'
                       : 'text-muted hover:text-ink'
@@ -155,53 +155,59 @@ export function SeriesChapters({
           </div>
         </div>
 
-        {/* Single unified horizontal series tab bar (no redundant chapter headers) */}
+        {/* Single unified horizontal series tab bar with subtle mobile scroll fade */}
         <div className="flex flex-col justify-between gap-3 border-y border-line sm:flex-row sm:items-center">
-          <div
-            role="tablist"
-            aria-label="Filtrer par série"
-            className="flex items-center gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeRoomId === 'all'}
-              onClick={() => setActiveRoomId('all')}
-              className={`relative flex min-h-[52px] shrink-0 cursor-pointer items-center whitespace-nowrap text-[14px] transition-colors ${
-                activeRoomId === 'all' ? 'font-medium text-ink' : 'text-muted hover:text-ink'
-              }`}
+          <div className="relative min-w-0 flex-1">
+            <div
+              role="tablist"
+              aria-label="Filtrer par série"
+              className="flex items-center gap-6 overflow-x-auto pr-10 [scrollbar-width:none] sm:pr-0 [&::-webkit-scrollbar]:hidden"
             >
-              Toutes
-              <span className="ml-1.5 text-[12px] text-muted tabular-nums">
-                {mediumFiltered.length}
-              </span>
-              {activeRoomId === 'all' && (
-                <span aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-[2px] bg-ink" />
-              )}
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeRoomId === 'all'}
+                onClick={() => setActiveRoomId('all')}
+                className={`relative flex min-h-[52px] shrink-0 cursor-pointer items-center whitespace-nowrap text-[14px] transition-colors ${
+                  activeRoomId === 'all' ? 'font-medium text-ink' : 'text-muted hover:text-ink'
+                }`}
+              >
+                Toutes
+                <span className="ml-1.5 text-[12px] text-muted tabular-nums">
+                  {mediumFiltered.length}
+                </span>
+                {activeRoomId === 'all' && (
+                  <span aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-[2px] bg-ink" />
+                )}
+              </button>
 
-            {rooms.map((room) => {
-              const count = mediumFiltered.filter((w) => w.room === room.id).length;
-              const isActive = activeRoomId === room.id;
-              return (
-                <button
-                  key={room.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setActiveRoomId(room.id)}
-                  className={`relative flex min-h-[52px] shrink-0 cursor-pointer items-center whitespace-nowrap text-[14px] transition-colors ${
-                    isActive ? 'font-medium text-ink' : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  {room.name}
-                  <span className="ml-1.5 text-[12px] text-muted tabular-nums">{count}</span>
-                  {isActive && (
-                    <span aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-[2px] bg-ink" />
-                  )}
-                </button>
-              );
-            })}
+              {rooms.map((room) => {
+                const count = mediumFiltered.filter((w) => w.room === room.id).length;
+                const isActive = activeRoomId === room.id;
+                return (
+                  <button
+                    key={room.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setActiveRoomId(room.id)}
+                    className={`relative flex min-h-[52px] shrink-0 cursor-pointer items-center whitespace-nowrap text-[14px] transition-colors ${
+                      isActive ? 'font-medium text-ink' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {room.name}
+                    <span className="ml-1.5 text-[12px] text-muted tabular-nums">{count}</span>
+                    {isActive && (
+                      <span aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-[2px] bg-ink" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-0 right-0 top-0 w-10 bg-gradient-to-l from-bg to-transparent sm:hidden"
+            />
           </div>
 
           {activeRoom && (

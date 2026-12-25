@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Work } from '../types';
 import { getBestTextureUrl, getMediumCategory, withBase } from '../lib/data';
-import type { ManifestSlot, RotundaManifest } from './manifest';
+import { resolveSlotsForWorks, type ManifestSlot, type RotundaManifest } from './manifest';
 
 export interface PlacedArtwork {
   work: Work;
@@ -880,18 +880,12 @@ export async function createRotundaScene(
   });
   disposables.push(shadowTex, washTex, oakMat, matboardMat, glazingMat);
 
-  // Map works dynamically onto manifest slots by room order so edits, additions, deletions,
-  // and reordering in /admin immediately reflect on the 3D walls!
+  // Map works onto baked slots (exact 15-work layout) or dynamically reflow expanded rooms
+  // so adding >15 paintings via /admin automatically displays them inside the rotunda!
   const placed: PlacedArtwork[] = [];
-  const usedIds = new Set<string>();
+  const assignments = resolveSlotsForWorks(manifest, works);
 
-  for (const slot of manifest.slots) {
-    const work =
-      works.find((w) => !usedIds.has(w.id) && w.room === slot.room) ??
-      works.find((w) => !usedIds.has(w.id));
-    if (!work) continue;
-    usedIds.add(work.id);
-
+  for (const { work, slot } of assignments) {
     const item = buildFramedArtwork(
       work,
       slot,

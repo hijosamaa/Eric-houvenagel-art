@@ -1,3 +1,4 @@
+import type { Work } from '../types';
 import { withBase } from '../lib/data';
 
 export interface ManifestArc {
@@ -443,3 +444,186 @@ export function sampleArcTransition(
     pitch: from.pitch + (to.pitch - from.pitch) * e,
   };
 }
+
+function makeDynamicSlot(
+  work: Work,
+  surface: 'outer' | 'inner',
+  angle: number,
+  manifest: RotundaManifest,
+): ManifestSlot {
+  const isOuter = surface === 'outer';
+  const mountRadius = isOuter ? manifest.rOuter : manifest.rInner;
+  const r = isOuter ? mountRadius - 0.048 : mountRadius + 0.048;
+  const spotR = isOuter ? Math.max(manifest.rInner + 0.8, mountRadius - 1.48) : mountRadius + 1.48;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+
+  const wM = work.size?.w && work.size.w > 0 ? Math.min(1.5, Math.max(0.35, work.size.w / 100)) : 0.9;
+  const hM = work.size?.h && work.size.h > 0 ? Math.min(1.5, Math.max(0.35, work.size.h / 100)) : 0.9;
+
+  return {
+    surface,
+    workId: work.id,
+    room: work.room,
+    angle,
+    width: Number(wM.toFixed(3)),
+    height: Number(hM.toFixed(3)),
+    mountRadius,
+    position: [Number((r * cos).toFixed(4)), EYE_Y, Number((-r * sin).toFixed(4))],
+    normal: isOuter
+      ? [Number((-cos).toFixed(4)), 0, Number(sin.toFixed(4))]
+      : [Number(cos.toFixed(4)), 0, Number((-sin).toFixed(4))],
+    spotPosition: [Number((spotR * cos).toFixed(4)), manifest.ceilingH - 0.04, Number((-spotR * sin).toFixed(4))],
+  };
+}
+
+function getRoomArcBounds(
+  roomIdx: number,
+  manifest: RotundaManifest,
+): { start: number; end: number; span: number } {
+  const reveals = manifest.revealAngles ?? [];
+  const roomCount = manifest.rooms.length;
+  if (reveals.length === roomCount && roomCount > 0) {
+    const end = reveals[roomIdx];
+    let start = reveals[(roomIdx - 1 + roomCount) % roomCount];
+    while (start <= end) start += Math.PI * 2;
+    const span = start - end;
+    if (span > 0.4 && span < Math.PI * 2) {
+      return { start, end, span };
+    }
+  }
+  const room = manifest.rooms[roomIdx];
+  const fallbackStart = room?.startAngle ?? Math.PI * 0.5;
+  const fallbackEnd = room?.endAngle ?? 0;
+  let s = fallbackStart;
+  while (s <= fallbackEnd) s += Math.PI * 2;
+  return { start: s, end: fallbackEnd, span: Math.max(0.5, s - fallbackEnd) };
+}
+
+/**
+ * Assigns every work in `works` to a 3D wall slot.
+ * - Preserves the exact baked `manifest.slots` layout whenever each room fits within its baked slots.
+ * - Dynamically distributes works across the room's outer wall arc and inner rotunda cylinder when
+ *   additions via /admin push a room (or total catalog) past 15 paintings.
+ */
+export function resolveSlotsForWorks(
+  manifest: RotundaManifest,
+  works: Work[],
+): Array<{ work: Work; slot: ManifestSlot }> {
+  const bakedByRoom = new Map<string, ManifestSlot[]>();
+  for (const s of manifest.slots) {
+    const list = bakedByRoom.get(s.room) ?? [];
+    list.push(s);
+    bakedByRoom.set(s.room, list);
+  }
+
+  const worksByRoom = new Map<string, Work[]>();
+  for (const w of works) {
+    const list = worksByRoom.get(w.room) ?? [];
+    list.push(w);
+    worksByRoom.set(w.room, list);
+  }
+
+  // Fast path: every room fits within its baked slots and all rooms are known
+  const allRoomsKnown = works.every((w) => bakedByRoom.has(w.room));
+  const everyRoomFits = manifest.rooms.every((r) => {
+    const rWorks = worksByRoom.get(r.id) ?? [];
+    const rBaked = bakedByRoom.get(r.id) ?? [];
+    return rWorks.length <= rBaked.length;
+  });
+
+  if (allRoomsKnown && everyRoomFits && works.length <= manifest.slots.length) {
+    const result: Array<{ work: Work; slot: ManifestSlot }> = [];
+    const usedIds = new Set<string>();
+    for (const slot of manifest.slots) {
+      const work =
+        works.find((w) => !usedIds.has(w.id) && w.room === slot.room) ??
+        works.find((w) => !usedIds.has(w.id));
+      if (!work) continue;
+      usedIds.add(work.id);
+      result.push({ work, slot });
+    }
+    return result;
+  }
+
+  // Dynamic path: keep baked slots for rooms that still fit, reflow any expanded room evenly across its arc
+  const result: Array<{ work: Work; slot: ManifestSlot }> = [];
+  const placedIds = new Set<string>();
+
+  manifest.rooms.forEach((room, roomIdx) => {
+    const roomWorks = worksByRoom.get(room.id) ?? [];
+    if (roomWorks.length === 0) return;
+
+    const roomBaked = bakedByRoom.get(room.id) ?? [];
+    if (roomWorks.length <= roomBaked.length) {
+      roomWorks.forEach((w, idx) => {
+        placedIds.add(w.id);
+        result.push({ work: w, slot: roomBaked[idx] });
+      });
+      return;
+    }
+
+    const bounds = getRoomArcBounds(roomIdx, manifest);
+    const outerPad = Math.min(0.16, bounds.span * 0.14);
+    const outerStart = bounds.start - outerPad;
+    const outerEnd = bounds.end + outerPad;
+    const outerSpan = Math.max(0.25, outerStart - outerEnd);
+
+    const bakedOuterCount = roomBaked.filter((s) => s.surface === 'outer').length;
+    const minOuterStep = 0.21; // ~2.35m center-to-center on rOuter=11.2m
+    const maxOuterByArc = Math.max(1, Math.floor(outerSpan / minOuterStep) + 1);
+    const maxOuter = Math.max(bakedOuterCount, maxOuterByArc);
+
+    const minInnerStep = 0.56; // ~2.6m center-to-center on rInner=4.65m
+    const innerPad = Math.min(0.18, bounds.span * 0.15);
+    const innerStart = bounds.start - innerPad;
+    const innerEnd = bounds.end + innerPad;
+    const innerSpan = Math.max(0.25, innerStart - innerEnd);
+    const maxInner = Math.max(1, Math.floor(innerSpan / minInnerStep) + 1);
+
+    // Fill outer wall comfortably first, then inner cylinder, else spread all evenly on outer
+    let outerWorks: Work[];
+    let innerWorks: Work[];
+    if (roomWorks.length <= maxOuter) {
+      outerWorks = roomWorks;
+      innerWorks = [];
+    } else if (roomWorks.length <= maxOuter + maxInner) {
+      outerWorks = roomWorks.slice(0, maxOuter);
+      innerWorks = roomWorks.slice(maxOuter);
+    } else {
+      const innerCount = Math.min(maxInner, Math.floor(roomWorks.length * 0.3));
+      outerWorks = roomWorks.slice(0, roomWorks.length - innerCount);
+      innerWorks = roomWorks.slice(roomWorks.length - innerCount);
+    }
+
+    outerWorks.forEach((w, idx) => {
+      const a =
+        outerWorks.length === 1
+          ? (outerStart + outerEnd) * 0.5
+          : outerStart - (outerSpan * idx) / (outerWorks.length - 1);
+      placedIds.add(w.id);
+      result.push({ work: w, slot: makeDynamicSlot(w, 'outer', a, manifest) });
+    });
+
+    innerWorks.forEach((w, idx) => {
+      const a =
+        innerWorks.length === 1
+          ? (innerStart + innerEnd) * 0.5
+          : innerStart - (innerSpan * idx) / (innerWorks.length - 1);
+      placedIds.add(w.id);
+      result.push({ work: w, slot: makeDynamicSlot(w, 'inner', a, manifest) });
+    });
+  });
+
+  // Append any works belonging to unexpected room IDs so nothing is ever lost
+  const extras = works.filter((w) => !placedIds.has(w.id));
+  if (extras.length > 0) {
+    extras.forEach((w, idx) => {
+      const a = (Math.PI * 2 * idx) / extras.length;
+      result.push({ work: w, slot: makeDynamicSlot(w, 'outer', a, manifest) });
+    });
+  }
+
+  return result;
+}
+

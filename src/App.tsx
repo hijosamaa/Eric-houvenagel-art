@@ -79,11 +79,37 @@ export default function App() {
     dataRef.current = data;
   }, [data]);
 
+  const buildWorkUrl = useCallback((workId?: string) => {
+    const url = new URL(window.location.href);
+    if (workId) url.searchParams.set('oeuvre', workId);
+    else url.searchParams.delete('oeuvre');
+    return `${url.pathname}${url.search}${url.hash}`;
+  }, []);
+
   useEffect(() => {
     let active = true;
     fetchGalleryData()
       .then((res) => {
-        if (active) setData(res);
+        if (!active) return;
+        setData(res);
+        // Deep-link support: open ArtworkModal directly if ?oeuvre=<id> is in the URL
+        const requestedId = new URLSearchParams(window.location.search).get('oeuvre');
+        if (requestedId) {
+          const found = res.works.find((w) => w.id === requestedId);
+          if (found) {
+            setSelectedFromGallery(false);
+            setSelectedWork(found);
+            const cur = window.history.state as OverlayHistoryState | null;
+            if (!cur?.ehaOverlay) {
+              window.history.replaceState({}, '', buildWorkUrl(undefined));
+              window.history.pushState(
+                { ehaOverlay: 'work', workId: found.id, fromGallery: false } satisfies OverlayHistoryState,
+                '',
+                buildWorkUrl(found.id),
+              );
+            }
+          }
+        }
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Erreur de chargement.');
@@ -94,7 +120,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [buildWorkUrl]);
 
   // Native-feeling Back navigation on mobile & desktop browsers via History API
   useEffect(() => {
@@ -128,26 +154,33 @@ export default function App() {
 
   const contactEmail = cleanText(artist?.contact?.email);
 
-  const openWork = useCallback((work: Work, fromGallery = false) => {
-    const nextState: OverlayHistoryState = {
-      ehaOverlay: 'work',
-      workId: work.id,
-      fromGallery,
-    };
-    window.history.pushState(nextState, '');
-    if (fromGallery) setGalleryOpen(false);
-    setSelectedFromGallery(fromGallery);
-    setSelectedWork(work);
-  }, []);
+  const openWork = useCallback(
+    (work: Work, fromGallery = false) => {
+      const nextState: OverlayHistoryState = {
+        ehaOverlay: 'work',
+        workId: work.id,
+        fromGallery,
+      };
+      window.history.pushState(nextState, '', buildWorkUrl(work.id));
+      if (fromGallery) setGalleryOpen(false);
+      setSelectedFromGallery(fromGallery);
+      setSelectedWork(work);
+    },
+    [buildWorkUrl],
+  );
 
-  const navigateWork = useCallback((work: Work) => {
-    const prev = (window.history.state ?? {}) as OverlayHistoryState;
-    window.history.replaceState(
-      { ...prev, ehaOverlay: 'work', workId: work.id } satisfies OverlayHistoryState,
-      '',
-    );
-    setSelectedWork(work);
-  }, []);
+  const navigateWork = useCallback(
+    (work: Work) => {
+      const prev = (window.history.state ?? {}) as OverlayHistoryState;
+      window.history.replaceState(
+        { ...prev, ehaOverlay: 'work', workId: work.id } satisfies OverlayHistoryState,
+        '',
+        buildWorkUrl(work.id),
+      );
+      setSelectedWork(work);
+    },
+    [buildWorkUrl],
+  );
 
   const openGallery = useCallback(
     (opts?: { workId?: string; roomId?: string }, replaceCurrent = false) => {
@@ -157,17 +190,19 @@ export default function App() {
         roomId: opts?.roomId,
       };
       const cur = window.history.state as OverlayHistoryState | null;
+      const cleanUrl = buildWorkUrl(undefined);
       if (replaceCurrent && cur?.ehaOverlay) {
-        window.history.replaceState(nextState, '');
+        window.history.replaceState(nextState, '', cleanUrl);
       } else {
-        window.history.pushState(nextState, '');
+        window.history.pushState(nextState, '', cleanUrl);
       }
       setSelectedWork(null);
+      setSelectedFromGallery(false);
       setGalleryInitialWorkId(opts?.workId);
       setGalleryInitialRoomId(opts?.roomId);
       setGalleryOpen(true);
     },
-    [],
+    [buildWorkUrl],
   );
 
   const closeOverlay = useCallback(() => {
@@ -175,10 +210,12 @@ export default function App() {
     if (cur?.ehaOverlay) {
       window.history.back();
     } else {
+      window.history.replaceState({}, '', buildWorkUrl(undefined));
       setSelectedWork(null);
+      setSelectedFromGallery(false);
       setGalleryOpen(false);
     }
-  }, []);
+  }, [buildWorkUrl]);
 
   if (error) {
     return (
