@@ -22,6 +22,8 @@ interface VirtualGalleryProps {
   data: GalleryData;
   initialWorkId?: string;
   initialRoomId?: string;
+  paused?: boolean;
+  syncWorkId?: string;
   onClose: () => void;
   onSelectWork: (work: Work) => void;
 }
@@ -36,21 +38,29 @@ export default function VirtualGallery({
   data,
   initialWorkId,
   initialRoomId,
+  paused = false,
+  syncWorkId,
   onClose,
   onSelectWork,
 }: VirtualGalleryProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const handleRef = useRef<GallerySceneHandle | null>(null);
   const manifestRef = useRef<RotundaManifest | null>(null);
+  const pausedRef = useRef(paused);
 
   const [progress, setProgress] = useState(0);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [focusedIndex, setFocusedIndex] = useState<number>(0);
+  const focusedIndexRef = useRef<number>(0);
   const [cartelVisible, setCartelVisible] = useState(false);
   const [showHint, setShowHint] = useState(true);
   const [mobileRoomsOpen, setMobileRoomsOpen] = useState(false);
   const [isTouch, setIsTouch] = useState(false);
+
+  useEffect(() => {
+    focusedIndexRef.current = focusedIndex;
+  }, [focusedIndex]);
 
   // Live camera & animation refs (never trigger React re-renders per frame)
   const poseRef = useRef<CameraPose>({ x: 0, y: EYE_Y, z: 4, yaw: 0, pitch: 0 });
@@ -465,6 +475,11 @@ export default function VirtualGallery({
 
         const tick = (now: number) => {
           if (cancelled) return;
+          if (pausedRef.current) {
+            lastMs = now;
+            rafId = requestAnimationFrame(tick);
+            return;
+          }
           const dt = Math.min(0.05, Math.max(0.001, (now - lastMs) / 1000));
           lastMs = now;
 
@@ -604,8 +619,30 @@ export default function VirtualGallery({
     };
   }, [data.works, initialRoomId, initialWorkId, focusPlacedIndex, markDirty]);
 
+  // Sync paused state (clear keys when covered by ArtworkModal, force clean frame on resume)
+  useEffect(() => {
+    pausedRef.current = paused;
+    if (paused) {
+      keysRef.current.clear();
+    } else {
+      markDirty();
+    }
+  }, [paused, markDirty]);
+
+  // If the user swipes to another painting inside ArtworkModal, snap the hidden 3D camera directly to it
+  useEffect(() => {
+    if (!ready || !syncWorkId) return;
+    const h = handleRef.current;
+    if (!h) return;
+    const idx = h.placed.findIndex((p) => p.work.id === syncWorkId);
+    if (idx >= 0 && idx !== focusedIndexRef.current) {
+      focusPlacedIndex(idx, true);
+    }
+  }, [syncWorkId, ready, focusPlacedIndex]);
+
   // Keyboard shortcuts: ArrowLeft/Right = Prev/Next work, ZQSD/WASD = walk, Escape = return
   useEffect(() => {
+    if (paused) return;
     const onKeyDown = (e: KeyboardEvent) => {
       keysRef.current.add(e.code);
       if (
@@ -639,7 +676,7 @@ export default function VirtualGallery({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [markDirty, mobileRoomsOpen, onClose, stepNext, stepPrev]);
+  }, [paused, markDirty, mobileRoomsOpen, onClose, stepNext, stepPrev]);
 
   const currentWork = ringWorks[focusedIndex];
   const catalogIndex = currentWork
@@ -652,7 +689,8 @@ export default function VirtualGallery({
   return (
     <div
       role="dialog"
-      aria-modal="true"
+      aria-modal={!paused}
+      aria-hidden={paused || undefined}
       aria-label="Galerie virtuelle 3D — La Rotonde"
       className="fixed inset-0 z-50 overflow-hidden bg-bg text-ink"
     >

@@ -74,10 +74,15 @@ export default function App() {
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryInitialWorkId, setGalleryInitialWorkId] = useState<string | undefined>(undefined);
   const [galleryInitialRoomId, setGalleryInitialRoomId] = useState<string | undefined>(undefined);
+  const galleryOpenRef = useRef(false);
 
   useEffect(() => {
     dataRef.current = data;
   }, [data]);
+
+  useEffect(() => {
+    galleryOpenRef.current = galleryOpen;
+  }, [galleryOpen]);
 
   const buildWorkUrl = useCallback((workId?: string) => {
     const url = new URL(window.location.href);
@@ -129,12 +134,14 @@ export default function App() {
       if (st.ehaOverlay === 'gallery') {
         setSelectedWork(null);
         setSelectedFromGallery(false);
-        setGalleryInitialWorkId(st.workId);
-        setGalleryInitialRoomId(st.roomId);
+        if (!galleryOpenRef.current) {
+          setGalleryInitialWorkId(st.workId);
+          setGalleryInitialRoomId(st.roomId);
+        }
         setGalleryOpen(true);
       } else if (st.ehaOverlay === 'work' && st.workId) {
         const w = dataRef.current?.works.find((item) => item.id === st.workId) ?? null;
-        setGalleryOpen(false);
+        setGalleryOpen(Boolean(st.fromGallery));
         setSelectedFromGallery(Boolean(st.fromGallery));
         setSelectedWork(w);
       } else {
@@ -162,7 +169,6 @@ export default function App() {
         fromGallery,
       };
       window.history.pushState(nextState, '', buildWorkUrl(work.id));
-      if (fromGallery) setGalleryOpen(false);
       setSelectedFromGallery(fromGallery);
       setSelectedWork(work);
     },
@@ -320,6 +326,8 @@ export default function App() {
               data={data}
               initialWorkId={galleryInitialWorkId}
               initialRoomId={galleryInitialRoomId}
+              paused={Boolean(selectedWork)}
+              syncWorkId={selectedFromGallery ? selectedWork?.id : undefined}
               onClose={closeOverlay}
               onSelectWork={(work) => openWork(work, true)}
             />

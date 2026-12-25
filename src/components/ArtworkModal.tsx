@@ -562,7 +562,7 @@ export function ArtworkModal({
       role="dialog"
       aria-modal="true"
       aria-label={`Voir en grand : ${work.title}`}
-      className="fixed inset-0 z-50 overflow-hidden bg-[#F6F5F1] text-ink"
+      className="fixed inset-0 z-[60] overflow-hidden bg-[#F6F5F1] text-ink"
     >
       {/* Full-bleed HD artwork carousel stage (prev | curr | next) */}
       <div
