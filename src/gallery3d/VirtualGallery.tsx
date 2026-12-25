@@ -11,6 +11,7 @@ import {
   isPointWalkable,
   resolveCollision,
   sampleArcTransition,
+  sampleArrivalTransition,
   slotFocusPose,
   type CameraPose,
   type RotundaManifest,
@@ -62,6 +63,7 @@ export default function VirtualGallery({
     durationMs: number;
     targetIndex: number | null;
     revealCartel: boolean;
+    isArrival?: boolean;
   } | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const dragRef = useRef<{
@@ -269,10 +271,11 @@ export default function VirtualGallery({
             animRef.current = {
               from: { ...arrivalPose },
               to: targetPose,
-              startMs: performance.now() + 220,
-              durationMs: 2200,
+              startMs: performance.now() + 280,
+              durationMs: 2600,
               targetIndex: startIdx,
               revealCartel: true,
+              isArrival: true,
             };
           } else {
             setCartelVisible(true);
@@ -472,7 +475,9 @@ export default function VirtualGallery({
           if (anim) {
             if (now >= anim.startMs) {
               const rawT = clamp((now - anim.startMs) / anim.durationMs, 0, 1);
-              poseRef.current = sampleArcTransition(anim.from, anim.to, rawT, manifest);
+              poseRef.current = anim.isArrival
+                ? sampleArrivalTransition(anim.from, anim.to, rawT, manifest)
+                : sampleArcTransition(anim.from, anim.to, rawT, manifest);
               shouldRender = true;
               if (rawT >= 1) {
                 const reveal = anim.revealCartel;

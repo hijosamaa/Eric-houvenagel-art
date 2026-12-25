@@ -282,7 +282,9 @@ export function slotFocusPose(
 }
 
 /**
- * Calm architectural opening pose revealing the smooth curve, warm oak parquet, olive trees, and island portal.
+ * Opening corridor pose looking down the curved rotunda (outer paintings on the LEFT,
+ * central cylinder on the RIGHT) so visitors immediately perceive the gallery space
+ * before gliding forward and pivoting left onto the first painting.
  */
 export function buildArrivalPose(
   targetSlot: ManifestSlot,
@@ -304,21 +306,69 @@ export function buildArrivalPose(
     artWidth,
     artHeight,
   );
-  const rStart = manifest.rInner + manifest.walkwayWidth * 0.28;
+  const rStart = manifest.rInner + manifest.walkwayWidth * 0.42;
   const curTheta = Math.atan2(-focus.z, focus.x);
-  const offsetTheta = curTheta - 0.92;
+  // Stepping to +theta walks along decreasing theta: outer wall paintings sit on the LEFT
+  const offsetTheta = curTheta + 0.85;
   let x = rStart * Math.cos(offsetTheta);
   let z = -rStart * Math.sin(offsetTheta);
   [x, z] = resolveCollision(x, z, manifest);
 
-  const dx = targetSlot.position[0] - x;
-  const dz = targetSlot.position[2] - z;
-  const toTargetYaw = Math.atan2(-dx, -dz);
-  // Tangent looking forward along increasing theta (dx=-sin, dz=-cos => yaw=atan2(sin, cos))
-  const tangentYaw = Math.atan2(Math.sin(offsetTheta), Math.cos(offsetTheta));
-  const yaw = lerpAngle(toTargetYaw, tangentYaw, 0.32);
+  // Forward corridor tangent along decreasing theta: (dx, dz) = (sin(theta), cos(theta))
+  const tx = Math.sin(offsetTheta);
+  const tz = Math.cos(offsetTheta);
+  const corridorYaw = Math.atan2(-tx, -tz);
+  // Subtle ~4.5 deg inward glance reveals the curved room, bench, and plants alongside the corridor
+  const yaw = corridorYaw - 0.08;
 
-  return { x, y: EYE_Y + 0.06, z, yaw, pitch: -0.025 };
+  return { x, y: EYE_Y + 0.04, z, yaw, pitch: -0.015 };
+}
+
+/**
+ * Two-phase opening promenade:
+ *  - First ~45%: glide down the curved corridor keeping the wide rotunda view.
+ *  - From 35% -> 100%: smoothly pivot LEFT to settle squarely facing the first painting.
+ */
+export function sampleArrivalTransition(
+  from: CameraPose,
+  to: CameraPose,
+  t: number,
+  manifest: RotundaManifest,
+): CameraPose {
+  const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+  const rFrom = Math.hypot(from.x, from.z);
+  const rTo = Math.hypot(to.x, to.z);
+  const thFrom = Math.atan2(-from.z, from.x);
+  const thTo = Math.atan2(-to.z, to.x);
+  const dTheta = normalizeAngle(thTo - thFrom);
+
+  const rWalkMid = manifest.rInner + manifest.walkwayWidth * 0.44;
+  const arcBell = Math.sin(e * Math.PI);
+  const rLinear = rFrom + (rTo - rFrom) * e;
+  const r = rLinear + (rWalkMid - rLinear) * arcBell * 0.65;
+  const theta = thFrom + dTheta * e;
+
+  const [x, z] = resolveCollision(r * Math.cos(theta), -r * Math.sin(theta), manifest);
+
+  // Live corridor tangent along decreasing theta (outer paintings on LEFT)
+  const dirSign = dTheta >= 0 ? 1 : -1;
+  const tx = -Math.sin(theta) * dirSign;
+  const tz = -Math.cos(theta) * dirSign;
+  const corridorLookYaw = Math.atan2(-tx, -tz) - 0.06;
+
+  // Smoothstep pivot from 0.35 -> 1.0 turns the gaze naturally to the LEFT onto the painting
+  const rawPivot = Math.max(0, Math.min(1, (t - 0.35) / 0.65));
+  const pivotT = rawPivot * rawPivot * (3 - 2 * rawPivot);
+  const yaw = lerpAngle(corridorLookYaw, to.yaw, pivotT);
+
+  return {
+    x,
+    y: from.y + (to.y - from.y) * e,
+    z,
+    yaw,
+    pitch: from.pitch + (to.pitch - from.pitch) * pivotT,
+  };
 }
 
 /**
@@ -337,8 +387,8 @@ export function computeTransitionDurationMs(from: CameraPose, to: CameraPose): n
 
 /**
  * Smooth circular-arc promenade around the gallery ring.
- * On longer category transitions (|dTheta| > 0.85 rad), the camera gently turns its gaze
- * toward the forward tangent of the circular walkway before settling squarely on the target painting.
+ * Steps into the corridor and clearly looks down the curved rotunda during sweeps
+ * (|dTheta| > 0.45 rad) so category changes feel like walking inside the gallery.
  */
 export function sampleArcTransition(
   from: CameraPose,
@@ -356,9 +406,9 @@ export function sampleArcTransition(
   const dTheta = normalizeAngle(thTo - thFrom);
   const absD = Math.abs(dTheta);
 
-  // Bow gracefully along the middle of the spacious circular walkway (never clips inner island)
-  const rWalkMid = manifest.rInner + manifest.walkwayWidth * 0.54;
-  const bowStrength = Math.min(1, Math.max(0, (absD - 0.32) / 0.85));
+  // Step gracefully into the heart of the circular corridor (never clips inner island)
+  const rWalkMid = manifest.rInner + manifest.walkwayWidth * 0.44;
+  const bowStrength = Math.min(1, Math.max(0, (absD - 0.24) / 0.55));
   const arcBell = Math.sin(e * Math.PI) * bowStrength;
 
   const rLinear = rFrom + (rTo - rFrom) * e;
@@ -373,21 +423,21 @@ export function sampleArcTransition(
   const baseYaw = lerpAngle(from.yaw, to.yaw, e);
   let yaw = baseYaw;
 
-  // Natural promenade gaze: during long sweeps, look gently ahead along the curved walkway
-  if (absD > 0.85) {
+  // Corridor-first promenade gaze: look down the curved walkway during category & multi-slot sweeps
+  if (absD > 0.45) {
     const dirSign = dTheta >= 0 ? 1 : -1;
     // Tangent to circle (x = r cos th, z = -r sin th) along dirSign * d(theta)
     const tx = -Math.sin(theta) * dirSign;
     const tz = -Math.cos(theta) * dirSign;
     // Camera looks along (-sin(yaw), -cos(yaw)) => yaw = atan2(-tx, -tz)
     const tangentYaw = Math.atan2(-tx, -tz);
-    const gazeWeight = Math.pow(Math.sin(e * Math.PI), 0.9) * Math.min(0.88, (absD - 0.85) / 1.15);
+    const gazeWeight = Math.pow(Math.sin(e * Math.PI), 0.72) * Math.min(0.94, (absD - 0.4) / 0.52);
     yaw = lerpAngle(baseYaw, tangentYaw, gazeWeight);
   }
 
   return {
     x,
-    y: from.y + (to.y - from.y) * e,
+    y: from.y + (to.y - from.y) * e + 0.018 * arcBell,
     z,
     yaw,
     pitch: from.pitch + (to.pitch - from.pitch) * e,

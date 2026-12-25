@@ -54,6 +54,7 @@ export function ArtworkModal({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [swipeOffsetX, setSwipeOffsetX] = useState(0);
+  const [navDir, setNavDir] = useState<-1 | 0 | 1>(0);
   const [isDragging, setIsDragging] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -79,6 +80,14 @@ export function ArtworkModal({
   const isTransformed = zoom > MIN_ZOOM || pan.x !== 0 || pan.y !== 0;
 
   const hdSrc = useFallback ? getFallbackSrc(work) : withBase(work.imageFull || work.image);
+
+  const navigateWithDir = useCallback(
+    (target: Work, dir: -1 | 1) => {
+      setNavDir(dir);
+      onNavigate(target);
+    },
+    [onNavigate],
+  );
 
   const clampPan = useCallback((x: number, y: number, z: number) => {
     if (z <= 1) return { x: 0, y: 0 };
@@ -143,10 +152,10 @@ export function ArtworkModal({
         }
       } else if (e.key === 'ArrowLeft' && prevWork) {
         e.preventDefault();
-        onNavigate(prevWork);
+        navigateWithDir(prevWork, -1);
       } else if (e.key === 'ArrowRight' && nextWork) {
         e.preventDefault();
-        onNavigate(nextWork);
+        navigateWithDir(nextWork, 1);
       } else if (e.key === '+' || e.key === '=') {
         e.preventDefault();
         applyZoom(zoom + ZOOM_STEP);
@@ -160,7 +169,7 @@ export function ArtworkModal({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [infoOpen, onClose, onNavigate, prevWork, nextWork, applyZoom, resetView, zoom]);
+  }, [infoOpen, onClose, navigateWithDir, prevWork, nextWork, applyZoom, resetView, zoom]);
 
   const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -226,7 +235,7 @@ export function ArtworkModal({
       const dx = e.clientX - swipeRef.current.startX;
       const dy = e.clientY - swipeRef.current.startY;
       if (Math.abs(dx) > Math.abs(dy) * 0.9) {
-        setSwipeOffsetX(clamp(dx * 0.45, -90, 90));
+        setSwipeOffsetX(clamp(dx * 0.55, -110, 110));
       }
     }
   };
@@ -238,9 +247,9 @@ export function ArtworkModal({
       const dy = e.clientY - sw.startY;
       if (Math.abs(dx) > SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy) * 1.35) {
         if (dx < 0 && nextWork) {
-          onNavigate(nextWork);
+          navigateWithDir(nextWork, 1);
         } else if (dx > 0 && prevWork) {
-          onNavigate(prevWork);
+          navigateWithDir(prevWork, -1);
         }
       }
       swipeRef.current = null;
@@ -268,6 +277,11 @@ export function ArtworkModal({
   };
 
   const specSummary = [work.medium, work.dimensions].filter(Boolean).join(' · ');
+  const swipeActive = !isZoomed && swipeOffsetX !== 0;
+  const dragOpacity = swipeActive ? 1 - Math.min(0.45, Math.abs(swipeOffsetX) / 220) : 1;
+  const dragScale = swipeActive ? 1 - Math.min(0.03, Math.abs(swipeOffsetX) / 2600) : 1;
+  const enterClass =
+    navDir === 1 ? 'eha-enter-next' : navDir === -1 ? 'eha-enter-prev' : '';
 
   return (
     <div
@@ -276,7 +290,7 @@ export function ArtworkModal({
       aria-label={`Voir en grand : ${work.title}`}
       className="fixed inset-0 z-50 overflow-hidden bg-[#F6F5F1] text-ink"
     >
-      {/* Full-bleed HD artwork zoom, pan & mobile swipe stage */}
+      {/* Full-bleed HD artwork zoom, pan & directional swipe stage */}
       <div
         ref={stageRef}
         data-allow-pinch="true"
@@ -293,38 +307,43 @@ export function ArtworkModal({
         <div
           className="relative flex max-h-full max-w-full items-center justify-center"
           style={{
-            transform: `translate3d(${pan.x + swipeOffsetX}px, ${pan.y}px, 0) scale(${zoom})`,
-            transition: isDragging ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transform: `translate3d(${pan.x + swipeOffsetX}px, ${pan.y}px, 0) scale(${zoom * dragScale})`,
+            opacity: dragOpacity,
+            transition: isDragging
+              ? 'none'
+              : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out',
           }}
         >
-          <div className="overflow-hidden bg-white shadow-[0_18px_48px_-14px_rgba(17,17,17,0.24),0_4px_14px_-4px_rgba(17,17,17,0.12)]">
-            <div
-              className="relative w-[min(90vw,calc(68vh*var(--art-ratio)))] overflow-hidden bg-[#EFEDE8] sm:w-[min(78vw,calc(74vh*var(--art-ratio)))]"
-              style={{
-                aspectRatio: String(work.ratio > 0 ? work.ratio : 1),
-                ['--art-ratio' as string]: String(work.ratio > 0 ? work.ratio : 1),
-              }}
-            >
-              {work.lqip && !imgLoaded && (
-                <img
-                  src={work.lqip}
-                  alt=""
-                  aria-hidden="true"
-                  className="absolute inset-0 h-full w-full scale-105 object-cover blur-md"
-                />
-              )}
-              <img
-                src={hdSrc}
-                alt={`${work.title} — ${work.medium}${work.dimensions ? `, ${work.dimensions}` : ''}`}
-                draggable={false}
-                onLoad={() => setImgLoaded(true)}
-                onError={() => {
-                  if (!useFallback) setUseFallback(true);
+          <div key={work.id} className={enterClass}>
+            <div className="overflow-hidden bg-white shadow-[0_18px_48px_-14px_rgba(17,17,17,0.24),0_4px_14px_-4px_rgba(17,17,17,0.12)]">
+              <div
+                className="relative w-[min(90vw,calc(68vh*var(--art-ratio)))] overflow-hidden bg-[#EFEDE8] sm:w-[min(78vw,calc(74vh*var(--art-ratio)))]"
+                style={{
+                  aspectRatio: String(work.ratio > 0 ? work.ratio : 1),
+                  ['--art-ratio' as string]: String(work.ratio > 0 ? work.ratio : 1),
                 }}
-                className={`relative block h-full w-full object-cover transition-opacity duration-500 ${
-                  isOil ? 'scale-[1.03]' : ''
-                } ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
-              />
+              >
+                {work.lqip && !imgLoaded && (
+                  <img
+                    src={work.lqip}
+                    alt=""
+                    aria-hidden="true"
+                    className="absolute inset-0 h-full w-full scale-105 object-cover blur-md"
+                  />
+                )}
+                <img
+                  src={hdSrc}
+                  alt={`${work.title} — ${work.medium}${work.dimensions ? `, ${work.dimensions}` : ''}`}
+                  draggable={false}
+                  onLoad={() => setImgLoaded(true)}
+                  onError={() => {
+                    if (!useFallback) setUseFallback(true);
+                  }}
+                  className={`relative block h-full w-full object-cover transition-opacity duration-500 ${
+                    isOil ? 'scale-[1.03]' : ''
+                  } ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -377,7 +396,7 @@ export function ArtworkModal({
       {prevWork && (
         <button
           type="button"
-          onClick={() => onNavigate(prevWork)}
+          onClick={() => navigateWithDir(prevWork, -1)}
           aria-label={`Œuvre précédente : ${prevWork.title}`}
           className="fixed left-6 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center border border-black/[0.1] bg-[#FAF9F6]/90 text-ink shadow-[0_2px_10px_rgba(17,17,17,0.05)] backdrop-blur-md transition-colors hover:border-ink hover:bg-white sm:inline-flex"
         >
@@ -387,7 +406,7 @@ export function ArtworkModal({
       {nextWork && (
         <button
           type="button"
-          onClick={() => onNavigate(nextWork)}
+          onClick={() => navigateWithDir(nextWork, 1)}
           aria-label={`Œuvre suivante : ${nextWork.title}`}
           className="fixed right-6 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center border border-black/[0.1] bg-[#FAF9F6]/90 text-ink shadow-[0_2px_10px_rgba(17,17,17,0.05)] backdrop-blur-md transition-colors hover:border-ink hover:bg-white sm:inline-flex"
         >
@@ -548,7 +567,7 @@ export function ArtworkModal({
         {prevWork ? (
           <button
             type="button"
-            onClick={() => onNavigate(prevWork)}
+            onClick={() => navigateWithDir(prevWork, -1)}
             aria-label={`Œuvre précédente : ${prevWork.title}`}
             className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center text-ink transition-colors hover:bg-black/[0.05]"
           >
@@ -597,7 +616,7 @@ export function ArtworkModal({
         {nextWork ? (
           <button
             type="button"
-            onClick={() => onNavigate(nextWork)}
+            onClick={() => navigateWithDir(nextWork, 1)}
             aria-label={`Œuvre suivante : ${nextWork.title}`}
             className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center text-ink transition-colors hover:bg-black/[0.05]"
           >
