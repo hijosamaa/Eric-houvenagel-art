@@ -218,9 +218,9 @@ function createCartelTexture(work: Work, artistName: string): THREE.CanvasTextur
   ctx.font = '500 21px Inter, system-ui, sans-serif';
   ctx.fillText(artistName.toUpperCase(), 38, 66);
 
-  // Title in serif (wrap neatly up to 2 lines)
+  // Title in Plus Jakarta Sans (wrap neatly up to 2 lines)
   ctx.fillStyle = '#1C1B19';
-  ctx.font = '500 44px "Cormorant Garamond", Georgia, serif';
+  ctx.font = '500 38px "Plus Jakarta Sans", "Inter", system-ui, sans-serif';
   const words = work.title.split(' ');
   const lines: string[] = [];
   let current = '';
@@ -276,9 +276,9 @@ function createSeriesSignageTexture(roomName: string): THREE.CanvasTexture {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // Clean architectural serif room name without index number
+  // Clean architectural sans-serif room name matching the landing page
   ctx.fillStyle = 'rgba(60, 54, 46, 0.88)';
-  ctx.font = '500 76px "Cormorant Garamond", Georgia, serif';
+  ctx.font = '500 62px "Plus Jakarta Sans", "Inter", system-ui, sans-serif';
   ctx.fillText(roomName, w * 0.5, h * 0.54);
 
   const tex = new THREE.CanvasTexture(canvas);

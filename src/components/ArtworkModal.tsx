@@ -330,13 +330,13 @@ export function ArtworkModal({
         </div>
       </div>
 
-      {/* Top floating pills */}
+      {/* Top floating architectural controls */}
       <div className="pointer-events-none fixed left-0 right-0 top-0 z-20 flex items-center justify-between p-4 sm:p-6">
         <button
           ref={closeBtnRef}
           type="button"
           onClick={onClose}
-          className="pointer-events-auto inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-full border border-black/[0.08] bg-[#FAF9F6]/90 px-4 text-[13.5px] font-medium text-ink shadow-[0_2px_12px_rgba(17,17,17,0.06)] backdrop-blur-md transition-colors hover:bg-white"
+          className="pointer-events-auto inline-flex min-h-[42px] cursor-pointer items-center gap-2 border border-black/[0.1] bg-[#FAF9F6]/92 px-4 text-[13.5px] font-medium text-ink shadow-[0_2px_10px_rgba(17,17,17,0.05)] backdrop-blur-md transition-colors hover:border-ink hover:bg-white"
         >
           <ArrowLeft className="h-4 w-4" strokeWidth={1.7} />
           <span>{fromGallery ? 'Galerie 3D' : 'Catalogue'}</span>
@@ -345,7 +345,7 @@ export function ArtworkModal({
         <div className="pointer-events-auto flex items-center gap-2">
           {currentIndex >= 0 && (
             <span
-              className="inline-flex min-h-[42px] items-center rounded-full border border-black/[0.08] bg-[#FAF9F6]/90 px-3.5 text-[13px] font-medium text-ink shadow-[0_2px_12px_rgba(17,17,17,0.06)] backdrop-blur-md tabular-nums"
+              className="inline-flex min-h-[42px] items-center border border-black/[0.1] bg-[#FAF9F6]/92 px-3.5 text-[13px] font-medium text-ink shadow-[0_2px_10px_rgba(17,17,17,0.05)] backdrop-blur-md tabular-nums"
               aria-label={`Œuvre ${currentIndex + 1} sur ${works.length}`}
             >
               {formatWorkIndex(currentIndex, works.length)}
@@ -357,10 +357,10 @@ export function ArtworkModal({
             onClick={() => setInfoOpen((v) => !v)}
             aria-expanded={infoOpen}
             aria-label={infoOpen ? 'Fermer les informations' : 'Afficher les informations'}
-            className={`inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-[13.5px] font-medium shadow-[0_2px_12px_rgba(17,17,17,0.06)] backdrop-blur-md transition-all ${
+            className={`inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 border px-3.5 text-[13.5px] font-medium shadow-[0_2px_10px_rgba(17,17,17,0.05)] backdrop-blur-md transition-all ${
               infoOpen
-                ? 'border-black/15 bg-white text-accent ring-1 ring-black/[0.05]'
-                : 'border-black/[0.08] bg-[#FAF9F6]/90 text-ink hover:bg-white'
+                ? 'border-ink bg-white text-ink'
+                : 'border-black/[0.1] bg-[#FAF9F6]/92 text-ink hover:border-ink hover:bg-white'
             }`}
           >
             {infoOpen ? (
@@ -373,13 +373,13 @@ export function ArtworkModal({
         </div>
       </div>
 
-      {/* Desktop quiet circular side arrows */}
+      {/* Desktop quiet square side arrows */}
       {prevWork && (
         <button
           type="button"
           onClick={() => onNavigate(prevWork)}
           aria-label={`Œuvre précédente : ${prevWork.title}`}
-          className="fixed left-6 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-black/[0.08] bg-[#FAF9F6]/88 text-ink shadow-[0_2px_12px_rgba(17,17,17,0.06)] backdrop-blur-md transition-colors hover:bg-white sm:inline-flex"
+          className="fixed left-6 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center border border-black/[0.1] bg-[#FAF9F6]/90 text-ink shadow-[0_2px_10px_rgba(17,17,17,0.05)] backdrop-blur-md transition-colors hover:border-ink hover:bg-white sm:inline-flex"
         >
           <ChevronLeft className="h-5 w-5" strokeWidth={1.6} />
         </button>
@@ -389,7 +389,7 @@ export function ArtworkModal({
           type="button"
           onClick={() => onNavigate(nextWork)}
           aria-label={`Œuvre suivante : ${nextWork.title}`}
-          className="fixed right-6 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-black/[0.08] bg-[#FAF9F6]/88 text-ink shadow-[0_2px_12px_rgba(17,17,17,0.06)] backdrop-blur-md transition-colors hover:bg-white sm:inline-flex"
+          className="fixed right-6 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center border border-black/[0.1] bg-[#FAF9F6]/90 text-ink shadow-[0_2px_10px_rgba(17,17,17,0.05)] backdrop-blur-md transition-colors hover:border-ink hover:bg-white sm:inline-flex"
         >
           <ChevronRight className="h-5 w-5" strokeWidth={1.6} />
         </button>
@@ -408,13 +408,13 @@ export function ArtworkModal({
       {infoOpen && (
         <aside
           aria-label="Informations sur l’œuvre"
-          className="fixed right-4 top-[68px] z-30 max-h-[calc(100vh-160px)] w-[calc(100vw-32px)] max-w-[340px] overflow-y-auto rounded-2xl border border-black/[0.08] bg-[#FAF9F6]/96 p-5 shadow-[0_14px_40px_rgba(17,17,17,0.12)] backdrop-blur-md sm:right-6 sm:top-[76px]"
+          className="fixed right-4 top-[68px] z-30 max-h-[calc(100vh-160px)] w-[calc(100vw-32px)] max-w-[340px] overflow-y-auto border border-black/[0.1] bg-[#FAF9F6]/96 p-5 shadow-[0_12px_32px_rgba(17,17,17,0.1)] backdrop-blur-md sm:right-6 sm:top-[76px]"
         >
           <button
             type="button"
             onClick={() => setInfoOpen(false)}
             aria-label="Fermer les informations"
-            className="absolute right-3 top-3 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-black/[0.05] hover:text-ink"
+            className="absolute right-3 top-3 inline-flex h-8 w-8 cursor-pointer items-center justify-center text-muted transition-colors hover:bg-black/[0.05] hover:text-ink"
           >
             <X className="h-4 w-4" strokeWidth={1.7} />
           </button>
@@ -462,7 +462,7 @@ export function ArtworkModal({
                 <button
                   type="button"
                   onClick={() => onOpenInGallery(work)}
-                  className="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center rounded-full bg-accent px-5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#16334A]"
+                  className="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center bg-ink px-5 text-[13.5px] font-medium text-white transition-colors hover:bg-accent"
                 >
                   Voir dans la galerie 3D
                 </button>
@@ -470,7 +470,7 @@ export function ArtworkModal({
               {contactEmail && (
                 <a
                   href={`mailto:${contactEmail}?subject=${encodeURIComponent(`Demande d'information — ${work.title}`)}`}
-                  className="inline-flex min-h-[42px] w-full items-center justify-center rounded-full border border-black/[0.12] bg-white px-5 text-[13.5px] font-medium text-ink transition-colors hover:border-black/25"
+                  className="inline-flex min-h-[42px] w-full items-center justify-center border border-black/[0.12] bg-white px-5 text-[13.5px] font-medium text-ink transition-colors hover:border-ink"
                 >
                   Demander des informations
                 </a>
@@ -480,8 +480,8 @@ export function ArtworkModal({
         </aside>
       )}
 
-      {/* Desktop: Unified bottom floating capsule bar with magnifying glass zoom icons */}
-      <div className="fixed bottom-5 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-4 rounded-full border border-black/[0.08] bg-[#FAF9F6]/92 py-1.5 pl-5 pr-2 shadow-[0_6px_24px_rgba(17,17,17,0.08)] backdrop-blur-md sm:flex">
+      {/* Desktop: Unified bottom floating bar with magnifying glass zoom icons */}
+      <div className="fixed bottom-5 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-4 border border-black/[0.1] bg-[#FAF9F6]/94 py-1.5 pl-5 pr-2 shadow-[0_4px_20px_rgba(17,17,17,0.07)] backdrop-blur-md sm:flex">
         <button
           type="button"
           onClick={() => setInfoOpen((v) => !v)}
@@ -506,7 +506,7 @@ export function ArtworkModal({
             disabled={zoom <= MIN_ZOOM}
             aria-label="Dézoomer"
             title="Dézoomer"
-            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-35"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center text-ink transition-colors hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-35"
           >
             <ZoomOut className="h-[17px] w-[17px]" strokeWidth={1.7} />
           </button>
@@ -524,7 +524,7 @@ export function ArtworkModal({
             disabled={zoom >= MAX_ZOOM}
             aria-label="Zoomer en haute définition"
             title="Zoomer"
-            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-35"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center text-ink transition-colors hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-35"
           >
             <ZoomIn className="h-[17px] w-[17px]" strokeWidth={1.7} />
           </button>
@@ -535,7 +535,7 @@ export function ArtworkModal({
               onClick={resetView}
               aria-label="Réinitialiser le zoom"
               title="Réinitialiser le zoom"
-              className="ml-0.5 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05]"
+              className="ml-0.5 inline-flex h-9 w-9 cursor-pointer items-center justify-center text-ink transition-colors hover:bg-black/[0.05]"
             >
               <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.7} />
             </button>
@@ -543,14 +543,14 @@ export function ArtworkModal({
         </div>
       </div>
 
-      {/* Mobile: Single compact floating capsule (always-visible title & specs + intuitive loupe toggle) */}
-      <div className="fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-3 right-3 z-20 mx-auto flex max-w-[400px] items-center justify-between gap-1.5 rounded-2xl border border-black/[0.08] bg-[#FAF9F6]/94 px-1.5 py-1.5 shadow-[0_6px_24px_rgba(17,17,17,0.1)] backdrop-blur-md sm:hidden">
+      {/* Mobile: Single compact floating architectural bar */}
+      <div className="fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-3 right-3 z-20 mx-auto flex max-w-[400px] items-center justify-between gap-1.5 border border-black/[0.1] bg-[#FAF9F6]/95 px-1.5 py-1.5 shadow-[0_4px_20px_rgba(17,17,17,0.08)] backdrop-blur-md sm:hidden">
         {prevWork ? (
           <button
             type="button"
             onClick={() => onNavigate(prevWork)}
             aria-label={`Œuvre précédente : ${prevWork.title}`}
-            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05]"
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center text-ink transition-colors hover:bg-black/[0.05]"
           >
             <ChevronLeft className="h-5 w-5" strokeWidth={1.7} />
           </button>
@@ -578,7 +578,7 @@ export function ArtworkModal({
           onClick={handleMobileZoomToggle}
           aria-label={isZoomed ? 'Revenir à 100 %' : 'Zoomer sur le tableau'}
           title={isZoomed ? 'Revenir à 100 %' : 'Zoomer'}
-          className={`inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full transition-colors ${
+          className={`inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1 transition-colors ${
             isZoomed
               ? 'bg-black/[0.07] px-2.5 text-[12px] font-medium text-ink tabular-nums'
               : 'w-9 bg-black/[0.04] text-ink hover:bg-black/[0.08]'
@@ -599,7 +599,7 @@ export function ArtworkModal({
             type="button"
             onClick={() => onNavigate(nextWork)}
             aria-label={`Œuvre suivante : ${nextWork.title}`}
-            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05]"
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center text-ink transition-colors hover:bg-black/[0.05]"
           >
             <ChevronRight className="h-5 w-5" strokeWidth={1.7} />
           </button>
