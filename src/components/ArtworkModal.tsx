@@ -4,10 +4,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Info,
-  Minus,
-  Plus,
   RotateCcw,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { RoomMeta, Work } from '../types';
 import {
@@ -35,6 +35,7 @@ interface ArtworkModalProps {
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.5;
+const SWIPE_THRESHOLD_PX = 55;
 
 function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
@@ -52,6 +53,7 @@ export function ArtworkModal({
 }: ArtworkModalProps) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [swipeOffsetX, setSwipeOffsetX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -59,6 +61,7 @@ export function ArtworkModal({
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const swipeRef = useRef<{ startX: number; startY: number; pointerId: number } | null>(null);
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchRef = useRef<{ dist: number; startZoom: number } | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -72,6 +75,7 @@ export function ArtworkModal({
   const availability = formatAvailability(work);
   const description = cleanText(work.description);
   const isOil = getMediumCategory(work.medium) === 'huile';
+  const isZoomed = zoom > 1.05;
   const isTransformed = zoom > MIN_ZOOM || pan.x !== 0 || pan.y !== 0;
 
   const hdSrc = useFallback ? getFallbackSrc(work) : withBase(work.imageFull || work.image);
@@ -93,6 +97,7 @@ export function ArtworkModal({
       const z = clamp(Number(nextZoom.toFixed(2)), MIN_ZOOM, MAX_ZOOM);
       setZoom(z);
       setPan((p) => clampPan(p.x, p.y, z));
+      if (z <= 1.05) setSwipeOffsetX(0);
     },
     [clampPan],
   );
@@ -100,12 +105,14 @@ export function ArtworkModal({
   const resetView = useCallback(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
+    setSwipeOffsetX(0);
   }, []);
 
-  // Reset zoom/pan and close info popover when changing artwork
+  // Reset zoom/pan, swipe offset, and close info popover when changing artwork
   useEffect(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
+    setSwipeOffsetX(0);
     setInfoOpen(false);
     setImgLoaded(false);
     setUseFallback(false);
@@ -170,15 +177,28 @@ export function ArtworkModal({
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       pinchRef.current = { dist, startZoom: zoom };
       dragRef.current = null;
+      swipeRef.current = null;
+      setSwipeOffsetX(0);
       setIsDragging(false);
-    } else if (pointersRef.current.size === 1 && zoom > 1) {
-      dragRef.current = {
-        startX: e.clientX,
-        startY: e.clientY,
-        origX: pan.x,
-        origY: pan.y,
-      };
-      setIsDragging(true);
+    } else if (pointersRef.current.size === 1) {
+      if (zoom > 1.05) {
+        dragRef.current = {
+          startX: e.clientX,
+          startY: e.clientY,
+          origX: pan.x,
+          origY: pan.y,
+        };
+        swipeRef.current = null;
+        setIsDragging(true);
+      } else {
+        swipeRef.current = {
+          startX: e.clientX,
+          startY: e.clientY,
+          pointerId: e.pointerId,
+        };
+        dragRef.current = null;
+        setIsDragging(true);
+      }
     }
   };
 
@@ -195,24 +215,55 @@ export function ArtworkModal({
       return;
     }
 
-    if (dragRef.current && zoom > 1) {
+    if (dragRef.current && zoom > 1.05) {
       const dx = e.clientX - dragRef.current.startX;
       const dy = e.clientY - dragRef.current.startY;
       setPan(clampPan(dragRef.current.origX + dx, dragRef.current.origY + dy, zoom));
+      return;
+    }
+
+    if (swipeRef.current && swipeRef.current.pointerId === e.pointerId && zoom <= 1.05) {
+      const dx = e.clientX - swipeRef.current.startX;
+      const dy = e.clientY - swipeRef.current.startY;
+      if (Math.abs(dx) > Math.abs(dy) * 0.9) {
+        setSwipeOffsetX(clamp(dx * 0.45, -90, 90));
+      }
     }
   };
 
   const handlePointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    const sw = swipeRef.current;
+    if (sw && sw.pointerId === e.pointerId && zoom <= 1.05 && !pinchRef.current) {
+      const dx = e.clientX - sw.startX;
+      const dy = e.clientY - sw.startY;
+      if (Math.abs(dx) > SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy) * 1.35) {
+        if (dx < 0 && nextWork) {
+          onNavigate(nextWork);
+        } else if (dx > 0 && prevWork) {
+          onNavigate(prevWork);
+        }
+      }
+      swipeRef.current = null;
+      setSwipeOffsetX(0);
+    }
+
     pointersRef.current.delete(e.pointerId);
     if (pointersRef.current.size < 2) pinchRef.current = null;
     if (pointersRef.current.size === 0) {
       dragRef.current = null;
+      swipeRef.current = null;
+      setSwipeOffsetX(0);
       setIsDragging(false);
     }
   };
 
   const handleDoubleClick = () => {
-    if (zoom > 1.05) resetView();
+    if (isZoomed) resetView();
+    else applyZoom(2.25);
+  };
+
+  const handleMobileZoomToggle = () => {
+    if (isZoomed) resetView();
     else applyZoom(2.25);
   };
 
@@ -225,7 +276,7 @@ export function ArtworkModal({
       aria-label={`Voir en grand : ${work.title}`}
       className="fixed inset-0 z-50 overflow-hidden bg-[#F6F5F1] text-ink"
     >
-      {/* Full-bleed HD artwork zoom & pan stage */}
+      {/* Full-bleed HD artwork zoom, pan & mobile swipe stage */}
       <div
         ref={stageRef}
         data-allow-pinch="true"
@@ -236,13 +287,13 @@ export function ArtworkModal({
         onPointerCancel={handlePointerUp}
         onDoubleClick={handleDoubleClick}
         className={`absolute inset-0 flex touch-none select-none items-center justify-center overflow-hidden px-4 pb-[92px] pt-[72px] sm:px-20 sm:pb-[88px] sm:pt-[76px] ${
-          zoom > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'
+          isZoomed ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'
         }`}
       >
         <div
           className="relative flex max-h-full max-w-full items-center justify-center"
           style={{
-            transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+            transform: `translate3d(${pan.x + swipeOffsetX}px, ${pan.y}px, 0) scale(${zoom})`,
             transition: isDragging ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         >
@@ -405,10 +456,6 @@ export function ArtworkModal({
             <p className="mt-4 text-[14px] leading-[1.65] text-ink/85">{description}</p>
           )}
 
-          <p className="mt-4 text-[12.5px] leading-relaxed text-muted">
-            Utilisez la molette, le pincement ou les boutons + / − pour observer les détails de la matière.
-          </p>
-
           {(!fromGallery || contactEmail) && (
             <div className="mt-4 flex flex-col gap-2">
               {!fromGallery && (
@@ -433,7 +480,7 @@ export function ArtworkModal({
         </aside>
       )}
 
-      {/* Desktop: Unified bottom floating capsule bar */}
+      {/* Desktop: Unified bottom floating capsule bar with magnifying glass zoom icons */}
       <div className="fixed bottom-5 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-4 rounded-full border border-black/[0.08] bg-[#FAF9F6]/92 py-1.5 pl-5 pr-2 shadow-[0_6px_24px_rgba(17,17,17,0.08)] backdrop-blur-md sm:flex">
         <button
           type="button"
@@ -458,9 +505,10 @@ export function ArtworkModal({
             onClick={() => applyZoom(zoom - ZOOM_STEP)}
             disabled={zoom <= MIN_ZOOM}
             aria-label="Dézoomer"
+            title="Dézoomer"
             className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-35"
           >
-            <Minus className="h-4 w-4" strokeWidth={1.7} />
+            <ZoomOut className="h-[17px] w-[17px]" strokeWidth={1.7} />
           </button>
 
           <span
@@ -475,9 +523,10 @@ export function ArtworkModal({
             onClick={() => applyZoom(zoom + ZOOM_STEP)}
             disabled={zoom >= MAX_ZOOM}
             aria-label="Zoomer en haute définition"
+            title="Zoomer"
             className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-35"
           >
-            <Plus className="h-4 w-4" strokeWidth={1.7} />
+            <ZoomIn className="h-[17px] w-[17px]" strokeWidth={1.7} />
           </button>
 
           {isTransformed && (
@@ -494,7 +543,7 @@ export function ArtworkModal({
         </div>
       </div>
 
-      {/* Mobile: Single compact floating capsule (always-visible title & specs, no accordion) */}
+      {/* Mobile: Single compact floating capsule (always-visible title & specs + intuitive loupe toggle) */}
       <div className="fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-3 right-3 z-20 mx-auto flex max-w-[400px] items-center justify-between gap-1.5 rounded-2xl border border-black/[0.08] bg-[#FAF9F6]/94 px-1.5 py-1.5 shadow-[0_6px_24px_rgba(17,17,17,0.1)] backdrop-blur-md sm:hidden">
         {prevWork ? (
           <button
@@ -524,25 +573,26 @@ export function ArtworkModal({
           )}
         </button>
 
-        {isTransformed ? (
-          <button
-            type="button"
-            onClick={resetView}
-            aria-label="Réinitialiser le zoom"
-            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-black/[0.05] text-ink transition-colors hover:bg-black/[0.08]"
-          >
-            <RotateCcw className="h-4 w-4" strokeWidth={1.7} />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => applyZoom(zoom + 1)}
-            aria-label="Zoomer"
-            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-black/[0.05]"
-          >
-            <Plus className="h-4 w-4" strokeWidth={1.7} />
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={handleMobileZoomToggle}
+          aria-label={isZoomed ? 'Revenir à 100 %' : 'Zoomer sur le tableau'}
+          title={isZoomed ? 'Revenir à 100 %' : 'Zoomer'}
+          className={`inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full transition-colors ${
+            isZoomed
+              ? 'bg-black/[0.07] px-2.5 text-[12px] font-medium text-ink tabular-nums'
+              : 'w-9 bg-black/[0.04] text-ink hover:bg-black/[0.08]'
+          }`}
+        >
+          {isZoomed ? (
+            <>
+              <ZoomOut className="h-[16px] w-[16px]" strokeWidth={1.8} />
+              <span>{Math.round(zoom * 100)}%</span>
+            </>
+          ) : (
+            <ZoomIn className="h-[17px] w-[17px]" strokeWidth={1.8} />
+          )}
+        </button>
 
         {nextWork ? (
           <button

@@ -304,16 +304,21 @@ export function buildArrivalPose(
     artWidth,
     artHeight,
   );
-  const rMid = manifest.rInner + manifest.walkwayWidth * 0.52;
+  const rStart = manifest.rInner + manifest.walkwayWidth * 0.28;
   const curTheta = Math.atan2(-focus.z, focus.x);
-  const offsetTheta = curTheta - 0.36;
-  let x = rMid * Math.cos(offsetTheta);
-  let z = -rMid * Math.sin(offsetTheta);
+  const offsetTheta = curTheta - 0.92;
+  let x = rStart * Math.cos(offsetTheta);
+  let z = -rStart * Math.sin(offsetTheta);
   [x, z] = resolveCollision(x, z, manifest);
+
   const dx = targetSlot.position[0] - x;
   const dz = targetSlot.position[2] - z;
-  const yaw = Math.atan2(-dx, -dz);
-  return { x, y: EYE_Y + 0.04, z, yaw, pitch: -0.03 };
+  const toTargetYaw = Math.atan2(-dx, -dz);
+  // Tangent looking forward along increasing theta (dx=-sin, dz=-cos => yaw=atan2(sin, cos))
+  const tangentYaw = Math.atan2(Math.sin(offsetTheta), Math.cos(offsetTheta));
+  const yaw = lerpAngle(toTargetYaw, tangentYaw, 0.32);
+
+  return { x, y: EYE_Y + 0.06, z, yaw, pitch: -0.025 };
 }
 
 /**

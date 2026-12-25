@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { GalleryData, Work } from '../types';
-import { formatWorkIndex, formatYear, getRoomName } from '../lib/data';
+import { formatYear, getRoomName } from '../lib/data';
 import {
   EYE_Y,
   buildArrivalPose,
@@ -53,6 +53,8 @@ export default function VirtualGallery({
 
   // Live camera & animation refs (never trigger React re-renders per frame)
   const poseRef = useRef<CameraPose>({ x: 0, y: EYE_Y, z: 4, yaw: 0, pitch: 0 });
+  const lookTargetRef = useRef<{ yaw: number; pitch: number } | null>(null);
+  const lookVelRef = useRef({ yaw: 0, pitch: 0 });
   const animRef = useRef<{
     from: CameraPose;
     to: CameraPose;
@@ -69,6 +71,7 @@ export default function VirtualGallery({
     startY: number;
     lastX: number;
     lastY: number;
+    lastTime: number;
     pointerId: number;
   } | null>(null);
   const markerFadeRef = useRef(0);
@@ -80,7 +83,6 @@ export default function VirtualGallery({
 
   // Ordered artwork list matching the ring walk order (sorted by slot angle!)
   const orderedWorks = useMemo(() => data.works, [data.works]);
-  const [ringCount, setRingCount] = useState(orderedWorks.length);
   const [ringWorks, setRingWorks] = useState<Work[]>(orderedWorks);
 
   useEffect(() => {
@@ -125,6 +127,10 @@ export default function VirtualGallery({
       const [px, py, pz] = item.slot.position;
       h.activeSpot.position.set(sx, sy - 0.12, sz);
       h.activeSpotTarget.position.set(px, py, pz);
+
+      // Cancel any residual free-look coast before scripted promenade
+      lookTargetRef.current = null;
+      lookVelRef.current = { yaw: 0, pitch: 0 };
 
       setFocusedIndex(safeIdx);
       setMobileRoomsOpen(false);
@@ -206,7 +212,6 @@ export default function VirtualGallery({
         }
 
         handleRef.current = handle;
-        setRingCount(handle.placed.length);
         setRingWorks(handle.placed.map((p) => p.work));
 
         // Choose starting artwork
@@ -257,13 +262,15 @@ export default function VirtualGallery({
               );
 
           poseRef.current = { ...arrivalPose };
+          lookTargetRef.current = null;
+          lookVelRef.current = { yaw: 0, pitch: 0 };
           const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
           if (!initialWorkId && !reducedMotion) {
             animRef.current = {
               from: { ...arrivalPose },
               to: targetPose,
-              startMs: performance.now() + 180,
-              durationMs: 1400,
+              startMs: performance.now() + 220,
+              durationMs: 2200,
               targetIndex: startIdx,
               revealCartel: true,
             };
@@ -301,29 +308,48 @@ export default function VirtualGallery({
             startY: e.clientY,
             lastX: e.clientX,
             lastY: e.clientY,
+            lastTime: performance.now(),
             pointerId: e.pointerId,
           };
+          lookTargetRef.current = { yaw: poseRef.current.yaw, pitch: poseRef.current.pitch };
+          lookVelRef.current = { yaw: 0, pitch: 0 };
           dom.setPointerCapture(e.pointerId);
         };
 
         const onPointerMove = (e: PointerEvent) => {
           const d = dragRef.current;
           if (d && d.active && d.pointerId === e.pointerId) {
+            const nowMs = performance.now();
+            const dtSec = Math.max(0.004, Math.min(0.05, (nowMs - d.lastTime) / 1000));
             const dx = e.clientX - d.lastX;
             const dy = e.clientY - d.lastY;
             d.lastX = e.clientX;
             d.lastY = e.clientY;
-            if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 6) {
+            d.lastTime = nowMs;
+
+            if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 6) {
               d.moved = true;
               animRef.current = null; // hand control smoothly to user
+              lookTargetRef.current = { yaw: poseRef.current.yaw, pitch: poseRef.current.pitch };
               setCartelVisible(false);
               setShowHint(false);
             }
-            if (d.moved) {
+            if (d.moved && lookTargetRef.current) {
               const sensitivity = e.pointerType === 'touch' ? 0.0046 : 0.0036;
               // Intuitive Matterport / Street View feel: dragging "pulls the room" under your finger
-              poseRef.current.yaw += dx * sensitivity;
-              poseRef.current.pitch = clamp(poseRef.current.pitch + dy * sensitivity * 0.85, -0.48, 0.56);
+              const dYaw = dx * sensitivity;
+              const dPitch = dy * sensitivity * 0.85;
+              lookTargetRef.current.yaw += dYaw;
+              lookTargetRef.current.pitch = clamp(
+                lookTargetRef.current.pitch + dPitch,
+                -0.48,
+                0.56,
+              );
+              // Smooth instantaneous angular velocity for gentle coast inertia on release
+              const vYaw = clamp(dYaw / dtSec, -4.2, 4.2);
+              const vPitch = clamp(dPitch / dtSec, -2.2, 2.2);
+              lookVelRef.current.yaw = lookVelRef.current.yaw * 0.55 + vYaw * 0.45;
+              lookVelRef.current.pitch = lookVelRef.current.pitch * 0.55 + vPitch * 0.45;
               dirtyRef.current = true;
             }
             return;
@@ -367,7 +393,17 @@ export default function VirtualGallery({
           const d = dragRef.current;
           dragRef.current = null;
           if (!d || d.pointerId !== e.pointerId) return;
-          if (d.moved) return; // was a drag look gesture
+          if (d.moved) {
+            // If finger paused right before lift, drop residual coast velocity
+            if (performance.now() - d.lastTime > 90) {
+              lookVelRef.current = { yaw: 0, pitch: 0 };
+            }
+            dirtyRef.current = true;
+            return;
+          }
+
+          lookTargetRef.current = null;
+          lookVelRef.current = { yaw: 0, pitch: 0 };
 
           // Treat as intentional click/tap
           updateNdc(e.clientX, e.clientY);
@@ -396,6 +432,8 @@ export default function VirtualGallery({
                 const [tx, tz] = resolveCollision(pt.x, pt.z, manifest);
                 handle.floorMarker.position.set(tx, 0.016, tz);
                 markerFadeRef.current = 0.85;
+                lookTargetRef.current = null;
+                lookVelRef.current = { yaw: 0, pitch: 0 };
                 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
                 animRef.current = {
                   from: { ...poseRef.current },
@@ -444,6 +482,37 @@ export default function VirtualGallery({
               }
             }
           } else {
+            // Smooth damped free-look & gentle coast inertia on touch/mouse release
+            const lt = lookTargetRef.current;
+            if (lt) {
+              const isDragging = Boolean(dragRef.current?.active && dragRef.current.moved);
+              if (!isDragging) {
+                lt.yaw += lookVelRef.current.yaw * dt;
+                lt.pitch = clamp(lt.pitch + lookVelRef.current.pitch * dt, -0.48, 0.56);
+                const decay = Math.exp(-7.5 * dt);
+                lookVelRef.current.yaw *= decay;
+                lookVelRef.current.pitch *= decay;
+              }
+              const k = 1 - Math.exp((isDragging ? -20 : -16) * dt);
+              const dYaw = lt.yaw - poseRef.current.yaw;
+              const dPitch = lt.pitch - poseRef.current.pitch;
+              if (Math.abs(dYaw) > 0.0002 || Math.abs(dPitch) > 0.0002) {
+                poseRef.current.yaw += dYaw * k;
+                poseRef.current.pitch += dPitch * k;
+                shouldRender = true;
+              } else if (!isDragging) {
+                const velMag = Math.hypot(lookVelRef.current.yaw, lookVelRef.current.pitch);
+                if (velMag < 0.002) {
+                  poseRef.current.yaw = lt.yaw;
+                  poseRef.current.pitch = lt.pitch;
+                  lookTargetRef.current = null;
+                  lookVelRef.current = { yaw: 0, pitch: 0 };
+                } else {
+                  shouldRender = true;
+                }
+              }
+            }
+
             // Free gentle keyboard walking (ZQSD / WASD)
             const keys = keysRef.current;
             let fwd = 0;
@@ -575,12 +644,6 @@ export default function VirtualGallery({
   const currentRoomName = currentWork ? getRoomName(data.rooms, currentWork.room) : '';
   const currentYear = currentWork ? formatYear(currentWork) : null;
 
-  // Progress dot angle on tiny minimalist rotunda ring indicator
-  const ringRatio = ringCount > 0 ? focusedIndex / ringCount : 0;
-  const dotAngle = ringRatio * Math.PI * 2 - Math.PI / 2;
-  const dotX = 12 + Math.cos(dotAngle) * 9;
-  const dotY = 12 + Math.sin(dotAngle) * 9;
-
   return (
     <div
       role="dialog"
@@ -627,9 +690,9 @@ export default function VirtualGallery({
         </div>
       )}
 
-      {/* HUD Zone 1: Floating top pills */}
+      {/* HUD Zone 1: Minimal top-left return pill */}
       {ready && (
-        <div className="pointer-events-none fixed left-0 right-0 top-0 z-20 flex items-center justify-between p-4 sm:p-6">
+        <div className="pointer-events-none fixed left-0 top-0 z-20 p-4 sm:p-6">
           <button
             type="button"
             onClick={onClose}
@@ -638,25 +701,6 @@ export default function VirtualGallery({
             <ArrowLeft className="h-4 w-4" strokeWidth={1.7} />
             <span>Catalogue</span>
           </button>
-
-          {currentWork && (
-            <div
-              className="pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-full border border-black/[0.08] bg-[#FAF9F6]/88 px-3.5 text-[13px] font-medium text-ink shadow-[0_2px_12px_rgba(17,17,17,0.06)] backdrop-blur-md tabular-nums"
-              aria-label={`Œuvre ${catalogIndex + 1} sur ${data.works.length}`}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                className="shrink-0 text-black/20"
-              >
-                <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                <circle cx={dotX} cy={dotY} r="2.6" fill="var(--accent)" />
-              </svg>
-              <span>{formatWorkIndex(catalogIndex, data.works.length)}</span>
-            </div>
-          )}
         </div>
       )}
 
@@ -700,6 +744,10 @@ export default function VirtualGallery({
 
           <p className="pr-8 text-[11px] font-medium uppercase tracking-[0.16em] text-muted">
             {currentRoomName}
+            <span className="mx-1.5 text-black/20">·</span>
+            <span className="font-normal tracking-[0.06em] text-muted/80 tabular-nums">
+              {catalogIndex + 1} / {data.works.length}
+            </span>
           </p>
           <h3 className="mt-1 pr-6 font-serif text-[22px] font-medium leading-[1.15] tracking-[-0.02em] text-ink">
             {currentWork.title}
